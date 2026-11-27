@@ -79,6 +79,10 @@ public sealed class MigrationTests : IDisposable
         using var scope = factory.Services.CreateScope();
         var migrated = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         Assert.Empty(migrated.Database.GetPendingMigrations());
+        var admin = migrated.Users.Single();
+        Assert.Equal("admin", admin.UserName);
+        Assert.Equal("ADMIN", admin.NormalizedUserName);
+        Assert.False(string.IsNullOrEmpty(admin.SecurityStamp));
     }
 
     [Fact]

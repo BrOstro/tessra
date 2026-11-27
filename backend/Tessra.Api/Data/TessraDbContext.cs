@@ -1,11 +1,13 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Tessra.Api.Data;
 
-public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) : DbContext(options)
+public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) : IdentityUserContext<User, Guid>(options)
 {
-    public DbSet<User> Users => Set<User>();
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<Share> Shares => Set<Share>();
@@ -13,6 +15,24 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        base.OnModelCreating(model);
+        model.Entity<User>(u =>
+        {
+            u.ToTable("Users");
+            u.Property(x => x.UserName).IsRequired();
+        });
+        model.Entity<IdentityUserClaim<Guid>>().ToTable("UserClaims");
+        model.Entity<IdentityUserLogin<Guid>>().ToTable("UserLogins");
+        model.Entity<IdentityUserToken<Guid>>().ToTable("UserTokens");
+
+        model.Entity<ApiToken>(t =>
+        {
+            t.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            t.HasIndex(x => x.SecretHash).IsUnique();
+            t.HasIndex(x => new { x.OwnerId, x.CreatedAt });
+            t.Property(x => x.Name).HasMaxLength(100);
+        });
+
         model.Entity<Blob>(b =>
         {
             b.HasIndex(x => new { x.ProviderId, x.ObjectKey }).IsUnique();

@@ -1,4 +1,4 @@
-// Spike: hand-written types. The generated OpenAPI client replaces these in A01/A09.
+// Hand-written types until the generated OpenAPI client replaces them (A01/A09).
 export interface Me {
   id: string
   name: string
@@ -28,7 +28,7 @@ export const api = $fetch.create({
   credentials: 'same-origin',
   headers: csrfHeaders,
   async onResponseError({ response }) {
-    if (response.status === 401 && useRoute().path !== '/login') {
+    if (response.status === 401 && !['/login', '/setup'].includes(useRoute().path)) {
       useState<Me | null>('me').value = null
       await navigateTo('/login')
     }

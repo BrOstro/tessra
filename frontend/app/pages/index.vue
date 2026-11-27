@@ -45,12 +45,12 @@ const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mime
   <div class="min-h-dvh">
     <header class="flex items-center gap-3 border-b border-default px-4 h-14">
       <span class="font-semibold">Tessra</span>
-      <span class="text-xs text-muted">0.0 spike</span>
       <div class="ms-auto flex items-center gap-2">
         <input ref="picker" type="file" class="hidden" @change="onPick">
         <UButton icon="i-lucide-upload" :disabled="!!upload" @click="picker?.click()">
           Upload
         </UButton>
+        <UButton to="/settings" icon="i-lucide-settings" color="neutral" variant="ghost" aria-label="Settings" />
         <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" aria-label="Sign out" @click="logout" />
       </div>
     </header>
@@ -67,7 +67,7 @@ const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mime
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load files" :description="problemMessage(error)" />
 
       <p v-else-if="files && files.length === 0" class="text-muted text-sm py-16 text-center">
-        No files yet. Upload one here or configure ShareX with your upload token.
+        No files yet. Upload one here or configure ShareX with an API token.
       </p>
 
       <ul v-else class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">

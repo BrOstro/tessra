@@ -1,6 +1,13 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Tessra.Api.Auth;
+using Tessra.Api.Data;
+using Tessra.Api.Security;
 
 namespace Tessra.Tests;
 
@@ -8,8 +15,11 @@ namespace Tessra.Tests;
 public sealed class TessraFactory : WebApplicationFactory<Program>
 {
     public const string BaseUrl = "http://tessra.test";
-    public const string UploadToken = "test-upload-token-0123456789abcdefghijklmnop";
+    public const string AdminUserName = "admin";
     public const string AdminPassword = "correct horse battery staple";
+    public const string TestBootstrapSecret = "test-bootstrap-secret-0123456789";
+
+    private string? _uploadToken;
 
     public string DataDir { get; }
     public string WebRoot { get; }
@@ -17,6 +27,12 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
 
     /// <summary>Leave the data directory behind on dispose, so another factory can start on it.</summary>
     public bool KeepData { get; init; }
+
+    /// <summary>Create the administrator directly at startup instead of through setup.</summary>
+    public bool SeedAdmin { get; init; } = true;
+
+    /// <summary>Empty means "not configured", so the app generates one into the data directory.</summary>
+    public string BootstrapSecret { get; init; } = TestBootstrapSecret;
 
     public TessraFactory(string? dataDir = null)
     {
@@ -33,19 +49,89 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         builder.UseSetting("Tessra:DataDirectory", DataDir);
         builder.UseSetting("Tessra:MaxUploadBytes", MaxUploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Tessra:MinFreeDiskBytes", "0");
-        builder.UseSetting("Tessra:Spike:UploadToken", UploadToken);
-        builder.UseSetting("Tessra:Spike:AdminPassword", AdminPassword);
+        builder.UseSetting("Tessra:BootstrapSecret", BootstrapSecret);
     }
 
-    public HttpClient TokenClient()
+    protected override IHost CreateHost(IHostBuilder builder)
     {
-        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BaseUrl), AllowAutoRedirect = false });
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", UploadToken);
+        var host = base.CreateHost(builder);
+        if (SeedAdmin)
+        {
+            using var scope = host.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            if (!users.Users.Any())
+            {
+                var result = users.CreateAsync(new User { UserName = AdminUserName }, AdminPassword).GetAwaiter().GetResult();
+                Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
+                host.Services.GetRequiredService<Bootstrap>().Complete();
+            }
+        }
+        return host;
+    }
+
+    public Guid AdminId()
+    {
+        using var scope = Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<TessraDbContext>().Users.Single(u => u.UserName == AdminUserName).Id;
+    }
+
+    /// <summary>Issues a token directly in the database, as the token endpoint would.</summary>
+    public string IssueToken(params string[] scopes)
+    {
+        var (secret, identifier) = ApiTokens.Generate();
+        var ownerId = AdminId();
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        db.ApiTokens.Add(new ApiToken
+        {
+            OwnerId = ownerId,
+            Name = "test",
+            Identifier = identifier,
+            SecretHash = SecretTokens.Hash(secret),
+            Scopes = string.Join(' ', scopes),
+        });
+        db.SaveChanges();
+        return secret;
+    }
+
+    /// <summary>A ShareX-style token: upload:create + shares:create.</summary>
+    public string UploadToken => _uploadToken ??= IssueToken(TessraClaims.UploadCreate, TessraClaims.SharesCreate);
+
+    public HttpClient TokenClient(string? token = null)
+    {
+        var client = AnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token ?? UploadToken);
         return client;
     }
 
     public HttpClient AnonymousClient() =>
-        CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BaseUrl), AllowAutoRedirect = false });
+        CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BaseUrl), AllowAutoRedirect = false, HandleCookies = false });
+
+    public static HttpRequestMessage SameOrigin(HttpMethod method, string path, HttpContent? content = null, string? cookie = null)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = content };
+        request.Headers.Add("Origin", BaseUrl);
+        request.Headers.Add("X-Tessra-Request", "1");
+        if (cookie is not null)
+        {
+            request.Headers.Add("Cookie", cookie);
+        }
+        return request;
+    }
+
+    public static string? SessionCookie(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.Where(c => c.StartsWith("tessra_session=", StringComparison.Ordinal)).Select(c => c.Split(';')[0]).LastOrDefault()
+            : null;
+
+    /// <summary>Signs in and returns the session cookie ("name=value").</summary>
+    public async Task<string> LoginAsync(string userName = AdminUserName, string password = AdminPassword)
+    {
+        using var client = AnonymousClient();
+        var response = await client.SendAsync(SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName, password })));
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        return SessionCookie(response)!;
+    }
 
     public IEnumerable<string> StoredObjects() =>
         Directory.EnumerateFiles(Path.Combine(DataDir, "blobs"), "*", SearchOption.AllDirectories);
