@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const userName = ref('')
 const password = ref('')
 const error = ref<string | null>(null)
 const loading = ref(false)
@@ -7,7 +8,7 @@ async function submit() {
   error.value = null
   loading.value = true
   try {
-    await api('/api/v1/auth/login', { method: 'POST', body: { password: password.value } })
+    await api('/api/v1/auth/login', { method: 'POST', body: { userName: userName.value, password: password.value } })
     useState<Me | null>('me').value = await api<Me>('/api/v1/auth/me')
     await navigateTo('/')
   }
@@ -29,13 +30,19 @@ async function submit() {
         </h1>
       </template>
       <form class="space-y-4" @submit.prevent="submit">
+        <UFormField label="User name" name="userName">
+          <UInput v-model="userName" autocomplete="username" required class="w-full" autofocus />
+        </UFormField>
         <UFormField label="Password" name="password">
-          <UInput v-model="password" type="password" autocomplete="current-password" required class="w-full" autofocus />
+          <UInput v-model="password" type="password" autocomplete="current-password" required class="w-full" />
         </UFormField>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
         <UButton type="submit" block :loading="loading">
           Sign in
         </UButton>
+        <p class="text-xs text-muted">
+          Forgot your password? Run <code>admin reset-password &lt;user name&gt;</code> on the server. See the README.
+        </p>
       </form>
     </UCard>
   </main>

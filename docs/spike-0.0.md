@@ -37,7 +37,7 @@ A real ShareX upload now works against the API run directly on Windows. The gate
 
 | Shortcut | Replaced by |
 | --- | --- |
-| Single admin password + single upload token from environment | A05: Identity, bootstrap secret setup, issued hashed scoped tokens |
+| Single admin password + single upload token from environment | A05: Identity, bootstrap secret setup, issued hashed scoped tokens (done) |
 | `EnsureCreated()` schema | A04: versioned EF migrations (done) |
 | No orphan reconciliation (crash between object write and commit) | A07 |
 | Hand-written TS types in `useApi.ts` | Generated OpenAPI client |

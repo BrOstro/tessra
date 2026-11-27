@@ -142,7 +142,7 @@ public sealed class SpikeTests : IDisposable
         Assert.Equal("スクリーンショット 2026.txt", raw.Content.Headers.ContentDisposition!.FileNameStar);
 
         using var client = _factory.AnonymousClient();
-        var login = SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { password = TessraFactory.AdminPassword }));
+        var login = TessraFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName = TessraFactory.AdminUserName, password = TessraFactory.AdminPassword }));
         var cookie = (await client.SendAsync(login)).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
         var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/files");
         list.Headers.Add("Cookie", cookie);
@@ -208,7 +208,7 @@ public sealed class SpikeTests : IDisposable
     public async Task Browser_session_requires_same_origin_and_custom_header()
     {
         using var client = _factory.AnonymousClient();
-        var login = JsonContent.Create(new { password = TessraFactory.AdminPassword });
+        var login = JsonContent.Create(new { userName = TessraFactory.AdminUserName, password = TessraFactory.AdminPassword });
 
         // Cross-site (no Origin / wrong Origin) is rejected.
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = login };
@@ -217,15 +217,15 @@ public sealed class SpikeTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
 
         // Same origin but missing custom header is rejected.
-        request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(new { password = TessraFactory.AdminPassword }) };
+        request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(new { userName = TessraFactory.AdminUserName, password = TessraFactory.AdminPassword }) };
         request.Headers.Add("Origin", TessraFactory.BaseUrl);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
 
         // Wrong password.
-        request = SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { password = "nope" }));
+        request = TessraFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName = TessraFactory.AdminUserName, password = "nope" }));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
 
-        request = SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { password = TessraFactory.AdminPassword }));
+        request = TessraFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName = TessraFactory.AdminUserName, password = TessraFactory.AdminPassword }));
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var cookie = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("tessra_session=", StringComparison.Ordinal));
@@ -233,7 +233,7 @@ public sealed class SpikeTests : IDisposable
         Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
 
         // Browser upload with the session is private: authenticated URL, no share link.
-        var upload = SameOrigin(HttpMethod.Post, "/api/v1/uploads", Multipart(Png, "private.png"));
+        var upload = TessraFactory.SameOrigin(HttpMethod.Post, "/api/v1/uploads", Multipart(Png, "private.png"));
         upload.Headers.Add("Cookie", cookie.Split(';')[0]);
         var uploaded = await client.SendAsync(upload);
         Assert.Equal(HttpStatusCode.Created, uploaded.StatusCode);
@@ -250,7 +250,7 @@ public sealed class SpikeTests : IDisposable
         Assert.True(content.Headers.CacheControl!.Private);
         Assert.True(content.Headers.CacheControl.NoStore);
 
-        // The upload token cannot list files (scope upload:create only).
+        // The upload token cannot list files (no files:read scope).
         Assert.Equal(HttpStatusCode.Forbidden, (await _factory.TokenClient().GetAsync("/api/v1/files")).StatusCode);
     }
 
@@ -258,7 +258,7 @@ public sealed class SpikeTests : IDisposable
     public async Task Malformed_login_body_is_a_400_problem_not_a_500()
     {
         using var client = _factory.AnonymousClient();
-        var request = SameOrigin(HttpMethod.Post, "/api/v1/auth/login", new StringContent("{not json", Encoding.UTF8, "application/json"));
+        var request = TessraFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", new StringContent("{not json", Encoding.UTF8, "application/json"));
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -299,13 +299,5 @@ public sealed class SpikeTests : IDisposable
         Assert.Contains("spa-index", await anon.GetStringAsync("/files/some/deep/link"), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/health/live")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/health/ready")).StatusCode);
-    }
-
-    private static HttpRequestMessage SameOrigin(HttpMethod method, string path, HttpContent content)
-    {
-        var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.Add("Origin", TessraFactory.BaseUrl);
-        request.Headers.Add("X-Tessra-Request", "1");
-        return request;
     }
 }

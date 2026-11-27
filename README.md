@@ -2,7 +2,7 @@
 
 > Your files. Your infrastructure. Your workflows.
 
-Tessra is an open-source, self-hosted file hosting, sharing and automation platform. ShareX is its first-class client. **Status: 0.0 architecture spike. Not for real use yet.** See [`PROJECT.md`](PROJECT.md) for the specification and [`docs/spike-0.0.md`](docs/spike-0.0.md) for what the spike proved.
+Tessra is an open-source, self-hosted file hosting, sharing and automation platform. ShareX is its first-class client. **Status: working toward 0.1. Not for real use yet.** See [`PROJECT.md`](PROJECT.md) for the specification and [`docs/spike-0.0.md`](docs/spike-0.0.md) for what the spike proved.
 
 ## Layout
 
@@ -18,17 +18,42 @@ docs/adr/              Architecture decision records
 
 ```bash
 cp .env.example .env
-# Fill in Tessra__Spike__UploadToken and Tessra__Spike__AdminPassword:
-#   openssl rand -base64 32
 docker compose up --build
 ```
 
-Open http://localhost:8080 and sign in with the admin password.
+On first start Tessra has no account. It writes a one-time bootstrap secret to `/data/bootstrap-secret` (readable only by the Tessra user) and logs where it is. Read it, open http://localhost:8080, and create the administrator:
+
+```bash
+docker compose exec tessra cat /data/bootstrap-secret
+```
+
+The file is deleted once setup completes, and setup cannot run again. To supply your own secret instead, set `Tessra__BootstrapSecret` or point `Tessra__BootstrapSecretFile` at a Docker secret.
+
+### API tokens
+
+ShareX, curl and scripts use API tokens. Each token is shown once, stored only as a hash, and limited to the scopes you grant: `upload:create`, `files:read`, `files:write`, `shares:create`. Uploads get a public share link only when the token has `shares:create`. Revoking a token takes effect on its next request.
+
+Until the token page arrives, create one from the browser console while signed in:
+
+```js
+await (await fetch('/api/v1/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tessra-Request': '1' },
+  body: JSON.stringify({ name: 'ShareX', scopes: ['upload:create', 'shares:create'] }) })).json()
+```
+
+List tokens with `GET /api/v1/tokens` and revoke one with `DELETE /api/v1/tokens/{id}`.
+
+### Account recovery
+
+If you lose the administrator password, reset it on the server. This prints a new password, clears any lockout and signs out existing sessions:
+
+```bash
+docker compose exec tessra dotnet Tessra.Api.dll admin reset-password <user name>
+```
 
 ### ShareX
 
-1. Open `deployments/sharex/tessra-spike.sxcu` and replace `REPLACE_WITH_TOKEN` with your upload token. Change `RequestURL` if Tessra isn't at `localhost:8080`. With Docker in WSL2, `localhost` works from Windows.
-2. Double-click the file to import it into ShareX. Under Destinations, set the image, text and file uploaders to the custom ones and select "Tessra (spike)" in Custom uploader settings. Make sure After capture tasks includes "Upload image to host".
+1. Open `deployments/sharex/tessra.sxcu` and replace `REPLACE_WITH_TOKEN` with an API token that has `upload:create` and `shares:create`. Change `RequestURL` if Tessra isn't at `localhost:8080`. With Docker in WSL2, `localhost` works from Windows.
+2. Double-click the file to import it into ShareX. Under Destinations, set the image, text and file uploaders to the custom ones and select "Tessra" in Custom uploader settings. Make sure After capture tasks includes "Upload image to host".
 3. Capture something. The clipboard gets the raw link. ShareX's history keeps the deletion link, which opens a confirmation page.
 
 Treat the edited `.sxcu` as a secret: it contains your token.
@@ -46,8 +71,8 @@ Requirements: .NET SDK 10.0.4xx, Node 24, pnpm 11.
 ```bash
 # API on :5080 (Development environment)
 cd backend/Tessra.Api
-export Tessra__Spike__UploadToken=$(openssl rand -base64 32) Tessra__Spike__AdminPassword=dev-password-123
 dotnet run
+# First run: complete setup with the secret in .data/bootstrap-secret
 
 # SPA on :3000, proxying /api, /s/, /d/ and /health to :5080
 cd frontend && pnpm install && pnpm dev
