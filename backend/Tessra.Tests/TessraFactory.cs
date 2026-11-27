@@ -11,12 +11,16 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
     public const string UploadToken = "test-upload-token-0123456789abcdefghijklmnop";
     public const string AdminPassword = "correct horse battery staple";
 
-    public string DataDir { get; } = Directory.CreateTempSubdirectory("tessra-test-").FullName;
+    public string DataDir { get; }
     public string WebRoot { get; }
     public long MaxUploadBytes { get; init; } = 1024 * 1024;
 
-    public TessraFactory()
+    /// <summary>Leave the data directory behind on dispose, so another factory can start on it.</summary>
+    public bool KeepData { get; init; }
+
+    public TessraFactory(string? dataDir = null)
     {
+        DataDir = dataDir ?? Directory.CreateTempSubdirectory("tessra-test-").FullName;
         WebRoot = Directory.CreateDirectory(Path.Combine(DataDir, "wwwroot")).FullName;
         File.WriteAllText(Path.Combine(WebRoot, "index.html"), "<!doctype html><title>spa-index</title>");
     }
@@ -49,6 +53,10 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (KeepData)
+        {
+            return;
+        }
         try
         {
             Directory.Delete(DataDir, recursive: true);
