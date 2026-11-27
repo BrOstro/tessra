@@ -20,7 +20,7 @@ A real ShareX upload now works against the API run directly on Windows. The gate
 
 ## Discoveries that affect the spec or backlog
 
-- **.NET 11 has shipped (STS).** EF Core 11 packages target only `net11.0`, so NuGet's "latest" no longer works for .NET 10 LTS. Pin 10.0.x packages explicitly (done: EF Core / Mvc.Testing 10.0.15), and add a CI check so an unpinned upgrade can't slip in.
+- **.NET 11 has shipped (STS).** EF Core 11 packages target only `net11.0`, so NuGet's "latest" no longer works for .NET 10 LTS. Pin 10.0.x packages explicitly (done: EF Core / Mvc.Testing 10.0.15). CI runs `scripts/check-pins.mjs` so an unpinned upgrade can't slip in.
 - **MinIO no longer publishes usable images** (`minio/minio` on Docker Hub is gone; quay.io requires auth). CI and the dev profile use SeaweedFS instead. The vendor matrix still needs AWS S3, R2 and B2 runs.
 - **AWS SDK v4 checksum defaults** (CRC headers on every request) break some S3-compatible services. The provider sets `RequestChecksumCalculation`/`ResponseChecksumValidation = WHEN_REQUIRED`. Keep this in mind when testing vendors.
 - **TypeScript 7 (native) is now `latest` on npm.** vue-tsc requires the JS compiler API, so the frontend pins TypeScript 5.9.3.
