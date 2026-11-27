@@ -41,6 +41,13 @@ for (const file of findFiles(join(root, 'backend'), (n) => n.endsWith('.csproj')
   }
 }
 
+const toolsPath = join(root, 'dotnet-tools.json');
+for (const [name, tool] of Object.entries(JSON.parse(readFileSync(toolsPath, 'utf8')).tools ?? {})) {
+  if (!exactVersion.test(tool.version ?? '')) fail(toolsPath, `${name} ${tool.version} is not an exact version`);
+  else if (name === 'dotnet-ef' && tool.version.split('.')[0] !== sdkMajor)
+    fail(toolsPath, `${name} ${tool.version} does not match SDK ${sdkVersion}; pin ${sdkMajor}.0.x`);
+}
+
 const pkgPath = join(root, 'frontend', 'package.json');
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 for (const [name, version] of Object.entries(pkg.dependencies ?? {})) {

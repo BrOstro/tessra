@@ -97,12 +97,10 @@ builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["rea
 
 var app = builder.Build();
 
-// Startup: create schema (spike: EnsureCreated; versioned migrations arrive in A04) and the admin.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
-    db.Database.EnsureCreated();
-    db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+    DatabaseMigrator.Migrate(db);
     var admin = db.Users.OrderBy(u => u.Id).FirstOrDefault();
     if (admin is null)
     {
