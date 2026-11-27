@@ -11,12 +11,12 @@
 | Streamed upload, bounded memory, limit without Content-Length | ✅ | 1 GiB chunked upload through the container: RSS 67 MiB idle → ~110 MiB peak, SHA-256 of served bytes matches. Oversized chunked upload → 413 and no stored object (test) |
 | Local storage adapter | ✅ | Staging file + fsync + atomic move; path containment; restart keeps links working |
 | S3 adapter (single PUT + multipart, ranges, delete) | ✅ against SeaweedFS 4.55 | 20 KB and 25 MB uploads hash-match; ranged reads return 206 with correct bytes; delete removes object |
-| ShareX response contract | ✅ shape / ⏳ real client | `url`, `thumbnailUrl`, `deletionUrl`, Problem Details `detail` returned. **A real ShareX import + capture still needs to be done on Windows** (template: `deployments/sharex/tessra-spike.sxcu`) |
+| ShareX response contract | ✅ shape / ✅ real client (dev host) | `url`, `thumbnailUrl`, `deletionUrl`, Problem Details `detail` returned. 2026-11-27, ShareX 22.5 on Windows against `dotnet run` on :5080 with the SPA in `wwwroot`: region capture uploaded and served bytes hash-match; text and PDF uploads work (PDF served as attachment); deletion link confirmed and link then 404s. The template needed a `Version` field (see below) |
 | Container | ✅ | Multi-stage build, runs as UID 1654, port 8080, `/data` volume, health endpoints |
 
 ## Exit gate status
 
-The exit gate is not fully met yet. It needs **one real ShareX upload through the container**, which requires ShareX on Windows (see README). Everything else in the gate is verified, and the ADRs are recorded in `docs/adr/`.
+A real ShareX upload now works against the API run directly on Windows. The gate's wording asks for it **through the container**; that one repeat on :8080 is still open. Everything else in the gate is verified, and the ADRs are recorded in `docs/adr/`.
 
 ## Discoveries that affect the spec or backlog
 
@@ -27,7 +27,10 @@ The exit gate is not fully met yet. It needs **one real ShareX upload through th
 - **pnpm 11 blocks dependency build scripts** until approved (`allowBuilds` in `frontend/pnpm-workspace.yaml`): esbuild is allowed, vue-demi denied.
 - **SQLite loses `DateTimeKind`**: a converter now returns UTC on read. Without it, API timestamps lacked `Z` and browsers would read them as local time.
 - **Two auth schemes on one endpoint** both tried to challenge and crashed the response. Fixed with one policy scheme that picks Bearer or cookie per request.
-- **Nuxt dev server** answered every request with "Dev server is unavailable" in the spike's sandboxed shell until it ran with `--no-fork`. This is probably environment-specific and unconfirmed on a normal workstation.
+- **Nuxt dev server** answered every request with "Dev server is unavailable" in the spike's sandboxed shell until it ran with `--no-fork`. On a normal Windows workstation plain `pnpm dev` works (verified 2026-11-27), so this was the sandbox.
+- **ShareX rejects a `.sxcu` with no `Version`** ("Unsupported custom uploader", from `CustomUploaderItem.CheckBackwardCompatibility`). The template now sets `"Version": "18.0.1"`, which also stops ShareX converting `{json:...}` to its old syntax. ShareX also refuses to open bare `localhost` URLs from its history ("Invalid URL"); use `127.0.0.1` or a real hostname.
+- **Malformed JSON** on login was a Development-only 500 (and a bodyless 400 elsewhere). Binding failures now throw in every environment and map to a 400 problem with `code: bad_request`.
+- **The SPA shell had no `Cache-Control`**. HTML is now `no-cache`, so a redeploy is picked up; `/_nuxt/` stays immutable.
 - **PDF inline under `CSP: sandbox`** is unverified; PDFs are attachment-only for now (ADR 0004).
 
 ## Deliberate spike shortcuts (must not survive into 0.1)
