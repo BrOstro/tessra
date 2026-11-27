@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "tessra",
+      "credentials": [{ "accessKey": "tessra", "secretKey": "REPLACE_WITH_SECRET" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+// Spike: hand-written types. The generated OpenAPI client replaces these in A01/A09.
+export interface Me {
+  id: string
+  name: string
+}
+
+export interface FileItem {
+  id: string
+  name: string
+  mimeType: string
+  size: number
+  createdAt: string
+  contentUrl: string
+  shareUrl: string | null
+}
+
+export interface Problem {
+  status: number
+  code?: string
+  detail?: string
+  traceId?: string
+}
+
+/** Every unsafe request must carry this header (CSRF control, docs/adr/0003). */
+export const csrfHeaders = { 'X-Tessra-Request': '1' } as const
+
+export const api = $fetch.create({
+  credentials: 'same-origin',
+  headers: csrfHeaders,
+  async onResponseError({ response }) {
+    if (response.status === 401 && useRoute().path !== '/login') {
+      useState<Me | null>('me').value = null
+      await navigateTo('/login')
+    }
+  },
+})
+
+export function problemMessage(error: unknown): string {
+  const data = (error as { data?: Problem })?.data
+  return data?.detail ?? 'Something went wrong. Please try again.'
+}
+
+/**
+ * Multipart upload with progress. XHR is used because fetch() cannot report upload progress.
+ * Returns an abort function alongside the result promise.
+ */
+export function uploadFile(file: File, onProgress: (fraction: number) => void) {
+  const xhr = new XMLHttpRequest()
+  const result = new Promise<void>((resolve, reject) => {
+    xhr.open('POST', '/api/v1/uploads')
+    for (const [name, value] of Object.entries(csrfHeaders)) xhr.setRequestHeader(name, value)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total)
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve()
+      let detail = `Upload failed (${xhr.status}).`
+      try {
+        detail = (JSON.parse(xhr.responseText) as Problem).detail ?? detail
+      }
+      catch { /* non-JSON error body */ }
+      reject(new Error(detail))
+    }
+    xhr.onerror = () => reject(new Error('Network error during upload.'))
+    xhr.onabort = () => reject(new DOMException('Upload canceled.', 'AbortError'))
+    const body = new FormData()
+    body.append('file', file)
+    xhr.send(body)
+  })
+  return { result, abort: () => xhr.abort() }
+}
+
+export function formatBytes(bytes: number): string {
+  const units = ['bytes', 'KiB', 'MiB', 'GiB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return unit === 0 ? `${value} ${units[0]}` : `${value.toFixed(1)} ${units[unit]}`
+}

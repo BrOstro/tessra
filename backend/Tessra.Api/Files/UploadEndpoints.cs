@@ -1,0 +1,144 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
+using Tessra.Api.Common;
+using Tessra.Api.Configuration;
+using Tessra.Api.Security;
+using Tessra.Api.Storage;
+
+namespace Tessra.Api.Files;
+
+public static class UploadEndpoints
+{
+    /// <summary>Allowance for multipart boundaries and part headers on top of the file limit.</summary>
+    private const long MultipartOverhead = 64 * 1024;
+
+    public static void MapUploadEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/v1/uploads", UploadAsync)
+            .RequireAuthorization(AuthPolicies.Upload)
+            .DisableAntiforgery();
+    }
+
+    /// <summary>
+    /// Streams the first multipart section named <c>file</c> straight to storage without
+    /// buffering the form. Token uploads get an unlisted share; browser uploads stay private.
+    /// </summary>
+    private static async Task<IResult> UploadAsync(HttpContext ctx, UploadService uploads, IOptions<TessraOptions> options, CancellationToken ct)
+    {
+        var limits = options.Value;
+        var maxBody = limits.MaxUploadBytes + MultipartOverhead;
+        if (ctx.Request.ContentLength > maxBody)
+        {
+            return TooLarge(limits);
+        }
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+        {
+            bodyLimit.MaxRequestBodySize = maxBody;
+        }
+
+        if (!MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var contentType) ||
+            !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase) ||
+            HeaderUtilities.RemoveQuotes(contentType.Boundary).Value is not { Length: > 0 and <= 200 } boundary)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "Expected a multipart/form-data body with a 'file' field.");
+        }
+
+        var ownerId = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var visibility = ctx.User.Identity?.AuthenticationType == UploadTokenAuthenticationHandler.SchemeName
+            ? UploadVisibility.Unlisted
+            : UploadVisibility.Private;
+
+        var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
+        try
+        {
+            while (await reader.ReadNextSectionAsync(ct) is { } section)
+            {
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
+                    !disposition.DispositionType.Equals("form-data") ||
+                    !string.Equals(HeaderUtilities.RemoveQuotes(disposition.Name).Value, "file", StringComparison.Ordinal) ||
+                    (StringSegment.IsNullOrEmpty(disposition.FileName) && StringSegment.IsNullOrEmpty(disposition.FileNameStar)))
+                {
+                    continue; // Other fields are ignored; the request body limit bounds them.
+                }
+
+                var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
+                    disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
+                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility), ct);
+                return Results.Created($"/api/v1/files/{result.File.Id}", UploadResponse.From(result, limits));
+            }
+        }
+        catch (UploadTooLargeException)
+        {
+            return TooLarge(limits);
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return TooLarge(limits);
+        }
+        catch (InsufficientStorageException e)
+        {
+            return ApiProblems.Result(StatusCodes.Status507InsufficientStorage, "storage_full", e.Message);
+        }
+        catch (InvalidDataException)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "The multipart body is malformed.");
+        }
+
+        return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "No 'file' field was found in the upload.");
+    }
+
+    private static IResult TooLarge(TessraOptions limits) =>
+        ApiProblems.Result(StatusCodes.Status413PayloadTooLarge, "upload_too_large",
+            $"The file exceeds this server's {FormatBytes(limits.MaxUploadBytes)} upload limit.");
+
+    public static string FormatBytes(long bytes) => bytes switch
+    {
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.#} GiB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.#} MiB",
+        >= 1L << 10 => $"{bytes / (double)(1L << 10):0.#} KiB",
+        _ => $"{bytes} bytes",
+    };
+}
+
+public sealed record UploadResponse(
+    Guid Id,
+    string Name,
+    string MimeType,
+    long Size,
+    string Url,
+    string? ShareUrl,
+    string? ThumbnailUrl,
+    string DeletionUrl,
+    string ProcessingStatus)
+{
+    public static UploadResponse From(UploadResult result, TessraOptions options)
+    {
+        var file = result.File;
+        string url;
+        string? shareUrl = null;
+        if (result.ShareToken is { } token)
+        {
+            url = options.Url($"/s/{token}/raw");
+            shareUrl = options.Url($"/s/{token}");
+        }
+        else
+        {
+            url = options.Url($"/api/v1/files/{file.Id}/content");
+        }
+        return new UploadResponse(
+            file.Id,
+            file.DisplayName,
+            file.MimeType,
+            file.Size,
+            url,
+            shareUrl,
+            ContentTypes.IsImage(file.MimeType) ? url : null,
+            options.Url($"/d/{result.DeletionToken}"),
+            // No processors exist before 0.2; the event is recorded in the outbox.
+            "none");
+    }
+}

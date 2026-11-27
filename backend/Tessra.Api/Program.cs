@@ -1,0 +1,152 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Tessra.Api.Auth;
+using Tessra.Api.Common;
+using Tessra.Api.Configuration;
+using Tessra.Api.Data;
+using Tessra.Api.Files;
+using Tessra.Api.Security;
+using Tessra.Api.Sharing;
+using Tessra.Api.Storage;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Configuration: validated up front; errors name the setting, never its value.
+var tessra = builder.Configuration.GetSection(TessraOptions.Section).Get<TessraOptions>() ?? new TessraOptions();
+var configErrors = tessra.Validate();
+if (configErrors.Count > 0)
+{
+    throw new InvalidOperationException("Invalid Tessra configuration:" + Environment.NewLine + " - " + string.Join(Environment.NewLine + " - ", configErrors));
+}
+var dataDir = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, tessra.DataDirectory));
+string Dir(string name) => Directory.CreateDirectory(Path.Combine(dataDir, name)).FullName;
+var dbDir = Dir("db");
+var keysDir = Dir("keys");
+builder.Services.Configure<TessraOptions>(builder.Configuration.GetSection(TessraOptions.Section));
+
+builder.Services.AddDbContext<TessraDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(dbDir, "tessra.db")}"));
+
+builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider switch
+{
+    "s3" => new S3StorageProvider(tessra.Storage.S3),
+    _ => new LocalStorageProvider(Dir("blobs")),
+});
+builder.Services.AddScoped<UploadService>();
+builder.Services.AddScoped<FileDeletionService>();
+builder.Services.AddSingleton<AdminAccount>();
+
+// Key ring persists in /data/keys so sessions and protected share tokens survive restarts.
+builder.Services.AddDataProtection().SetApplicationName("Tessra").PersistKeysToFileSystem(new DirectoryInfo(keysDir));
+
+// One entry scheme: Bearer requests authenticate (and are challenged) only as API tokens,
+// everything else only as browser sessions.
+builder.Services
+    .AddAuthentication("Tessra")
+    .AddPolicyScheme("Tessra", "Bearer token or session cookie", o => o.ForwardDefaultSelector = ctx =>
+        ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? UploadTokenAuthenticationHandler.SchemeName
+            : CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.Name = "tessra_session";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = tessra.BaseUri.Scheme == "https" ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+        o.ExpireTimeSpan = TimeSpan.FromDays(14);
+        o.SlidingExpiration = true;
+        // An API never redirects to a login page.
+        o.Events.OnRedirectToLogin = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
+        o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
+    })
+    .AddScheme<AuthenticationSchemeOptions, UploadTokenAuthenticationHandler>(UploadTokenAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorization(o => o.AddTessraPolicies());
+
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(AuthEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
+
+builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["ready"]);
+
+var app = builder.Build();
+
+// Startup: create schema (spike: EnsureCreated; versioned migrations arrive in A04) and the admin.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+    db.Database.EnsureCreated();
+    db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+    var admin = db.Users.OrderBy(u => u.Id).FirstOrDefault();
+    if (admin is null)
+    {
+        admin = new User { Name = "admin" };
+        db.Users.Add(admin);
+        db.SaveChanges();
+    }
+    app.Services.GetRequiredService<AdminAccount>().Id = admin.Id;
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseMiddleware<CsrfOriginCheck>();
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Nuxt emits content-hashed assets under /_nuxt/.
+        if (ctx.Context.Request.Path.StartsWithSegments("/_nuxt"))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    },
+});
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+
+app.MapAuthEndpoints();
+app.MapUploadEndpoints();
+app.MapFileEndpoints();
+app.MapShareEndpoints();
+
+// The SPA fallback must never shadow API, share, deletion or health routes.
+app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());
+app.MapFallback("/s/{**rest}", () => ApiProblems.NotFound());
+app.MapFallback("/d/{**rest}", () => ApiProblems.NotFound());
+app.MapFallback("/health/{**rest}", () => ApiProblems.NotFound());
+app.MapFallbackToFile("index.html");
+
+app.Run();
+
+/// <summary>Readiness: database reachable and local storage writable. No remote calls.</summary>
+internal sealed class ReadinessCheck(TessraDbContext db, IStorageProvider storage) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
+    {
+        if (!await db.Database.CanConnectAsync(ct))
+        {
+            return HealthCheckResult.Unhealthy("Database unavailable.");
+        }
+        if (storage is IStorageCapacity capacity && capacity.GetAvailableBytes() is 0)
+        {
+            return HealthCheckResult.Unhealthy("Storage is full.");
+        }
+        return HealthCheckResult.Healthy();
+    }
+}
+
+public partial class Program;

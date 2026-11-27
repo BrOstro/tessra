@@ -1,0 +1,25 @@
+# Windows download marker files
+*:Zone.Identifier
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Node / Nuxt
+node_modules/
+.nuxt/
+.output/
+.data/
+dist
+
+# Local runtime data
+/data/
+.env
+deployments/dev/seaweedfs-s3.json
+
+# IDE
+.idea/
+.vs/
+*.user

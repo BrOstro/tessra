@@ -1,0 +1,76 @@
+namespace Tessra.Api.Data;
+
+public sealed class User
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public required string Name { get; set; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+public enum BlobState
+{
+    Active,
+    PendingDelete,
+    Deleted,
+}
+
+public sealed class Blob
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public required string ProviderId { get; init; }
+    /// <summary>Immutable; independent of file name, folder and share URL.</summary>
+    public required string ObjectKey { get; init; }
+    public long Size { get; init; }
+    public required byte[] Sha256 { get; init; }
+    public BlobState State { get; set; } = BlobState.Active;
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+public enum FileState
+{
+    Active,
+    Deleted,
+}
+
+public sealed class StoredFile
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public Guid BlobId { get; init; }
+    public Blob Blob { get; init; } = null!;
+    public required string DisplayName { get; set; }
+    public required string OriginalName { get; init; }
+    /// <summary>Server-detected type; the client-declared type is never trusted.</summary>
+    public required string MimeType { get; init; }
+    public long Size { get; init; }
+    public FileState State { get; set; } = FileState.Active;
+    /// <summary>SHA-256 of the per-upload deletion capability; null when none was issued.</summary>
+    public byte[]? DeletionTokenHash { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? DeletedAt { get; set; }
+    public int Revision { get; set; }
+    public List<Share> Shares { get; init; } = [];
+}
+
+public sealed class Share
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid FileId { get; init; }
+    public StoredFile File { get; init; } = null!;
+    /// <summary>SHA-256 of the bearer token, used for lookup.</summary>
+    public required byte[] TokenHash { get; init; }
+    /// <summary>Data Protection–encrypted token so the owner can copy the link again later.</summary>
+    public required string ProtectedToken { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+}
+
+public sealed class OutboxEvent
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public required string Type { get; init; }
+    public required string Payload { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? DispatchedAt { get; set; }
+}
