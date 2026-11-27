@@ -28,7 +28,7 @@ Open http://localhost:8080 and sign in with the admin password.
 ### ShareX
 
 1. Open `deployments/sharex/tessra-spike.sxcu` and replace `REPLACE_WITH_TOKEN` with your upload token. Change `RequestURL` if Tessra isn't at `localhost:8080`. With Docker in WSL2, `localhost` works from Windows.
-2. Double-click the file to import it into ShareX, then pick it as the custom uploader for images, text and files.
+2. Double-click the file to import it into ShareX. Under Destinations, set the image, text and file uploaders to the custom ones and select "Tessra (spike)" in Custom uploader settings. Make sure After capture tasks includes "Upload image to host".
 3. Capture something. The clipboard gets the raw link. ShareX's history keeps the deletion link, which opens a confirmation page.
 
 Treat the edited `.sxcu` as a secret: it contains your token.
@@ -54,6 +54,8 @@ cd frontend && pnpm install && pnpm dev
 ```
 
 Use http://localhost:3000 in development; it is the configured base URL, so cookies and CSRF origin checks behave as in production.
+
+To serve the built SPA from the API on one origin without Docker, run `pnpm generate`, copy `frontend/.output/public/*` into `backend/Tessra.Api/wwwroot/` (gitignored), and start the API with `Tessra__BaseUrl=http://localhost:5080`. Then open http://localhost:5080.
 
 Checks:
 
