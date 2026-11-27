@@ -1,0 +1,27 @@
+{
+  "name": "tessra-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "typecheck": "nuxt typecheck",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxt/ui": "4.13.1",
+    "nuxt": "4.7.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "1.2.160",
+    "@types/node": "^24.19.4",
+    "vue-tsc": "3.3.14"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=24"
+  }
+}

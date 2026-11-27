@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+# --- Frontend: static Nuxt SPA ------------------------------------------------
+FROM node:24-slim AS frontend
+RUN npm install -g pnpm@11.24.0
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm generate
+
+# --- Backend: ASP.NET Core ----------------------------------------------------
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+WORKDIR /src
+COPY global.json Directory.Build.props ./
+COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
+RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
+COPY backend/Tessra.Api/ backend/Tessra.Api/
+RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore
+
+# --- Runtime: non-root, one port, one data mount -------------------------------
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=backend /app ./
+COPY --from=frontend /src/frontend/.output/public ./wwwroot
+RUN mkdir -p /data && chown "$APP_UID" /data
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    Tessra__DataDirectory=/data \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1
+VOLUME /data
+EXPOSE 8080
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Tessra.Api.dll"]

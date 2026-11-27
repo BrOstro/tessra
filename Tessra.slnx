@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/Tessra.Api/Tessra.Api.csproj" />
+    <Project Path="backend/Tessra.Tests/Tessra.Tests.csproj" />
+  </Folder>
+</Solution>

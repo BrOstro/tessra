@@ -1,0 +1,27 @@
+# ADR 0004: Serving untrusted bytes on the application origin
+
+- **Status:** Accepted
+- **Date:** 2026-11-27
+
+## Context
+
+Shares are served from the same origin as the authenticated dashboard in the default single-domain deployment. ShareX users need images to render inline, because that is what makes links useful in chat clients. Uploaded HTML, SVG or XML must never execute script on this origin.
+
+## Decision
+
+Every raw-byte response (`/s/{token}/raw`, `/api/v1/files/{id}/content`) sends:
+
+- `Content-Security-Policy: sandbox`: an opaque origin with no scripts, forms or plugins, even if a browser does render the content.
+- `X-Content-Type-Options: nosniff`.
+- `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy` set to `cross-origin` for public shares (so they embed elsewhere) and `same-origin` for private content.
+
+Content types come from server-side magic-byte detection (`ContentTypes.Detect`); the client-declared type is ignored. Only an allowlist renders `inline`: PNG, JPEG, GIF, WebP, AVIF, MP4, WebM, common audio, and UTF-8 text served as `text/plain`. Everything else, and anything with an active extension (`.html`, `.svg`, `.xml`, …), is served as `application/octet-stream` with `Content-Disposition: attachment`.
+
+PDF is excluded from inline rendering for now. Chromium's PDF viewer is known not to render inside sandboxed documents, and this has not been verified across browsers. Re-evaluate PDF with a browser test.
+
+Range requests are implemented in Tessra (single range, `If-Range`, 416) rather than relying on seekable streams, so the S3 provider uses the same code path through ranged GETs.
+
+## Consequences
+
+- A separate media origin remains optional defense in depth, not the primary control.
+- Public raw responses use `Cache-Control: public, max-age=300`, so a revoked link can stay in intermediary caches for up to 5 minutes. Private content is `private, no-store`.

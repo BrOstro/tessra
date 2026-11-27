@@ -1,0 +1,12 @@
+**/node_modules
+**/.nuxt
+**/.output
+frontend/dist
+**/bin
+**/obj
+**/TestResults
+.git
+.data
+data
+.env
+*:Zone.Identifier
