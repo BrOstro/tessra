@@ -254,6 +254,32 @@ public sealed class SpikeTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await _factory.TokenClient().GetAsync("/api/v1/files")).StatusCode);
     }
 
+    [Fact]
+    public async Task Malformed_login_body_is_a_400_problem_not_a_500()
+    {
+        using var client = _factory.AnonymousClient();
+        var request = SameOrigin(HttpMethod.Post, "/api/v1/auth/login", new StringContent("{not json", Encoding.UTF8, "application/json"));
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("bad_request", problem.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/files/some/deep/link")]
+    public async Task Spa_shell_is_revalidated_on_every_load(string path)
+    {
+        using var anon = _factory.AnonymousClient();
+        var response = await anon.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("spa-index", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.True(response.Headers.CacheControl!.NoCache);
+    }
+
     [Theory]
     [InlineData("/api/v1/does-not-exist")]
     [InlineData("/s/token/unknown/path")]

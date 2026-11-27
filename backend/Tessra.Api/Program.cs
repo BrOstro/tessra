@@ -76,6 +76,23 @@ builder.Services.AddRateLimiter(o =>
 });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
+// Also applies to MapFallbackToFile.
+builder.Services.Configure<StaticFileOptions>(o => o.OnPrepareResponse = ctx =>
+{
+    var headers = ctx.Context.Response.Headers;
+    if (ctx.Context.Request.Path.StartsWithSegments("/_nuxt"))
+    {
+        // Nuxt emits content-hashed assets under /_nuxt/.
+        headers.CacheControl = "public, max-age=31536000, immutable";
+    }
+    else if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+    {
+        headers.CacheControl = "no-cache";
+    }
+});
 builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["ready"]);
 
 var app = builder.Build();
@@ -100,17 +117,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<CsrfOriginCheck>();
 app.UseDefaultFiles();
-app.UseStaticFiles(new StaticFileOptions
-{
-    OnPrepareResponse = ctx =>
-    {
-        // Nuxt emits content-hashed assets under /_nuxt/.
-        if (ctx.Context.Request.Path.StartsWithSegments("/_nuxt"))
-        {
-            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
-        }
-    },
-});
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

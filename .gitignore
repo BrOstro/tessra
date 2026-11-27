@@ -11,6 +11,7 @@ TestResults/
 node_modules/
 .nuxt/
 .output/
+backend/Tessra.Api/wwwroot/
 .data/
 dist
 
