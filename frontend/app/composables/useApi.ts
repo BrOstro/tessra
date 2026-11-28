@@ -14,6 +14,47 @@ export interface FileItem {
   shareUrl: string | null
 }
 
+export interface ApiToken {
+  id: string
+  name: string
+  identifier: string
+  scopes: string[]
+  createdAt: string
+  expiresAt: string | null
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+export interface CreatedToken {
+  id: string
+  name: string
+  identifier: string
+  scopes: string[]
+  createdAt: string
+  expiresAt: string | null
+  token: string
+}
+
+export interface InstanceInfo {
+  version: string
+  baseUrl: string
+  uploadUrl: string
+  maxUploadBytes: number
+  storage: {
+    provider: string
+    endpoint: string | null
+    bucket: string | null
+    prefix: string | null
+    availableBytes: number | null
+  }
+}
+
+export interface StorageTestResult {
+  ok: boolean
+  provider: string
+  steps: { name: string, ok: boolean, elapsedMs: number, error: string | null }[]
+}
+
 export interface Problem {
   status: number
   code?: string
@@ -68,6 +109,10 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void) {
     xhr.send(body)
   })
   return { result, abort: () => xhr.abort() }
+}
+
+export function formatDate(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'
 }
 
 export function formatBytes(bytes: number): string {
