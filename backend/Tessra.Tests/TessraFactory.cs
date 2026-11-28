@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Tessra.Api.Auth;
 using Tessra.Api.Data;
+using Tessra.Api.Files;
 using Tessra.Api.Security;
 
 namespace Tessra.Tests;
@@ -24,6 +25,7 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
     public string DataDir { get; }
     public string WebRoot { get; }
     public long MaxUploadBytes { get; init; } = 1024 * 1024;
+    public long MinFreeDiskBytes { get; init; }
 
     /// <summary>Leave the data directory behind on dispose, so another factory can start on it.</summary>
     public bool KeepData { get; init; }
@@ -48,7 +50,9 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         builder.UseSetting("Tessra:BaseUrl", BaseUrl);
         builder.UseSetting("Tessra:DataDirectory", DataDir);
         builder.UseSetting("Tessra:MaxUploadBytes", MaxUploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        builder.UseSetting("Tessra:MinFreeDiskBytes", "0");
+        builder.UseSetting("Tessra:MinFreeDiskBytes", MinFreeDiskBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // Tests run reconciliation explicitly.
+        builder.UseSetting("Tessra:Cleanup:Interval", "00:00:00");
         builder.UseSetting("Tessra:BootstrapSecret", BootstrapSecret);
     }
 
@@ -131,6 +135,12 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         var response = await client.SendAsync(SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName, password })));
         Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
         return SessionCookie(response)!;
+    }
+
+    public async Task<ReconcileResult> ReconcileAsync()
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<StorageReconciler>().RunAsync(CancellationToken.None);
     }
 
     public IEnumerable<string> StoredObjects() =>

@@ -1,11 +1,12 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.DataProtection;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Common;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
+using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
 
 namespace Tessra.Api.Files;
@@ -14,16 +15,32 @@ public static class FileEndpoints
 {
     public static void MapFileEndpoints(this IEndpointRouteBuilder app)
     {
-        var files = app.MapGroup("/api/v1/files").RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapGet("/", ListAsync);
-        files.MapGet("/{id:guid}/content", ContentAsync);
-        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync);
+        var files = app.MapGroup("/api/v1/files");
+        files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
     }
 
-    public sealed record FileListItem(Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, string ContentUrl, string? ShareUrl);
+    public sealed record FileListItem(Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, string ContentUrl, string? ShareUrl);
 
-    /// <summary>Owner-scoped listing (spike: newest 100; cursor pagination arrives with A09).</summary>
-    private static async Task<IResult> ListAsync(ClaimsPrincipal user, TessraDbContext db, IDataProtectionProvider dp, IOptions<TessraOptions> options, CancellationToken ct)
+    public sealed record FileDetail(
+        Guid Id,
+        string Name,
+        string OriginalName,
+        string MimeType,
+        long Size,
+        DateTime CreatedAt,
+        int Revision,
+        string ContentUrl,
+        IReadOnlyList<ShareApiEndpoints.ShareItem> Shares);
+
+    public sealed record UpdateFileRequest(string? Name, int? Revision);
+
+    /// <summary>Owner-scoped listing (newest 100; cursor pagination arrives with A09).</summary>
+    private static async Task<IResult> ListAsync(ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
         var ownerId = OwnerId(user);
         var now = DateTime.UtcNow;
@@ -38,19 +55,77 @@ public static class FileEndpoints
                 f.MimeType,
                 f.Size,
                 f.CreatedAt,
+                f.Revision,
                 Share = f.Shares
                     .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
+                    .OrderBy(s => s.Id)
                     .Select(s => s.ProtectedToken)
                     .FirstOrDefault(),
             })
             .ToListAsync(ct);
 
-        var protector = dp.CreateProtector(UploadService.ShareTokenPurpose);
         var o = options.Value;
         return Results.Ok(rows.Select(r => new FileListItem(
-            r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt,
-            $"/api/v1/files/{r.Id}/content",
-            r.Share is null ? null : o.Url($"/s/{protector.Unprotect(r.Share)}"))));
+            r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision,
+            ContentPath(r.Id),
+            r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}"))));
+    }
+
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+    {
+        var file = await FindAsync(db, id, OwnerId(user), ct);
+        return file is null ? ApiProblems.NotFound() : Results.Ok(Detail(file, shares, options.Value));
+    }
+
+    /// <summary>Renames a file. Share URLs and the object key do not change.</summary>
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateFileRequest body, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+    {
+        if (body.Revision is not { } revision)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "revision_required", "Send the file's current revision with the change.");
+        }
+        if (string.IsNullOrWhiteSpace(body.Name))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "name_required", "A file name is required.");
+        }
+        var file = await FindAsync(db, id, OwnerId(user), ct);
+        if (file is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (file.Revision != revision)
+        {
+            return Conflict();
+        }
+
+        file.DisplayName = UploadService.SanitizeFileName(body.Name);
+        db.Entry(file).Property(f => f.Revision).OriginalValue = revision;
+        file.Revision = revision + 1;
+        db.OutboxEvents.Add(new OutboxEvent
+        {
+            Type = "file.updated",
+            Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId, revision = file.Revision }),
+        });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict();
+        }
+        return Results.Ok(Detail(file, shares, options.Value));
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileDeletionService deletion, CancellationToken ct)
+    {
+        var file = await FindAsync(db, id, OwnerId(user), ct);
+        if (file is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        await deletion.DeleteAsync(file, ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, bool? download, CancellationToken ct)
@@ -66,5 +141,25 @@ public static class FileEndpoints
         return Results.Empty;
     }
 
-    private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    internal static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
+        db.Files.Include(f => f.Blob).Include(f => f.Shares)
+            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
+
+    private static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(
+        file.Id,
+        file.DisplayName,
+        file.OriginalName,
+        file.MimeType,
+        file.Size,
+        file.CreatedAt,
+        file.Revision,
+        ContentPath(file.Id),
+        [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
+
+    private static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
+
+    private static IResult Conflict() =>
+        ApiProblems.Result(StatusCodes.Status409Conflict, "revision_conflict", "The file changed since you loaded it. Reload it and try again.");
+
+    internal static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }

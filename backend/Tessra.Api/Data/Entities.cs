@@ -33,6 +33,8 @@ public sealed class ApiToken
 
 public enum BlobState
 {
+    /// <summary>Reserved before bytes are written; becomes Active in the upload commit.</summary>
+    Pending,
     Active,
     PendingDelete,
     Deleted,

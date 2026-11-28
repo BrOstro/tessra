@@ -36,6 +36,13 @@ public interface IStorageCapacity
     long? GetAvailableBytes();
 }
 
+/// <summary>Optional capability: providers that can leave partial writes behind after a process crash.</summary>
+public interface IStorageMaintenance
+{
+    /// <summary>Removes incomplete writes started before <paramref name="olderThan"/>. Returns how many were removed.</summary>
+    Task<int> PurgeAbandonedWritesAsync(DateTime olderThan, CancellationToken ct);
+}
+
 public readonly record struct ReadRange(long Offset, long Length)
 {
     public void Validate()

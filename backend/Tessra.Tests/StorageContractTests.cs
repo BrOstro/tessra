@@ -252,6 +252,31 @@ public sealed class StorageContractTests : IAsyncLifetime
         Assert.True(new LocalStorageProvider(_localRoot).GetAvailableBytes() > 0);
     }
 
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Abandoned_partial_writes_are_purged_only_past_the_cutoff(string provider)
+    {
+        var storage = (IStorageMaintenance)await CreateAsync(provider);
+        await LeavePartialWriteAsync(provider, "blobs/crashed");
+
+        Assert.Equal(0, await storage.PurgeAbandonedWritesAsync(DateTime.UtcNow.AddHours(-1), CancellationToken.None));
+        Assert.Equal(1, await storage.PurgeAbandonedWritesAsync(DateTime.UtcNow.AddMinutes(5), CancellationToken.None));
+
+        await AssertNothingLeftAsync(provider, (IStorageProvider)storage, "blobs/crashed");
+    }
+
+    /// <summary>What a process killed mid-PutAsync leaves behind.</summary>
+    private async Task LeavePartialWriteAsync(string provider, string key)
+    {
+        if (provider == Local)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(_localRoot, ".staging", Guid.NewGuid().ToString("N")), Bytes(10));
+            return;
+        }
+        using var client = S3StorageProvider.CreateClient(S3TestEnvironment.Options!);
+        await client.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest { BucketName = S3TestEnvironment.Options!.Bucket, Key = $"{_s3Prefix}/{key}" });
+    }
+
     private async Task<IStorageProvider> CreateAsync(string provider)
     {
         if (provider == Local)
