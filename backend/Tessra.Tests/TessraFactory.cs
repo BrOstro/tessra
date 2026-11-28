@@ -36,6 +36,9 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
     /// <summary>Empty means "not configured", so the app generates one into the data directory.</summary>
     public string BootstrapSecret { get; init; } = TestBootstrapSecret;
 
+    /// <summary>Extra configuration, applied last.</summary>
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
     public TessraFactory(string? dataDir = null)
     {
         DataDir = dataDir ?? Directory.CreateTempSubdirectory("tessra-test-").FullName;
@@ -54,6 +57,10 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         // Tests run reconciliation explicitly.
         builder.UseSetting("Tessra:Cleanup:Interval", "00:00:00");
         builder.UseSetting("Tessra:BootstrapSecret", BootstrapSecret);
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
     }
 
     protected override IHost CreateHost(IHostBuilder builder)

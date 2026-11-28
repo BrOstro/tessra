@@ -27,18 +27,17 @@ public static class ShareEndpoints
         app.MapPost("/d/{token}", DeleteAsync).DisableAntiforgery();
     }
 
-    private static Task<StoredFile?> ResolveShareAsync(TessraDbContext db, string token, CancellationToken ct)
+    private static async Task<Share?> ResolveShareAsync(TessraDbContext db, string token, CancellationToken ct)
     {
         if (token.Length is < 20 or > 100)
         {
-            return Task.FromResult<StoredFile?>(null);
+            return null;
         }
         var hash = SecretTokens.Hash(token);
         var now = DateTime.UtcNow;
-        return db.Files
-            .Include(f => f.Blob)
-            .Where(f => f.State == FileState.Active &&
-                f.Shares.Any(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)))
+        return await db.Shares
+            .Include(s => s.File).ThenInclude(f => f.Blob)
+            .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active)
             .SingleOrDefaultAsync(ct);
     }
 
@@ -53,20 +52,20 @@ public static class ShareEndpoints
             .SingleOrDefaultAsync(f => f.DeletionTokenHash == hash && f.State == FileState.Active, ct);
     }
 
-    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, bool? download, CancellationToken ct)
+    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, ILogger<Share> logger, CancellationToken ct)
     {
-        var file = await ResolveShareAsync(db, token, ct);
-        if (file is null)
+        var share = await ResolveShareAsync(db, token, ct);
+        if (share is null)
         {
             return NotFoundPage();
         }
-        await BlobServing.ServeAsync(ctx, storage, file, publicCache: true, forceDownload: download == true, ct);
+        await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct);
         return Results.Empty;
     }
 
     private static async Task<IResult> SharePageAsync(string token, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
-        var file = await ResolveShareAsync(db, token, ct);
+        var file = (await ResolveShareAsync(db, token, ct))?.File;
         if (file is null)
         {
             return NotFoundPage();

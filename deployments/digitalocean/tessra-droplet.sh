@@ -73,6 +73,7 @@ fi
   cat <<EOF
 $DOMAIN {
 	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy tessra:8080
 }
 EOF
