@@ -4,7 +4,6 @@
 # Fill in the values below. Empty values are asked for when run from a terminal.
 
 DOMAIN=""
-GHCR_TOKEN=""
 ACME_EMAIL=""
 
 # Optional S3-compatible bucket for uploaded files. Leave S3_BUCKET empty to keep them on the Droplet.
@@ -25,7 +24,9 @@ BACKUP_KEEP="7"
 BACKUP_FILES="true"
 
 TESSRA_IMAGE="ghcr.io/brostro/tessra:latest"
-GHCR_USER="brostro"
+# Only for a private image: the registry login is used when both are set.
+REGISTRY_USER=""
+REGISTRY_TOKEN=""
 TESSRA_DIR="/opt/tessra"
 
 set -euo pipefail
@@ -77,8 +78,13 @@ if command -v ufw >/dev/null; then
   ufw --force enable
 fi
 
-if [ -n "$GHCR_TOKEN" ]; then
-  echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_TOKEN" ]; then
+  registry=${TESSRA_IMAGE%%/*}
+  case "$registry" in
+    *.*|*:*|localhost) ;;
+    *) registry=docker.io ;;
+  esac
+  echo "$REGISTRY_TOKEN" | docker login "$registry" -u "$REGISTRY_USER" --password-stdin
 fi
 
 mkdir -p "$TESSRA_DIR/backups"
