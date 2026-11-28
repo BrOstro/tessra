@@ -20,7 +20,17 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
     private readonly string _bucket;
     private readonly string _prefix;
 
+    private readonly bool _conditionalWrites;
+
     public S3StorageProvider(S3Options options)
+    {
+        _s3 = CreateClient(options);
+        _bucket = options.Bucket;
+        _prefix = options.Prefix.Trim('/') is { Length: > 0 } p ? p + "/" : "";
+        _conditionalWrites = options.ConditionalWrites;
+    }
+
+    public static AmazonS3Client CreateClient(S3Options options)
     {
         var config = new AmazonS3Config
         {
@@ -31,16 +41,19 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
-        _s3 = new AmazonS3Client(new BasicAWSCredentials(options.AccessKey, options.SecretKey), config);
-        _bucket = options.Bucket;
-        _prefix = options.Prefix.Trim('/') is { Length: > 0 } p ? p + "/" : "";
+        var (accessKey, secretKey) = options.ResolveCredentials();
+        return new AmazonS3Client(new BasicAWSCredentials(accessKey, secretKey), config);
     }
 
     public string Id => "s3";
 
     public async Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct)
     {
-        var objectKey = _prefix + key;
+        var objectKey = ObjectKey(key);
+        if (await ExistsAsync(objectKey, ct))
+        {
+            throw new StorageObjectExistsException(key);
+        }
         var buffer = ArrayPool<byte>.Shared.Rent(PartSize);
         try
         {
@@ -48,13 +61,21 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
             if (filled < PartSize)
             {
                 using var body = new MemoryStream(buffer, 0, filled, writable: false);
-                await _s3.PutObjectAsync(new PutObjectRequest
+                try
                 {
-                    BucketName = _bucket,
-                    Key = objectKey,
-                    InputStream = body,
-                    AutoCloseStream = false,
-                }, ct);
+                    await _s3.PutObjectAsync(new PutObjectRequest
+                    {
+                        BucketName = _bucket,
+                        Key = objectKey,
+                        InputStream = body,
+                        AutoCloseStream = false,
+                        IfNoneMatch = _conditionalWrites ? "*" : null,
+                    }, ct);
+                }
+                catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.PreconditionFailed)
+                {
+                    throw new StorageObjectExistsException(key);
+                }
                 return new StoredObject(key, filled);
             }
 
@@ -81,13 +102,21 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
                     partNumber++;
                     filled = await FillAsync(content, buffer, ct);
                 }
-                await _s3.CompleteMultipartUploadAsync(new CompleteMultipartUploadRequest
+                try
                 {
-                    BucketName = _bucket,
-                    Key = objectKey,
-                    UploadId = init.UploadId,
-                    PartETags = parts,
-                }, ct);
+                    await _s3.CompleteMultipartUploadAsync(new CompleteMultipartUploadRequest
+                    {
+                        BucketName = _bucket,
+                        Key = objectKey,
+                        UploadId = init.UploadId,
+                        PartETags = parts,
+                        IfNoneMatch = _conditionalWrites ? "*" : null,
+                    }, ct);
+                }
+                catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.PreconditionFailed)
+                {
+                    throw new StorageObjectExistsException(key);
+                }
                 return new StoredObject(key, total);
             }
             catch
@@ -104,27 +133,38 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
 
     public async Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)
     {
-        var request = new GetObjectRequest { BucketName = _bucket, Key = _prefix + key };
+        range?.Validate();
+        var request = new GetObjectRequest { BucketName = _bucket, Key = ObjectKey(key) };
         if (range is { } r)
         {
             request.ByteRange = new ByteRange(r.Offset, r.Offset + r.Length - 1);
         }
+        GetObjectResponse response;
         try
         {
-            var response = await _s3.GetObjectAsync(request, ct);
-            return new BoundedReadStream(response.ResponseStream, response.ContentLength, response);
+            response = await _s3.GetObjectAsync(request, ct);
         }
         catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
         {
             throw new StorageObjectNotFoundException(key);
         }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            throw new ArgumentOutOfRangeException(nameof(range), "Range extends past the end of the object.");
+        }
+        if (range is { } requested && response.ContentLength < requested.Length)
+        {
+            response.Dispose();
+            throw new ArgumentOutOfRangeException(nameof(range), "Range extends past the end of the object.");
+        }
+        return new BoundedReadStream(response.ResponseStream, response.ContentLength, response);
     }
 
     public async Task<ObjectMetadata> StatAsync(string key, CancellationToken ct)
     {
         try
         {
-            var meta = await _s3.GetObjectMetadataAsync(_bucket, _prefix + key, ct);
+            var meta = await _s3.GetObjectMetadataAsync(_bucket, ObjectKey(key), ct);
             return new ObjectMetadata(meta.ContentLength);
         }
         catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
@@ -134,9 +174,28 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
     }
 
     public Task DeleteAsync(string key, CancellationToken ct) =>
-        _s3.DeleteObjectAsync(_bucket, _prefix + key, ct);
+        _s3.DeleteObjectAsync(_bucket, ObjectKey(key), ct);
 
     public void Dispose() => _s3.Dispose();
+
+    private string ObjectKey(string key)
+    {
+        StorageKeys.Validate(key);
+        return _prefix + key;
+    }
+
+    private async Task<bool> ExistsAsync(string objectKey, CancellationToken ct)
+    {
+        try
+        {
+            await _s3.GetObjectMetadataAsync(_bucket, objectKey, ct);
+            return true;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
 
     private static async Task<int> FillAsync(Stream content, byte[] buffer, CancellationToken ct)
     {

@@ -24,7 +24,7 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
         var final = Resolve(key);
         if (File.Exists(final))
         {
-            throw new IOException($"Storage object '{key}' already exists; keys are immutable.");
+            throw new StorageObjectExistsException(key);
         }
 
         var staging = Path.Combine(_staging, Guid.NewGuid().ToString("N"));
@@ -38,7 +38,14 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
                 size = fs.Length;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(final)!);
-            File.Move(staging, final, overwrite: false);
+            try
+            {
+                File.Move(staging, final, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(final))
+            {
+                throw new StorageObjectExistsException(key);
+            }
             return new StoredObject(key, size);
         }
         catch
@@ -50,13 +57,15 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
 
     public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)
     {
+        range?.Validate();
         var path = Resolve(key);
         FileStream fs;
         try
         {
             fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException ||
+                                  (e is UnauthorizedAccessException && Directory.Exists(path)))
         {
             throw new StorageObjectNotFoundException(key);
         }
@@ -64,6 +73,11 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
         if (range is not { } r)
         {
             return Task.FromResult<Stream>(fs);
+        }
+        if (r.Offset + r.Length > fs.Length)
+        {
+            fs.Dispose();
+            throw new ArgumentOutOfRangeException(nameof(range), "Range extends past the end of the object.");
         }
         fs.Seek(r.Offset, SeekOrigin.Begin);
         return Task.FromResult<Stream>(new BoundedReadStream(fs, r.Length));
@@ -79,24 +93,49 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
 
     public Task DeleteAsync(string key, CancellationToken ct)
     {
-        File.Delete(Resolve(key)); // No-op when missing.
+        var path = Resolve(key);
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
         return Task.CompletedTask;
     }
 
     public long? GetAvailableBytes() => new DriveInfo(_root).AvailableFreeSpace;
 
-    /// <summary>Maps a generated key to a path, rejecting anything that could escape the root.</summary>
+    /// <summary>
+    /// Maps a key to a path under the root. Links anywhere below the root are refused, so a
+    /// misplaced symlink or junction cannot redirect reads, writes or deletes outside it.
+    /// </summary>
     private string Resolve(string key)
     {
-        if (string.IsNullOrEmpty(key) || key.Contains('\\') || key.Contains('\0') || key.StartsWith('/') ||
-            key.Split('/').Any(segment => segment is "" or "." or ".." || segment.StartsWith('.')))
-        {
-            throw new ArgumentException("Invalid storage key.", nameof(key));
-        }
+        StorageKeys.Validate(key);
         var full = Path.GetFullPath(Path.Combine(_root, key));
         if (!full.StartsWith(_root, StringComparison.Ordinal))
         {
             throw new ArgumentException("Storage key escapes the storage root.", nameof(key));
+        }
+
+        var current = _root;
+        foreach (var segment in key.Split('/'))
+        {
+            current = Path.Combine(current, segment);
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(current);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                break;
+            }
+            if (attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException($"Storage path for '{key}' passes through a link; links inside the storage root are not allowed.");
+            }
         }
         return full;
     }
