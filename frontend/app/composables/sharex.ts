@@ -1,4 +1,4 @@
-import type { CreatedToken, InstanceInfo } from './useApi'
+import type { CreatedToken, InstanceInfo, UploadResponse } from './useApi'
 
 export const tokenScopes: { value: string, key: string }[] = [
   { value: 'upload:create', key: 'uploadCreate' },
@@ -38,4 +38,35 @@ export function downloadSxcu(info: InstanceInfo, created: CreatedToken) {
 
 export function curlExample(info: InstanceInfo, token: string) {
   return `curl -H "Authorization: Bearer ${token}" -F "file=@screenshot.png" ${info.uploadUrl}`
+}
+
+export const linkExpiryDays = [1, 7, 30, 90, 365]
+
+function testImage(label: string): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  canvas.width = 480
+  canvas.height = 240
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#7c3aed'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '600 28px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, canvas.width / 2, canvas.height / 2 - 18)
+  ctx.font = '16px system-ui, sans-serif'
+  ctx.fillText(new Date().toISOString(), canvas.width / 2, canvas.height / 2 + 22)
+  return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('canvas')), 'image/png'))
+}
+
+/** Uploads like ShareX does: bearer token only, no session cookie. */
+export async function testUpload(token: string, label: string): Promise<UploadResponse> {
+  const body = new FormData()
+  body.append('file', await testImage(label), 'tessra-test.png')
+  return await $fetch<UploadResponse>('/api/v1/uploads', {
+    method: 'POST',
+    body,
+    credentials: 'omit',
+    headers: { Authorization: `Bearer ${token}` },
+  })
 }

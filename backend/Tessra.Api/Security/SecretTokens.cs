@@ -20,6 +20,7 @@ public static class TessraClaims
 {
     public const string Scope = "scope";
     public const string TokenId = "token_id";
+    public const string LinkExpiryDays = "link_expiry_days";
     public const string UploadCreate = "upload:create";
     public const string FilesRead = "files:read";
     public const string FilesWrite = "files:write";

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
@@ -39,7 +40,7 @@ public sealed class ApiTokenAuthenticationHandler(
         var now = DateTime.UtcNow;
         var match = await db.ApiTokens
             .Where(t => t.SecretHash == hash && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now))
-            .Select(t => new { t.Id, t.OwnerId, t.Owner.UserName, t.Scopes, t.LastUsedAt })
+            .Select(t => new { t.Id, t.OwnerId, t.Owner.UserName, t.Scopes, t.LinkExpiryDays, t.LastUsedAt })
             .SingleOrDefaultAsync(Context.RequestAborted);
         if (match is null)
         {
@@ -58,6 +59,10 @@ public sealed class ApiTokenAuthenticationHandler(
             new(ClaimTypes.Name, match.UserName ?? ""),
             new(TessraClaims.TokenId, match.Id.ToString()),
         ];
+        if (match.LinkExpiryDays is { } days)
+        {
+            claims.Add(new Claim(TessraClaims.LinkExpiryDays, days.ToString(CultureInfo.InvariantCulture)));
+        }
         claims.AddRange(ApiTokens.ParseScopes(match.Scopes).Select(s => new Claim(TessraClaims.Scope, s)));
         var identity = new ClaimsIdentity(claims, SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));

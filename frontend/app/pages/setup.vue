@@ -141,7 +141,11 @@ async function submit() {
 
       <template #footer>
         <div class="flex justify-between items-center gap-2">
-          <span class="text-xs text-muted">{{ t('setup.manageLater') }}</span>
+          <i18n-t keypath="setup.manageLater" tag="span" class="text-xs text-muted">
+            <template #link>
+              <NuxtLink to="/settings/sharex" class="text-primary underline">{{ t('setup.manageLaterLink') }}</NuxtLink>
+            </template>
+          </i18n-t>
           <UButton to="/" trailing-icon="i-lucide-arrow-right">
             {{ t('setup.goToFiles') }}
           </UButton>

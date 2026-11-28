@@ -31,6 +31,7 @@
     "main": "Main",
     "files": "Files",
     "settings": "Settings",
+    "sharex": "ShareX",
     "tokens": "API tokens",
     "storage": "Storage",
     "password": "Password"
@@ -73,8 +74,9 @@
     "sharex": "ShareX",
     "sharexIntro": "Create a token that can upload and return share links, and download a ready-made ShareX config for it.",
     "createSharexToken": "Create ShareX token",
-    "manageLater": "You can manage tokens later in Settings.",
-    "goToFiles": "Go to files"
+    "manageLater": "Change link options or make more tokens later in {link}.",
+    "goToFiles": "Go to files",
+    "manageLaterLink": "ShareX settings"
   },
   "files": {
     "title": "Files",
@@ -107,7 +109,7 @@
     "loadMoreError": "Could not load more files",
     "noMatches": "No files match.",
     "empty": "No files yet. Drop files here, paste a screenshot, or {link} to connect ShareX.",
-    "emptyLink": "create an API token",
+    "emptyLink": "set up ShareX",
     "shared": "Shared",
     "private": "Private",
     "column": {
@@ -170,6 +172,7 @@
     "empty": "No tokens yet. Create one to connect ShareX.",
     "meta": "Created {created} · Last used {lastUsed}",
     "expires": "Expires {date}",
+    "linkExpiry": "Links expire after {n} day | Links expire after {n} days",
     "revoked": "Token revoked",
     "revokeError": "Could not revoke token",
     "createdTitle": "Token created",
@@ -251,5 +254,55 @@
     "submit": "Change password",
     "changed": "Password changed",
     "changedDescription": "Other sessions have been signed out."
+  },
+  "sharex": {
+    "title": "ShareX",
+    "intro": "Create a token for ShareX and download a config that is ready to import. Each upload returns a link, a thumbnail URL and a deletion URL.",
+    "accessLabel": "What ShareX copies after an upload",
+    "access": {
+      "link": {
+        "label": "Share link",
+        "description": "Anyone with the link can view the file. Best for pasting into chats."
+      },
+      "private": {
+        "label": "Private link",
+        "description": "Only you can open it, while signed in to Tessra."
+      }
+    },
+    "linkExpiryLabel": "Links expire",
+    "linkExpiryHelp": "Files stay after their link expires.",
+    "linkExpiry": {
+      "never": "Never",
+      "days": "After {n} day | After {n} days"
+    },
+    "tokenExpiryLabel": "Token expires",
+    "create": "Create token and config",
+    "another": "Set up another",
+    "stepsTitle": "Connect ShareX",
+    "steps": {
+      "1": "Double-click the downloaded .sxcu file and confirm the import. Or in ShareX open Destinations, Custom uploader settings, Import.",
+      "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Tessra for each.",
+      "3": "Under After capture tasks, tick Upload image to host.",
+      "4": "Take a screenshot. ShareX copies the link, and its history keeps a deletion URL that asks before it deletes."
+    },
+    "manage": "Tokens made here are listed with your other {link}, where you can revoke them.",
+    "manageLink": "API tokens"
+  },
+  "sharexTest": {
+    "label": "Test upload",
+    "help": "Sends a small image the same way ShareX does, using only this token.",
+    "send": "Send test upload",
+    "again": "Send another",
+    "hint": "It shows up in Files.",
+    "imageLabel": "Tessra test upload",
+    "failed": "Test upload failed",
+    "failedDetail": "ShareX would show: {detail}",
+    "url": "Link",
+    "thumbnail": "Thumbnail",
+    "thumbnailAlt": "Test upload preview",
+    "deletion": "Deletion URL",
+    "delete": "Delete test file",
+    "deleted": "Deleted",
+    "deleteError": "Could not delete test file"
   }
 }

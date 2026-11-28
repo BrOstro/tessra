@@ -231,6 +231,41 @@ public sealed class AuthTests : IDisposable
     }
 
     [Fact]
+    public async Task Token_link_expiry_applies_to_its_upload_shares()
+    {
+        var factory = Factory();
+        using var client = factory.AnonymousClient();
+        var cookie = await factory.LoginAsync();
+        var created = await (await client.SendAsync(Json(HttpMethod.Post, "/api/v1/tokens",
+            new { name = "ShareX", scopes = new[] { TessraClaims.UploadCreate, TessraClaims.SharesCreate }, linkExpiresInDays = 7 }, cookie)))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, created.GetProperty("linkExpiresInDays").GetInt32());
+
+        var before = DateTime.UtcNow;
+        var upload = await factory.TokenClient(created.GetProperty("token").GetString()).PostAsync("/api/v1/uploads", Multipart(Png, "a.png"));
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        var fileId = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var share = await scope.ServiceProvider.GetRequiredService<TessraDbContext>().Shares.SingleAsync(s => s.FileId == fileId);
+            Assert.NotNull(share.ExpiresAt);
+            Assert.InRange(share.ExpiresAt!.Value, before.AddDays(7).AddMinutes(-1), DateTime.UtcNow.AddDays(7).AddMinutes(1));
+        }
+
+        var list = await (await client.SendAsync(Get("/api/v1/tokens", cookie))).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, list[0].GetProperty("linkExpiresInDays").GetInt32());
+
+        var plain = await factory.TokenClient().PostAsync("/api/v1/uploads", Multipart(Png, "b.png"));
+        var plainId = (await plain.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var share = await scope.ServiceProvider.GetRequiredService<TessraDbContext>().Shares.SingleAsync(s => s.FileId == plainId);
+            Assert.Null(share.ExpiresAt);
+        }
+    }
+
+    [Fact]
     public async Task Expired_token_is_refused()
     {
         var factory = Factory();
@@ -287,6 +322,8 @@ public sealed class AuthTests : IDisposable
             new { name = "x", scopes = Array.Empty<string>() },
             new { name = "x", scopes = new[] { "admin:everything" } },
             new { name = "x", scopes = new[] { TessraClaims.UploadCreate }, expiresInDays = 0 },
+            new { name = "x", scopes = new[] { TessraClaims.UploadCreate, TessraClaims.SharesCreate }, linkExpiresInDays = 0 },
+            new { name = "x", scopes = new[] { TessraClaims.UploadCreate }, linkExpiresInDays = 7 },
         })
         {
             var response = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/tokens", body, cookie));
