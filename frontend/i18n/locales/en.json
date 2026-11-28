@@ -292,7 +292,8 @@
     "mismatch": "The new passwords do not match.",
     "submit": "Change password",
     "changed": "Password changed",
-    "changedDescription": "Other sessions have been signed out."
+    "changedDescription": "Other sessions have been signed out.",
+    "intro": "Changing your password signs out every other session. API tokens keep working."
   },
   "sharex": {
     "title": "ShareX",
@@ -422,5 +423,19 @@
     },
     "copyFor": "Copy link to {name}",
     "revokeFor": "Revoke link to {name}"
+  },
+  "settingsGroups": {
+    "personal": "Personal",
+    "access": "Access",
+    "instance": "Instance"
+  },
+  "search": {
+    "button": "Search",
+    "placeholder": "Search files and pages…",
+    "files": "Files",
+    "pages": "Pages",
+    "description": "Find files by name, or jump to a page.",
+    "searching": "Searching…",
+    "empty": "Nothing matches “{q}”."
   }
 }
