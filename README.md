@@ -109,6 +109,35 @@ docker compose exec s3 sh -c "echo 's3.bucket.create -name tessra' | weed shell"
 # then set the Tessra__Storage__* variables in .env (see .env.example) and restart tessra
 ```
 
+The S3 credentials can also be read from files, e.g. Docker secrets: set `Tessra__Storage__S3__AccessKeyFile` and `Tessra__Storage__S3__SecretKeyFile` instead of the plain values.
+
+To try the whole app on S3 in one step, with the bucket created for you and throwaway credentials:
+
+```bash
+docker compose -f deployments/dev/compose.s3.yaml up --build
+# open http://localhost:8081; the setup secret is printed by:
+docker compose -f deployments/dev/compose.s3.yaml exec tessra cat /data/bootstrap-secret
+# when done (removes its data):
+docker compose -f deployments/dev/compose.s3.yaml down -v
+```
+
+### Running the S3 contract tests
+
+`dotnet test` always runs the storage contract tests (ADR 0006) against local storage. To run them against S3 as well, start the same SeaweedFS that CI uses and point the tests at it. PowerShell:
+
+```powershell
+docker run -d --rm --name tessra-test-s3 -p 8333:8333 `
+  -v "${PWD}/deployments/ci/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro" `
+  chrislusf/seaweedfs:4.55 server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+$env:TESSRA_TEST_S3_SERVICE_URL = "http://localhost:8333"
+$env:TESSRA_TEST_S3_ACCESS_KEY = "tessra-ci"
+$env:TESSRA_TEST_S3_SECRET_KEY = "tessra-ci-throwaway-secret"
+dotnet test Tessra.slnx --filter StorageContractTests
+docker stop tessra-test-s3
+```
+
+Any other S3-compatible service works the same way, with `TESSRA_TEST_S3_BUCKET` (default `tessra-test`) naming a bucket the tests may write to. Set `TESSRA_TEST_S3_CONDITIONAL_WRITES=false` for a service that rejects `If-None-Match`.
+
 ## License
 
 To be decided (see `PROJECT.md` §17).

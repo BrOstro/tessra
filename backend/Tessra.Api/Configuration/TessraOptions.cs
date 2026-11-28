@@ -69,9 +69,18 @@ public sealed class TessraOptions
                 {
                     errors.Add("Tessra:Storage:S3:Bucket is required.");
                 }
-                if (string.IsNullOrEmpty(s3.AccessKey) || string.IsNullOrEmpty(s3.SecretKey))
+                CheckSecret(errors, "Tessra:Storage:S3:AccessKey", s3.AccessKey, s3.AccessKeyFile);
+                CheckSecret(errors, "Tessra:Storage:S3:SecretKey", s3.SecretKey, s3.SecretKeyFile);
+                if (s3.Prefix.Trim('/') is { Length: > 0 } prefix)
                 {
-                    errors.Add("Tessra:Storage:S3:AccessKey and SecretKey are required.");
+                    try
+                    {
+                        Tessra.Api.Storage.StorageKeys.Validate(prefix);
+                    }
+                    catch (ArgumentException)
+                    {
+                        errors.Add("Tessra:Storage:S3:Prefix may only contain lowercase letters, digits, '.', '_', '-' and '/' separators, and no segment may start with '.'.");
+                    }
                 }
                 break;
             default:
@@ -79,6 +88,22 @@ public sealed class TessraOptions
                 break;
         }
         return errors;
+    }
+
+    private static void CheckSecret(List<string> errors, string name, string value, string file)
+    {
+        if (value.Length > 0 && file.Length > 0)
+        {
+            errors.Add($"Set only one of {name} and {name}File.");
+        }
+        else if (value.Length == 0 && file.Length == 0)
+        {
+            errors.Add($"{name} or {name}File is required.");
+        }
+        else if (file.Length > 0 && !File.Exists(file))
+        {
+            errors.Add($"{name}File points to a file that does not exist.");
+        }
     }
 }
 
@@ -98,4 +123,20 @@ public sealed class S3Options
     public bool AllowInsecureHttp { get; set; }
     public string AccessKey { get; set; } = "";
     public string SecretKey { get; set; } = "";
+
+    /// <summary>Paths to files holding the credentials (e.g. Docker secrets), instead of the values.</summary>
+    public string AccessKeyFile { get; set; } = "";
+    public string SecretKeyFile { get; set; } = "";
+
+    /// <summary>
+    /// Sends <c>If-None-Match: *</c> so the service itself refuses to overwrite an object. Turn off
+    /// only for services that reject conditional writes; an existence check still runs first.
+    /// </summary>
+    public bool ConditionalWrites { get; set; } = true;
+
+    public (string AccessKey, string SecretKey) ResolveCredentials() =>
+        (Read(AccessKey, AccessKeyFile), Read(SecretKey, SecretKeyFile));
+
+    private static string Read(string value, string file) =>
+        file.Length > 0 ? File.ReadAllText(file).Trim() : value;
 }

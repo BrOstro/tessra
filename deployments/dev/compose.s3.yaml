@@ -1,0 +1,50 @@
+# Tessra on S3 storage (SeaweedFS), for trying the S3 adapter locally. No .env needed:
+#   docker compose -f deployments/dev/compose.s3.yaml up --build
+# Then open http://localhost:8081 (8081 so it can run beside the main stack on 8080; set
+# TESSRA_PORT to change it). The setup secret is printed by:
+#   docker compose -f deployments/dev/compose.s3.yaml exec tessra cat /data/bootstrap-secret
+# Throwaway credentials only; never expose this stack.
+name: tessra-s3-dev
+
+services:
+  tessra:
+    build: ../..
+    ports:
+      - "${TESSRA_PORT:-8081}:8080"
+    volumes:
+      - tessra-data:/data
+    environment:
+      Tessra__BaseUrl: http://localhost:${TESSRA_PORT:-8081}
+      Tessra__Storage__Provider: s3
+      Tessra__Storage__S3__ServiceUrl: http://s3:8333
+      Tessra__Storage__S3__AllowInsecureHttp: "true"
+      Tessra__Storage__S3__Bucket: tessra
+      Tessra__Storage__S3__AccessKey: tessra-ci
+      Tessra__Storage__S3__SecretKey: tessra-ci-throwaway-secret
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  s3:
+    image: chrislusf/seaweedfs:4.55
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        weed server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json &
+        until echo "s3.bucket.list" | weed shell 2>/dev/null | grep -q tessra; do
+          echo "s3.bucket.create -name tessra" | weed shell >/dev/null 2>&1
+          sleep 1
+        done
+        touch /tmp/ready
+        wait
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - ../ci/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+      - s3-data:/data
+
+volumes:
+  tessra-data:
+  s3-data:
