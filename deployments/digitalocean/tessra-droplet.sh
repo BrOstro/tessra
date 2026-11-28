@@ -7,13 +7,22 @@ DOMAIN=""
 GHCR_TOKEN=""
 ACME_EMAIL=""
 
-SPACES_REGION=""
-SPACES_BUCKET=""
-SPACES_KEY=""
-SPACES_SECRET=""
+# Optional S3-compatible bucket for uploaded files. Leave S3_BUCKET empty to keep them on the Droplet.
+# Cloudflare R2:       S3_ENDPOINT="https://<account_id>.r2.cloudflarestorage.com"
+# DigitalOcean Spaces: S3_ENDPOINT="https://<region>.digitaloceanspaces.com"
+# S3_REGION, S3_PATH_STYLE and S3_CONDITIONAL_WRITES are worked out from the endpoint when left empty.
+S3_ENDPOINT=""
+S3_BUCKET=""
+S3_ACCESS_KEY=""
+S3_SECRET_KEY=""
+S3_REGION=""
+S3_PATH_STYLE=""
+S3_CONDITIONAL_WRITES=""
 
 # Daily backups into /opt/tessra/backups, keeping this many. 0 turns them off.
 BACKUP_KEEP="7"
+# With a bucket, "false" leaves file contents out of backups; protect the bucket another way.
+BACKUP_FILES="true"
 
 TESSRA_IMAGE="ghcr.io/brostro/tessra:latest"
 GHCR_USER="brostro"
@@ -31,6 +40,29 @@ ask() {
 
 ask DOMAIN "Domain for Tessra (e.g. files.example.com): "
 [ -n "$DOMAIN" ] || { echo "DOMAIN is required." >&2; exit 1; }
+
+if [ -n "$S3_BUCKET" ]; then
+  S3_ENDPOINT=${S3_ENDPOINT%/}
+  case "$S3_ENDPOINT" in
+    https://*) ;;
+    *) echo "S3_ENDPOINT must start with https://" >&2; exit 1 ;;
+  esac
+  if [ -z "$S3_ACCESS_KEY" ] || [ -z "$S3_SECRET_KEY" ]; then
+    echo "S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_BUCKET." >&2
+    exit 1
+  fi
+  host=${S3_ENDPOINT#https://}
+  host=${host%%/*}
+  case "$host" in
+    *.r2.cloudflarestorage.com) region=auto path_style=true conditional=true ;;
+    *.digitaloceanspaces.com) region=${host%%.*} path_style=false conditional=false ;;
+    s3.*.amazonaws.com) region=${host#s3.} region=${region%.amazonaws.com} path_style=false conditional=true ;;
+    *) region=us-east-1 path_style=true conditional=true ;;
+  esac
+  S3_REGION=${S3_REGION:-$region}
+  S3_PATH_STYLE=${S3_PATH_STYLE:-$path_style}
+  S3_CONDITIONAL_WRITES=${S3_CONDITIONAL_WRITES:-$conditional}
+fi
 
 export DEBIAN_FRONTEND=noninteractive
 if ! command -v docker >/dev/null; then
@@ -59,14 +91,15 @@ if [ ! -f .env ]; then
   umask 077
   {
     echo "Tessra__BaseUrl=https://$DOMAIN"
-    if [ -n "$SPACES_BUCKET" ]; then
+    if [ -n "$S3_BUCKET" ]; then
       echo "Tessra__Storage__Provider=s3"
-      echo "Tessra__Storage__S3__ServiceUrl=https://$SPACES_REGION.digitaloceanspaces.com"
-      echo "Tessra__Storage__S3__Bucket=$SPACES_BUCKET"
-      echo "Tessra__Storage__S3__AccessKey=$SPACES_KEY"
-      echo "Tessra__Storage__S3__SecretKey=$SPACES_SECRET"
-      echo "Tessra__Storage__S3__ForcePathStyle=false"
-      echo "Tessra__Storage__S3__ConditionalWrites=false"
+      echo "Tessra__Storage__S3__ServiceUrl=$S3_ENDPOINT"
+      echo "Tessra__Storage__S3__Region=$S3_REGION"
+      echo "Tessra__Storage__S3__Bucket=$S3_BUCKET"
+      echo "Tessra__Storage__S3__AccessKey=$S3_ACCESS_KEY"
+      echo "Tessra__Storage__S3__SecretKey=$S3_SECRET_KEY"
+      echo "Tessra__Storage__S3__ForcePathStyle=$S3_PATH_STYLE"
+      echo "Tessra__Storage__S3__ConditionalWrites=$S3_CONDITIONAL_WRITES"
     fi
   } > .env
   umask 022
@@ -138,10 +171,18 @@ else
 fi
 
 if [ "$BACKUP_KEEP" -gt 0 ] 2>/dev/null; then
+  no_blobs=""
+  if [ "$BACKUP_FILES" = "false" ] && grep -q '^Tessra__Storage__Provider=s3$' .env; then
+    no_blobs=" --no-blobs"
+  fi
   cat > /etc/cron.d/tessra-backup <<EOF
-30 3 * * * root cd $TESSRA_DIR && docker compose exec -T tessra dotnet Tessra.Api.dll admin backup /backups/ --keep $BACKUP_KEEP >> /var/log/tessra-backup.log 2>&1
+30 3 * * * root cd $TESSRA_DIR && docker compose exec -T tessra dotnet Tessra.Api.dll admin backup /backups/ --keep $BACKUP_KEEP$no_blobs >> /var/log/tessra-backup.log 2>&1
 EOF
-  backups="Backups run daily at 03:30 UTC into $TESSRA_DIR/backups (the newest $BACKUP_KEEP are kept). Copy them off the Droplet too."
+  if [ -n "$no_blobs" ]; then
+    backups="Backups of the database and keys, without file contents, run daily at 03:30 UTC into $TESSRA_DIR/backups (the newest $BACKUP_KEEP are kept). Protect the bucket separately, and copy the backups off the Droplet too."
+  else
+    backups="Backups run daily at 03:30 UTC into $TESSRA_DIR/backups (the newest $BACKUP_KEEP are kept). Copy them off the Droplet too."
+  fi
 else
   rm -f /etc/cron.d/tessra-backup
   backups="Daily backups are off."

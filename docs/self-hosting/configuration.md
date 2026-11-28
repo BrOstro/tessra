@@ -29,8 +29,8 @@ Set at most one. Both are ignored once the administrator exists.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `Tessra__Storage__Provider` | `local` | `local` (files under `/data/blobs`) or `s3`. |
-| `Tessra__Storage__S3__ServiceUrl` | | Endpoint, e.g. `https://nyc3.digitaloceanspaces.com` or `https://s3.us-east-1.amazonaws.com`. Must be `https`. |
-| `Tessra__Storage__S3__Region` | `us-east-1` | Signing region. |
+| `Tessra__Storage__S3__ServiceUrl` | | Endpoint, e.g. `https://<account_id>.r2.cloudflarestorage.com` (Cloudflare R2), `https://nyc3.digitaloceanspaces.com` or `https://s3.us-east-1.amazonaws.com`. Must be `https`. |
+| `Tessra__Storage__S3__Region` | `us-east-1` | Signing region: `auto` for Cloudflare R2, the Spaces or AWS region otherwise. |
 | `Tessra__Storage__S3__Bucket` | | Bucket name. The bucket must already exist and should not be public. |
 | `Tessra__Storage__S3__Prefix` | | Optional key prefix, for sharing a bucket. Lowercase letters, digits, `.`, `_`, `-` and `/`. |
 | `Tessra__Storage__S3__ForcePathStyle` | `true` | Path-style addressing. Set `false` for DigitalOcean Spaces and AWS. |
@@ -39,7 +39,7 @@ Set at most one. Both are ignored once the administrator exists.
 | `Tessra__Storage__S3__ConditionalWrites` | `true` | Uses `If-None-Match` so the service itself refuses overwrites. Set `false` for services that reject it (DigitalOcean Spaces). |
 | `Tessra__Storage__S3__AllowInsecureHttp` | `false` | Allows an `http://` endpoint. For private development endpoints only. |
 
-SeaweedFS runs the storage contract tests in CI. The DigitalOcean installer configures Spaces with the settings above. Other services that implement the S3 API should work but are not yet tested; use **Settings › Storage › Test storage** to check yours.
+SeaweedFS runs the storage contract tests in CI, and a stricter fake that refuses what Cloudflare R2 refuses (streaming signatures, checksum trailers, unequal multipart parts) checks the request shapes. The DigitalOcean installer fills these in for R2, Spaces or AWS from the endpoint (see [Files in a bucket](digitalocean.md#files-in-a-bucket)). The full suite has not yet run against real R2, Spaces or AWS. Use **Settings › Storage › Test storage** to check your bucket, or run the contract tests against it (see the repository README).
 
 Changing the provider does not move existing files: each file remembers the storage it was written to. To move an installation between local disk and S3, [back it up and restore it](backup-restore.md#moving-between-local-and-s3-storage) with the new provider configured.
 
