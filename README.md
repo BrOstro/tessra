@@ -17,31 +17,19 @@ docs/adr/              Architecture decision records
 ## Run it (Docker)
 
 ```bash
-cp .env.example .env
+cp .env.example .env      # set Tessra__BaseUrl
 docker compose up --build
 ```
 
-On first start Tessra has no account. It writes a one-time bootstrap secret to `/data/bootstrap-secret` (readable only by the Tessra user) and logs where it is. Read it, open http://localhost:8080, and create the administrator:
+On first start Tessra has no account. It writes a one-time setup secret to `/data/bootstrap-secret`. Read it with `docker compose exec tessra cat /data/bootstrap-secret`, open http://localhost:8080 and create the administrator.
 
-```bash
-docker compose exec tessra cat /data/bootstrap-secret
-```
-
-The file is deleted once setup completes, and setup cannot run again. To supply your own secret instead, set `Tessra__BootstrapSecret` or point `Tessra__BootstrapSecretFile` at a Docker secret.
+For a real installation (published image, HTTPS, configuration, backups, upgrades), see the **[self-hosting guide](docs/self-hosting/README.md)**.
 
 ### API tokens
 
 ShareX, curl and scripts use API tokens. Each token is shown once, stored only as a hash, and limited to the scopes you grant: `upload:create`, `files:read`, `files:write`, `shares:create`. Uploads get a public share link only when the token has `shares:create`. Revoking a token takes effect on its next request.
 
 Create and revoke tokens under **Settings › API tokens**. The last step of first-run setup also offers to create a ShareX token. The API is `GET`/`POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, and only a signed-in browser session can use it, never a token.
-
-### Account recovery
-
-If you lose the administrator password, reset it on the server. This prints a new password, clears any lockout and signs out existing sessions:
-
-```bash
-docker compose exec tessra dotnet Tessra.Api.dll admin reset-password <user name>
-```
 
 ### ShareX
 
@@ -74,17 +62,16 @@ If Tessra stops mid-upload, the partial upload is cleaned up on a later run (eve
 
 ## Deploy on DigitalOcean
 
-[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a fresh Droplet with Docker, Tessra and Caddy (automatic HTTPS), opens ports 22, 80 and 443, and generates the setup secret. CI publishes the image to `ghcr.io/brostro/tessra` on every push to `main`.
+[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a Droplet with Tessra, Caddy (automatic HTTPS) and daily backups. See [docs/self-hosting/digitalocean.md](docs/self-hosting/digitalocean.md). CI publishes the image to `ghcr.io/brostro/tessra` on every push to `main`.
 
-1. Create a Droplet: Ubuntu 24.04, the smallest plan is enough. Under **Advanced options > Add initialization scripts**, paste the whole script and fill in `DOMAIN` at the top.
-2. Point an A record for your domain at the Droplet's IP.
-3. After a few minutes, open the Droplet's **Console** in the DigitalOcean dashboard and run `cat /root/tessra-setup.txt`. It has the one-time setup secret. Open your domain and create the administrator.
+## Backup and restore
 
-If the image is private, also set `GHCR_TOKEN` to a GitHub token (classic) with only `read:packages`.
+```bash
+docker compose exec tessra dotnet Tessra.Api.dll admin backup /backups/
+docker compose stop tessra && docker compose run --rm tessra admin restore /backups/<file>
+```
 
-You can also run the script over SSH instead (`sudo bash tessra-droplet.sh`); it asks for anything left blank. Running it again keeps your data and settings. The install lives in `/opt/tessra`; update with `cd /opt/tessra && docker compose pull && docker compose up -d`.
-
-To store files in DigitalOcean Spaces, create a bucket and a Spaces access key, then also fill in the four `SPACES_` values. Without them, files are kept on the Droplet's disk; enable Droplet backups to protect them.
+See [docs/self-hosting/backup-restore.md](docs/self-hosting/backup-restore.md) and ADR 0008.
 
 ## Develop
 

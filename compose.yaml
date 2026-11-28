@@ -10,6 +10,8 @@ services:
       # Named volume: the container runs as a non-root user (UID 1654). To use a bind mount
       # instead, create the directory and `chown 1654 ./data` first.
       - tessra-data:/data
+      # Backups written by `admin backup /backups/`. On Linux, `mkdir backups && sudo chown 1654 backups` first.
+      - ./backups:/backups
     env_file: .env
 
   # Optional S3-compatible storage for local testing (SeaweedFS; MinIO no longer publishes
