@@ -147,7 +147,7 @@ public sealed class SpikeTests : IDisposable
         var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/files");
         list.Headers.Add("Cookie", cookie);
         var files = await (await client.SendAsync(list)).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.EndsWith("Z", files[0].GetProperty("createdAt").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("Z", files.GetProperty("items")[0].GetProperty("createdAt").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

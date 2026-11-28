@@ -1,0 +1,89 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const userName = 'admin'
+const password = process.env.TESSRA_E2E_PASSWORD ?? 'e2e correct horse battery'
+const secret = process.env.TESSRA_E2E_SECRET ?? ''
+
+async function signIn(page: Page) {
+  await page.goto('/')
+  const setup = page.getByRole('button', { name: 'Create administrator' })
+  const login = page.getByRole('button', { name: 'Sign in' })
+  const upload = page.getByRole('button', { name: 'Upload' })
+  await expect(setup.or(login).or(upload)).toBeVisible()
+  if (await setup.isVisible()) {
+    await page.getByLabel('Bootstrap secret').fill(secret)
+    await page.getByLabel('User name').fill(userName)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByLabel('Confirm password').fill(password)
+    await page.getByRole('button', { name: 'Create administrator' }).click()
+    await page.getByRole('link', { name: 'Go to files' }).click()
+  }
+  else if (await login.isVisible()) {
+    await page.getByLabel('User name').fill(userName)
+    await page.getByLabel('Password').fill(password)
+    await login.click()
+  }
+  await expect(upload).toBeVisible()
+}
+
+test('upload, search, rename, share, revoke and delete', async ({ page, request }) => {
+  const run = Date.now().toString(36)
+  const first = `e2e-${run}-notes.txt`
+  const second = `e2e-${run}-log.txt`
+
+  await signIn(page)
+
+  await page.getByTestId('file-input').setInputFiles([
+    { name: first, mimeType: 'text/plain', buffer: Buffer.from('hello from playwright\n') },
+    { name: second, mimeType: 'text/plain', buffer: Buffer.from('second file\n') },
+  ])
+  const list = page.getByTestId('file-list')
+  await expect(list.getByText(first)).toBeVisible()
+  await expect(list.getByText(second)).toBeVisible()
+
+  await page.getByLabel('Search files').fill(`${run}-notes`)
+  await expect(list.getByText(second)).toBeHidden()
+  await expect(list.getByText(first)).toBeVisible()
+
+  await list.getByText(first).click()
+  const detail = page.getByTestId('file-detail')
+  await expect(detail.getByText('hello from playwright')).toBeVisible()
+
+  const renamed = `e2e-${run}-renamed.txt`
+  await detail.getByRole('button', { name: 'Rename' }).click()
+  await detail.getByLabel('File name').fill(renamed)
+  await detail.getByRole('button', { name: 'Save' }).click()
+  await expect(detail.getByTestId('file-name')).toHaveText(renamed)
+
+  await detail.getByRole('button', { name: 'New link' }).click()
+  const shares = detail.getByTestId('share-list')
+  await expect(shares.getByText('Active', { exact: true })).toBeVisible()
+  const shareUrl = (await shares.locator('code').first().textContent())!.trim()
+  const raw = await request.get(`${new URL(shareUrl).pathname}/raw`)
+  expect(raw.status()).toBe(200)
+  expect(await raw.text()).toBe('hello from playwright\n')
+
+  await shares.getByRole('button', { name: 'Revoke link' }).click()
+  await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
+  await expect(shares.getByText('Revoked', { exact: true })).toBeVisible()
+  expect((await request.get(`${new URL(shareUrl).pathname}/raw`)).status()).toBe(404)
+
+  await detail.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Delete file?' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(detail).toBeHidden()
+  await page.getByLabel('Search files').fill(run)
+  await expect(list.getByText(second)).toBeVisible()
+  await expect(list.getByText(renamed)).toBeHidden()
+})
+
+test('an upload over the size limit fails visibly and leaves no file', async ({ page }) => {
+  await signIn(page)
+  const info = await (await page.request.get('/api/v1/instance')).json() as { maxUploadBytes: number }
+  test.skip(info.maxUploadBytes > 8 * 1024 * 1024, 'Run the server with a small Tessra__MaxUploadBytes for this test.')
+
+  const name = `e2e-${Date.now().toString(36)}-big.bin`
+  await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(info.maxUploadBytes + 1024 * 1024) })
+  await expect(page.getByTestId('upload-queue').getByText(/limit/i)).toBeVisible()
+  await page.getByLabel('Search files').fill(name)
+  await expect(page.getByText('No files match.')).toBeVisible()
+})

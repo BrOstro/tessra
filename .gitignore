@@ -11,6 +11,8 @@ TestResults/
 node_modules/
 .nuxt/
 .output/
+frontend/test-results/
+frontend/playwright-report/
 backend/Tessra.Api/wwwroot/
 .data/
 dist

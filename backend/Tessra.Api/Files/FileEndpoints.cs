@@ -39,15 +39,52 @@ public static class FileEndpoints
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
-    /// <summary>Owner-scoped listing (newest 100; cursor pagination arrives with A09).</summary>
-    private static async Task<IResult> ListAsync(ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+    public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor);
+
+    private static readonly string[] Sorts = ["newest", "oldest", "name", "size"];
+    private static readonly string[] Types = ["image", "video", "audio", "document"];
+
+    /// <summary>Owner-scoped listing with filename search, type filter and keyset pagination.</summary>
+    private static async Task<IResult> ListAsync(
+        string? q, string? sort, string? type, string? cursor, int? limit,
+        ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
+        sort ??= "newest";
+        if (!Sorts.Contains(sort))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name or size.");
+        }
+        if (type is not null && !Types.Contains(type))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_type", "Type must be image, video, audio or document.");
+        }
+        FileCursor? after = null;
+        if (cursor is not null && (after = FileCursor.Parse(cursor, sort)) is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_cursor", "The page cursor is not valid. Reload the list.");
+        }
+        var take = Math.Clamp(limit ?? 60, 1, 200);
+
         var ownerId = OwnerId(user);
+        var query = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Active);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = "%" + EscapeLike(q.Trim()) + "%";
+            query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\"));
+        }
+        query = type switch
+        {
+            "image" => query.Where(f => f.MimeType.StartsWith("image/")),
+            "video" => query.Where(f => f.MimeType.StartsWith("video/")),
+            "audio" => query.Where(f => f.MimeType.StartsWith("audio/")),
+            "document" => query.Where(f => f.MimeType == "application/pdf" || f.MimeType.StartsWith("text/")),
+            _ => query,
+        };
+        query = FileCursor.Apply(query, sort, after);
+
         var now = DateTime.UtcNow;
-        var rows = await db.Files
-            .Where(f => f.OwnerId == ownerId && f.State == FileState.Active)
-            .OrderByDescending(f => f.Id) // UUIDv7: time-ordered, unique tie-breaker included.
-            .Take(100)
+        var rows = await query
+            .Take(take + 1)
             .Select(f => new
             {
                 f.Id,
@@ -65,11 +102,18 @@ public static class FileEndpoints
             .ToListAsync(ct);
 
         var o = options.Value;
-        return Results.Ok(rows.Select(r => new FileListItem(
-            r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision,
-            ContentPath(r.Id),
-            r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}"))));
+        var page = rows.Take(take).ToList();
+        var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
+        return Results.Ok(new FileListPage(
+            [.. page.Select(r => new FileListItem(
+                r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision,
+                ContentPath(r.Id),
+                r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}")))],
+            next));
     }
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
