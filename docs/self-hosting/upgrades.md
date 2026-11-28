@@ -4,7 +4,7 @@ Tessra never updates itself. When a new image starts, it applies any database mi
 
 ## Upgrade
 
-1. Read the release notes for anything that needs action.
+1. Read the [release notes](https://github.com/BrOstro/tessra/releases) for every version between yours and the new one, for anything that needs action.
 2. Back up and check the backup:
 
    ```bash
@@ -13,7 +13,7 @@ Tessra never updates itself. When a new image starts, it applies any database mi
    ```
 
 3. Note the image you are running now, so you can go back: `docker compose images tessra`.
-4. Change the image tag in `compose.yaml` (or keep `latest`), then:
+4. For a new minor version, change the image tag in `compose.yaml` (for example `ghcr.io/brostro/tessra:0.1` to `:0.2`). For a patch release on the tag you already use, leave it as it is. Then:
 
    ```bash
    docker compose pull
@@ -43,4 +43,4 @@ Anything uploaded between the backup and the rollback is lost from the database,
 
 ## Supported upgrade paths
 
-Before 0.1 is tagged, only upgrading from the previous `main` build is tested. From 0.1 on, each release's notes will list the versions it upgrades from.
+Each release's notes list the versions it upgrades from. Upgrading from a `main` build to the release that follows it works, but builds of `main` between releases are not tested as upgrade sources.

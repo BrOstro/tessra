@@ -9,7 +9,7 @@
 3. Point an A record for the domain at the Droplet's IP.
 4. After a few minutes, open the Droplet's **Console** and run `cat /root/tessra-setup.txt`. It has the one-time setup secret. Open your domain and create the administrator.
 
-To run a different build or your own fork, change `TESSRA_IMAGE` near the end of the settings (for example `ghcr.io/brostro/tessra:<commit sha>` to pin a build). The default image is public, so no registry login is needed. For a private image, set `REGISTRY_USER` and `REGISTRY_TOKEN` (for GHCR, a token with `read:packages`); the script logs in to the image's registry only when both are set.
+`TESSRA_IMAGE` near the end of the settings defaults to the current release line (`ghcr.io/brostro/tessra:0.1`), which picks up patch releases on update. Change it to pin an exact release (`:0.1.0`), follow unreleased work (`:main`), or run your own fork. See [image tags](install.md#1-create-the-compose-project). The default image is public, so no registry login is needed. For a private image, set `REGISTRY_USER` and `REGISTRY_TOKEN` (for GHCR, a token with `read:packages`); the script logs in to the image's registry only when both are set.
 
 You can also run the script over SSH (`sudo bash tessra-droplet.sh`); it asks for anything left blank. Running it again keeps your data and settings. The install log is `/var/log/tessra-install.log`.
 
@@ -94,8 +94,12 @@ To move to a new Droplet, create it with the script and the same `DOMAIN`, skip 
 
 ## Updates
 
+Patch releases on the tag you run (for example `0.1`):
+
 ```bash
 cd /opt/tessra && docker compose pull && docker compose up -d
 ```
 
-See [Upgrades](upgrades.md) before updating an installation you rely on.
+For a new minor version, back up first (see [Upgrades](upgrades.md)), change the tag on the `image:` line of `/opt/tessra/compose.yaml` (for example `:0.1` to `:0.2`), then run the same command. Running the script again also rewrites `compose.yaml` with its `TESSRA_IMAGE`, so set that to the tag you want if you rerun it.
+
+An install made before releases existed runs `:latest`, which now means the newest release rather than the newest main build. Change it to `:0.1` to stay on the 0.1 line.

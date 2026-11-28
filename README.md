@@ -62,7 +62,7 @@ If Tessra stops mid-upload, the partial upload is cleaned up on a later run (eve
 
 ## Deploy on DigitalOcean
 
-[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a Droplet with Tessra, Caddy (automatic HTTPS) and daily backups. See [docs/self-hosting/digitalocean.md](docs/self-hosting/digitalocean.md). CI publishes the image to `ghcr.io/brostro/tessra` on every push to `main`.
+[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a Droplet with Tessra, Caddy (automatic HTTPS) and daily backups. See [docs/self-hosting/digitalocean.md](docs/self-hosting/digitalocean.md). Releases are published to `ghcr.io/brostro/tessra` for amd64 and arm64; see [docs/releasing.md](docs/releasing.md).
 
 ## Backup and restore
 

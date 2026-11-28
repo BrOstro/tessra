@@ -2,7 +2,7 @@
 
 Tessra runs as one container with one port (8080) and one data volume (`/data`). It needs no external database, cache or queue. Files live on local disk or in an S3-compatible bucket.
 
-> **Status:** Tessra is working toward 0.1. Expect breaking changes before a tagged release.
+> **Status:** Tessra 0.1 is an early release. Read the release notes before each upgrade.
 
 | Guide | What it covers |
 | --- | --- |
@@ -16,6 +16,6 @@ Tessra runs as one container with one port (8080) and one data volume (`/data`).
 
 ## Requirements
 
-- Docker with Compose v2. The published image is `linux/amd64`.
+- Docker with Compose v2. The published image runs on `linux/amd64` and `linux/arm64`.
 - A domain name and HTTPS for anything beyond local testing. Browsers refuse the secure session cookie over plain HTTP on a public address, and ShareX tokens travel in a header.
 - Disk for your files plus headroom. By default Tessra refuses uploads to local storage when less than 512 MB would remain free.

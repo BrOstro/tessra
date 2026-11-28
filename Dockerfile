@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
+# The build stages run on the builder's own architecture; their output is architecture-neutral.
+
 # --- Frontend: static Nuxt SPA ------------------------------------------------
-FROM node:24-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
 RUN npm install -g pnpm@11.24.0
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
@@ -10,13 +12,15 @@ COPY frontend/ ./
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
 RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
 COPY backend/Tessra.Api/ backend/Tessra.Api/
-RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore
+ARG VERSION=dev
+RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore \
+    -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
