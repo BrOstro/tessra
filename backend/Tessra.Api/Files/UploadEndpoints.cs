@@ -84,6 +84,10 @@ public static class UploadEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status507InsufficientStorage, "storage_full", e.Message);
         }
+        catch (UploadAbandonedException e)
+        {
+            return ApiProblems.Result(StatusCodes.Status503ServiceUnavailable, "upload_abandoned", e.Message);
+        }
         catch (InvalidDataException)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "The multipart body is malformed.");
