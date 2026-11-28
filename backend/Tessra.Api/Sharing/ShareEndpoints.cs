@@ -65,11 +65,12 @@ public static class ShareEndpoints
 
     private static async Task<IResult> SharePageAsync(string token, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
-        var file = (await ResolveShareAsync(db, token, ct))?.File;
-        if (file is null)
+        var share = await ResolveShareAsync(db, token, ct);
+        if (share is null)
         {
             return NotFoundPage();
         }
+        var file = share.File;
         var o = options.Value;
         var raw = o.Url($"/s/{token}/raw");
         var rawPath = $"/s/{token}/raw"; // Relative in the page so CSP 'self' holds behind any host name.
@@ -80,30 +81,40 @@ public static class ShareEndpoints
             .Append($"<meta property=\"og:title\" content=\"{name}\">")
             .Append($"<meta property=\"og:url\" content=\"{Enc(o.Url($"/s/{token}"))}\">")
             .Append("<meta property=\"og:site_name\" content=\"Tessra\">");
-        string body;
+        string preview;
         if (ContentTypes.IsImage(file.MimeType))
         {
             meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(raw)}\"><meta property=\"og:image:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(raw)}\">");
-            body = $"<img src=\"{Enc(rawPath)}\" alt=\"{name}\">";
+            preview = $"<img src=\"{Enc(rawPath)}\" alt=\"{name}\">";
         }
         else if (ContentTypes.IsVideo(file.MimeType))
         {
             meta.Append($"<meta property=\"og:type\" content=\"video.other\"><meta property=\"og:video\" content=\"{Enc(raw)}\"><meta property=\"og:video:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
-            body = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></video>";
+            preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></video>";
         }
         else if (ContentTypes.IsAudio(file.MimeType))
         {
             meta.Append("<meta property=\"og:type\" content=\"website\">");
-            body = $"<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio>";
+            preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
         }
         else
         {
             meta.Append("<meta property=\"og:type\" content=\"website\">");
-            body = $"<p class=\"file\">{name}<br><span>{Enc(UploadEndpoints.FormatBytes(file.Size))}</span></p>";
+            preview = $"<div class=\"placeholder\">{FileIcon}<span>No preview for this file type</span></div>";
         }
 
-        var actions = $"<a href=\"{Enc(rawPath)}?download=1\">Download</a>" + (inline ? $" · <a href=\"{Enc(rawPath)}\">Open original</a>" : "");
-        return Page(file.DisplayName, meta.ToString(), $"<main>{body}<nav>{actions}</nav></main>");
+        var details = Enc(UploadEndpoints.FormatBytes(file.Size));
+        if (share.ExpiresAt is { } expires)
+        {
+            var iso = expires.ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture);
+            var label = expires.ToString("d MMM yyyy, HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+            details += $" · Link expires <time datetime=\"{iso}\">{label}</time>";
+        }
+        var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}Download</a>" +
+            (inline ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">Open original</a>" : "");
+        return Page(file.DisplayName, meta.ToString(),
+            $"<main class=\"share\"><figure class=\"preview\">{preview}</figure>" +
+            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
     }
 
     private static async Task<IResult> DeletePageAsync(string token, TessraDbContext db, CancellationToken ct)
@@ -111,11 +122,11 @@ public static class ShareEndpoints
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
-            return Page("Not found", "", "<main><h1>Nothing to delete</h1><p>This deletion link is invalid or the file was already deleted.</p></main>", StatusCodes.Status404NotFound);
+            return MessagePage("Not found", "Nothing to delete", "This deletion link is invalid or the file was already deleted.", StatusCodes.Status404NotFound);
         }
         return Page("Delete file", "",
-            $"<main><h1>Delete “{Enc(file.DisplayName)}”?</h1><p>The file and all of its share links will stop working. Copies others already downloaded cannot be recalled.</p>" +
-            "<form method=\"post\"><button type=\"submit\">Delete permanently</button></form></main>");
+            $"<main class=\"card\"><h1>Delete “{Enc(file.DisplayName)}”?</h1><p>The file and all of its share links will stop working. Copies others already downloaded cannot be recalled.</p>" +
+            "<form method=\"post\"><button type=\"submit\" class=\"btn danger\">Delete permanently</button></form></main>");
     }
 
     private static async Task<IResult> DeleteAsync(string token, TessraDbContext db, FileDeletionService deletion, CancellationToken ct)
@@ -123,14 +134,17 @@ public static class ShareEndpoints
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
-            return Page("Not found", "", "<main><h1>Nothing to delete</h1><p>This deletion link is invalid or the file was already deleted.</p></main>", StatusCodes.Status404NotFound);
+            return MessagePage("Not found", "Nothing to delete", "This deletion link is invalid or the file was already deleted.", StatusCodes.Status404NotFound);
         }
         await deletion.DeleteAsync(file, ct);
-        return Page("Deleted", "", "<main><h1>File deleted</h1><p>Its links no longer work.</p></main>");
+        return MessagePage("Deleted", "File deleted", "Its links no longer work.");
     }
 
     private static IResult NotFoundPage() =>
-        Page("Not found", "", "<main><h1>Link not available</h1><p>This link is invalid, expired or was revoked.</p></main>", StatusCodes.Status404NotFound);
+        MessagePage("Not found", "Link not available", "This link is invalid, expired or was revoked.", StatusCodes.Status404NotFound);
+
+    private static IResult MessagePage(string title, string heading, string text, int status = StatusCodes.Status200OK) =>
+        Page(title, "", $"<main class=\"card\"><h1>{Enc(heading)}</h1><p>{Enc(text)}</p></main>", status);
 
     private static string Enc(string value) => HtmlEncoder.Default.Encode(value);
 
@@ -138,16 +152,49 @@ public static class ShareEndpoints
         new HtmlPageResult(status,
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"robots\" content=\"noindex\">" +
-            $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body>{body}</body></html>");
+            $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body><header>{Logo}</header>{body}</body></html>");
 
+    private const string Logo =
+        "<span class=\"logo\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2\" y=\"15\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"8.5\" y=\"8.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"15\" y=\"2\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>tessra</span>";
+
+    private const string FileIcon =
+        "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/></svg>";
+
+    private const string DownloadIcon =
+        "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/></svg>";
+
+    // Mirrors the dashboard tokens in frontend/app/assets/css/main.css.
     private const string Styles =
-        ":root{color-scheme:light dark;--bg:#fafafa;--fg:#18181b;--muted:#71717a;--accent:#7c3aed}" +
-        "@media (prefers-color-scheme:dark){:root{--bg:#09090b;--fg:#fafafa;--muted:#a1a1aa;--accent:#a78bfa}}" +
-        "body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}" +
-        "main{max-width:min(100vw - 32px,1200px);padding:16px;text-align:center}" +
-        "img,video{max-width:100%;max-height:80vh;border-radius:6px}audio{width:min(480px,100%)}" +
-        "nav{margin-top:12px;color:var(--muted)}a{color:var(--accent)}.file span{color:var(--muted)}" +
-        "h1{font-size:1.25rem}button{font:inherit;padding:8px 16px;border-radius:6px;border:0;background:#dc2626;color:#fff;cursor:pointer}";
+        ":root{color-scheme:light dark;--bg:#fff;--muted:#f7f7f9;--elevated:#f0f0f3;--border:#e4e4e7;--text:#27272a;--hi:#18181b;--dim:#62626e;" +
+        "--primary:#6c56bb;--primary-hover:#59439f;--on-primary:#fff;--danger:#b91c1c;--danger-hover:#991b1b;--outline:#85858f}" +
+        "@media (prefers-color-scheme:dark){:root{--bg:#101014;--muted:#15151a;--elevated:#1c1c23;--border:#2c2c34;--text:#e4e4e7;--hi:#fafafa;--dim:#a1a1aa;" +
+        "--primary:#a394e9;--primary-hover:#beb1f5;--on-primary:#18181b;--danger:#fca5a5;--danger-hover:#fecaca;--outline:#777782}}" +
+        "*{box-sizing:border-box}" +
+        "body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:24px;padding:16px 16px 48px;background:var(--muted);color:var(--text);" +
+        "font:14px/1.57 \"Inter Variable\",Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;-webkit-font-smoothing:antialiased}" +
+        "header{width:100%;max-width:1040px}" +
+        ".logo{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:16px;letter-spacing:-.01em;color:var(--hi)}" +
+        ".logo svg{width:20px;height:20px;fill:var(--primary)}" +
+        "main{width:100%;max-width:1040px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}" +
+        ".preview{margin:0;background:var(--elevated);display:grid;place-items:center;min-height:240px}" +
+        ".preview img,.preview video{display:block;max-width:100%;max-height:72vh;object-fit:contain}" +
+        ".placeholder{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 16px;color:var(--dim)}" +
+        ".placeholder audio{width:min(480px,100%)}" +
+        ".icon{width:48px;height:48px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}" +
+        ".bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:16px 20px;border-top:1px solid var(--border)}" +
+        ".info{flex:1 1 240px;min-width:0}" +
+        "h1{margin:0;font-size:15px;line-height:22px;font-weight:600;color:var(--hi);overflow-wrap:anywhere}" +
+        "p{margin:4px 0 0;color:var(--dim);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}" +
+        ".actions{display:flex;flex-wrap:wrap;gap:8px}" +
+        ".btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:6px;font:inherit;font-weight:500;text-decoration:none;cursor:pointer;" +
+        "border:1px solid var(--outline);background:var(--bg);color:var(--text)}" +
+        ".btn:hover{background:var(--elevated)}" +
+        ".btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}" +
+        ".btn.primary{border-color:transparent;background:var(--primary);color:var(--on-primary)}.btn.primary:hover{background:var(--primary-hover)}" +
+        ".btn.danger{border-color:transparent;background:var(--danger);color:var(--on-primary)}.btn.danger:hover{background:var(--danger-hover)}" +
+        ".btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}" +
+        ".card{max-width:440px;padding:24px}.card h1{font-size:18px;line-height:26px}.card p{font-size:14px;line-height:22px;margin-top:8px}.card form{margin-top:20px}" +
+        "@media (max-width:640px){.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}}";
 
     private sealed class HtmlPageResult(int status, string html) : IResult
     {
