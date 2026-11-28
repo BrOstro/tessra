@@ -1,6 +1,8 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
 
+const { t } = useI18n()
+
 const bootstrapSecret = ref('')
 const userName = ref('')
 const password = ref('')
@@ -30,7 +32,7 @@ async function createShareXToken() {
 async function submit() {
   error.value = null
   if (password.value !== confirm.value) {
-    error.value = 'The passwords do not match.'
+    error.value = t('setup.passwordMismatch')
     return
   }
   loading.value = true
@@ -58,29 +60,30 @@ async function submit() {
     <UCard v-if="step === 'account'" class="w-full max-w-md">
       <template #header>
         <h1 class="text-lg font-semibold">
-          Set up Tessra
+          {{ t('setup.title') }}
         </h1>
-        <p class="text-sm text-muted mt-1">
-          Create the administrator account. You need the bootstrap secret: the one you configured, or the
-          one Tessra wrote to <code>bootstrap-secret</code> in its data directory.
-        </p>
+        <i18n-t keypath="setup.intro" tag="p" class="text-sm text-muted mt-1">
+          <template #file>
+            <code>bootstrap-secret</code>
+          </template>
+        </i18n-t>
       </template>
       <form class="space-y-4" @submit.prevent="submit">
-        <UFormField label="Bootstrap secret" name="bootstrapSecret">
+        <UFormField :label="t('setup.bootstrapSecret')" name="bootstrapSecret">
           <UInput v-model="bootstrapSecret" type="password" autocomplete="off" required class="w-full" autofocus />
         </UFormField>
-        <UFormField label="User name" name="userName">
+        <UFormField :label="t('setup.userName')" name="userName">
           <UInput v-model="userName" autocomplete="username" required class="w-full" />
         </UFormField>
-        <UFormField label="Password" name="password" help="At least 12 characters.">
+        <UFormField :label="t('setup.password')" name="password" :help="t('setup.passwordHelp')">
           <UInput v-model="password" type="password" autocomplete="new-password" required minlength="12" class="w-full" />
         </UFormField>
-        <UFormField label="Confirm password" name="confirm">
+        <UFormField :label="t('setup.confirmPassword')" name="confirm">
           <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
         </UFormField>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
         <UButton type="submit" block :loading="loading">
-          Create administrator
+          {{ t('setup.submit') }}
         </UButton>
       </form>
     </UCard>
@@ -88,45 +91,49 @@ async function submit() {
     <UCard v-else class="w-full max-w-lg">
       <template #header>
         <h1 class="text-lg font-semibold">
-          Finish setup
+          {{ t('setup.finishTitle') }}
         </h1>
         <p class="text-sm text-muted mt-1">
-          Your account is ready. Check that links and storage work, then connect ShareX.
+          {{ t('setup.finishIntro') }}
         </p>
       </template>
 
       <div class="space-y-6">
         <section class="space-y-2">
           <h2 class="font-medium">
-            Public address
+            {{ t('setup.publicAddress') }}
           </h2>
-          <p class="text-sm">
-            Links will start with <code class="break-all">{{ info?.baseUrl ?? '…' }}</code>
-          </p>
-          <p class="text-xs text-muted">
-            If that is wrong, set <code>Tessra__BaseUrl</code> and restart Tessra. Share links always use this address.
-          </p>
+          <i18n-t keypath="setup.linksStartWith" tag="p" class="text-sm">
+            <template #url>
+              <code class="break-all">{{ info?.baseUrl ?? '…' }}</code>
+            </template>
+          </i18n-t>
+          <i18n-t keypath="setup.baseUrlHint" tag="p" class="text-xs text-muted">
+            <template #setting>
+              <code>Tessra__BaseUrl</code>
+            </template>
+          </i18n-t>
         </section>
 
         <section class="space-y-2">
           <h2 class="font-medium">
-            Storage
+            {{ t('setup.storage') }}
           </h2>
           <StorageCheck :info="info" auto-test />
         </section>
 
         <section class="space-y-2">
           <h2 class="font-medium">
-            ShareX
+            {{ t('setup.sharex') }}
           </h2>
           <TokenSecret v-if="shareX" :created="shareX" :info="info" />
           <template v-else>
             <p class="text-sm text-muted">
-              Create a token that can upload and return share links, and download a ready-made ShareX config for it.
+              {{ t('setup.sharexIntro') }}
             </p>
             <UAlert v-if="tokenError" color="error" variant="subtle" :title="tokenError" icon="i-lucide-circle-alert" />
             <UButton icon="i-lucide-key-round" color="neutral" variant="outline" :loading="creatingToken" @click="createShareXToken">
-              Create ShareX token
+              {{ t('setup.createSharexToken') }}
             </UButton>
           </template>
         </section>
@@ -134,9 +141,9 @@ async function submit() {
 
       <template #footer>
         <div class="flex justify-between items-center gap-2">
-          <span class="text-xs text-muted">You can manage tokens later in Settings.</span>
+          <span class="text-xs text-muted">{{ t('setup.manageLater') }}</span>
           <UButton to="/" trailing-icon="i-lucide-arrow-right">
-            Go to files
+            {{ t('setup.goToFiles') }}
           </UButton>
         </div>
       </template>

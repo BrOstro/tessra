@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
 </script>
 
@@ -6,10 +7,10 @@ const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/
   <section class="space-y-4">
     <div>
       <h2 class="font-medium">
-        Storage
+        {{ t('storage.title') }}
       </h2>
       <p class="text-sm text-muted">
-        Where uploaded files are kept. The test writes a small file, reads it back and deletes it.
+        {{ t('storage.intro') }}
       </p>
     </div>
     <StorageCheck :info="info ?? null" />

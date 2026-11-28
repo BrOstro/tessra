@@ -1,6 +1,8 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
 
+const { t } = useI18n()
+
 const userName = ref('')
 const password = ref('')
 const error = ref<string | null>(null)
@@ -28,23 +30,25 @@ async function submit() {
     <UCard class="w-full max-w-sm">
       <template #header>
         <h1 class="text-lg font-semibold">
-          Sign in to Tessra
+          {{ t('login.title') }}
         </h1>
       </template>
       <form class="space-y-4" @submit.prevent="submit">
-        <UFormField label="User name" name="userName">
+        <UFormField :label="t('login.userName')" name="userName">
           <UInput v-model="userName" autocomplete="username" required class="w-full" autofocus />
         </UFormField>
-        <UFormField label="Password" name="password">
+        <UFormField :label="t('login.password')" name="password">
           <UInput v-model="password" type="password" autocomplete="current-password" required class="w-full" />
         </UFormField>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
         <UButton type="submit" block :loading="loading">
-          Sign in
+          {{ t('login.submit') }}
         </UButton>
-        <p class="text-xs text-muted">
-          Forgot your password? Run <code>admin reset-password &lt;user name&gt;</code> on the server. See the README.
-        </p>
+        <i18n-t keypath="login.forgot" tag="p" class="text-xs text-muted">
+          <template #command>
+            <code>admin reset-password &lt;{{ t('login.resetArgument') }}&gt;</code>
+          </template>
+        </i18n-t>
       </form>
     </UCard>
   </main>

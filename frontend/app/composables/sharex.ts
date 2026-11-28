@@ -1,10 +1,10 @@
 import type { CreatedToken, InstanceInfo } from './useApi'
 
-export const tokenScopes: { value: string, label: string, description: string }[] = [
-  { value: 'upload:create', label: 'Upload files', description: 'Needed by ShareX and any other uploader.' },
-  { value: 'shares:create', label: 'Create share links', description: 'Uploads get a public link. Without it they stay private.' },
-  { value: 'files:read', label: 'Read files', description: 'List and download your files through the API.' },
-  { value: 'files:write', label: 'Change files', description: 'Reserved for file editing. No endpoint uses it yet.' },
+export const tokenScopes: { value: string, key: string }[] = [
+  { value: 'upload:create', key: 'uploadCreate' },
+  { value: 'shares:create', key: 'sharesCreate' },
+  { value: 'files:read', key: 'filesRead' },
+  { value: 'files:write', key: 'filesWrite' },
 ]
 
 export const shareXScopes = ['upload:create', 'shares:create']

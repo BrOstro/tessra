@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 defineProps<{ collapsed?: boolean }>()
 
+const { t, locale, locales, setLocale } = useI18n()
 const me = useState<Me | null>('me')
 const colorMode = useColorMode()
 
@@ -13,18 +14,18 @@ async function logout() {
 }
 
 const modes = [
-  { label: 'System', value: 'system', icon: 'i-lucide-monitor' },
-  { label: 'Light', value: 'light', icon: 'i-lucide-sun' },
-  { label: 'Dark', value: 'dark', icon: 'i-lucide-moon' },
-]
+  { value: 'system', icon: 'i-lucide-monitor' },
+  { value: 'light', icon: 'i-lucide-sun' },
+  { value: 'dark', icon: 'i-lucide-moon' },
+] as const
 
 const items = computed<DropdownMenuItem[][]>(() => [
   [{ type: 'label', label: me.value?.name ?? '', icon: 'i-lucide-user' }],
   [{
-    label: 'Appearance',
+    label: t('userMenu.appearance'),
     icon: 'i-lucide-sun-moon',
     children: modes.map(m => ({
-      label: m.label,
+      label: t(`userMenu.theme.${m.value}`),
       icon: m.icon,
       type: 'checkbox' as const,
       checked: colorMode.preference === m.value,
@@ -33,8 +34,22 @@ const items = computed<DropdownMenuItem[][]>(() => [
         colorMode.preference = m.value
       },
     })),
-  }],
-  [{ label: 'Sign out', icon: 'i-lucide-log-out', onSelect: logout }],
+  }, ...(locales.value.length > 1
+    ? [{
+        label: t('userMenu.language'),
+        icon: 'i-lucide-languages',
+        children: locales.value.map(l => ({
+          label: l.name ?? l.code,
+          type: 'checkbox' as const,
+          checked: locale.value === l.code,
+          onSelect: (e: Event) => {
+            e.preventDefault()
+            setLocale(l.code)
+          },
+        })),
+      }]
+    : [])],
+  [{ label: t('userMenu.signOut'), icon: 'i-lucide-log-out', onSelect: logout }],
 ])
 </script>
 
@@ -48,7 +63,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
       variant="ghost"
       block
       :square="collapsed"
-      :aria-label="collapsed ? 'Account' : undefined"
+      :aria-label="collapsed ? t('userMenu.account') : undefined"
       class="data-[state=open]:bg-elevated"
       :ui="{ trailingIcon: 'text-dimmed' }"
     />

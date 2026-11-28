@@ -12,6 +12,7 @@ export interface UploadJob {
 const concurrency = 2
 
 export function useUploads(onUploaded: () => void) {
+  const { t } = useI18n()
   const jobs = ref<UploadJob[]>([])
   const files = new Map<number, File>()
   const aborts = new Map<number, () => void>()
@@ -23,7 +24,7 @@ export function useUploads(onUploaded: () => void) {
     for (const file of list) {
       const id = nextId++
       files.set(id, file)
-      jobs.value.push({ id, name: file.name || 'pasted file', size: file.size, progress: 0, status: 'queued', error: null })
+      jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, status: 'queued', error: null })
     }
     pump()
   }
