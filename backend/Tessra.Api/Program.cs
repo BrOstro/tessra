@@ -1,7 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -39,20 +39,36 @@ builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider swi
 });
 builder.Services.AddScoped<UploadService>();
 builder.Services.AddScoped<FileDeletionService>();
-builder.Services.AddSingleton<AdminAccount>();
+builder.Services.AddSingleton<Bootstrap>();
+
+builder.Services
+    .AddIdentityCore<User>(o =>
+    {
+        o.Password.RequiredLength = 12;
+        o.Password.RequireDigit = false;
+        o.Password.RequireLowercase = false;
+        o.Password.RequireUppercase = false;
+        o.Password.RequireNonAlphanumeric = false;
+        o.Password.RequiredUniqueChars = 1;
+        o.Lockout.AllowedForNewUsers = true;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddEntityFrameworkStores<TessraDbContext>()
+    .AddClaimsPrincipalFactory<SessionClaimsFactory>()
+    .AddSignInManager();
 
 // Key ring persists in /data/keys so sessions and protected share tokens survive restarts.
 builder.Services.AddDataProtection().SetApplicationName("Tessra").PersistKeysToFileSystem(new DirectoryInfo(keysDir));
 
-// One entry scheme: Bearer requests authenticate (and are challenged) only as API tokens,
-// everything else only as browser sessions.
+// Bearer requests authenticate only as API tokens, everything else only as browser sessions.
 builder.Services
     .AddAuthentication("Tessra")
     .AddPolicyScheme("Tessra", "Bearer token or session cookie", o => o.ForwardDefaultSelector = ctx =>
         ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? UploadTokenAuthenticationHandler.SchemeName
-            : CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(o =>
+            ? ApiTokenAuthenticationHandler.SchemeName
+            : IdentityConstants.ApplicationScheme)
+    .AddCookie(IdentityConstants.ApplicationScheme, o =>
     {
         o.Cookie.Name = "tessra_session";
         o.Cookie.HttpOnly = true;
@@ -60,11 +76,12 @@ builder.Services
         o.Cookie.SecurePolicy = tessra.BaseUri.Scheme == "https" ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
         o.ExpireTimeSpan = TimeSpan.FromDays(14);
         o.SlidingExpiration = true;
+        o.Events.OnValidatePrincipal = SessionValidation.ValidateAsync;
         // An API never redirects to a login page.
         o.Events.OnRedirectToLogin = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
     })
-    .AddScheme<AuthenticationSchemeOptions, UploadTokenAuthenticationHandler>(UploadTokenAuthenticationHandler.SchemeName, null);
+    .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization(o => o.AddTessraPolicies());
 
 builder.Services.AddRateLimiter(o =>
@@ -97,20 +114,15 @@ builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["rea
 
 var app = builder.Build();
 
-// Startup: create schema (spike: EnsureCreated; versioned migrations arrive in A04) and the admin.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
-    db.Database.EnsureCreated();
-    db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
-    var admin = db.Users.OrderBy(u => u.Id).FirstOrDefault();
-    if (admin is null)
+    DatabaseMigrator.Migrate(db);
+    if (AdminCommands.IsAdminCommand(args))
     {
-        admin = new User { Name = "admin" };
-        db.Users.Add(admin);
-        db.SaveChanges();
+        return await AdminCommands.RunAsync(app.Services, args, Console.Out);
     }
-    app.Services.GetRequiredService<AdminAccount>().Id = admin.Id;
+    app.Services.GetRequiredService<Bootstrap>().Initialize(db, dataDir);
 }
 
 app.UseExceptionHandler();
@@ -126,6 +138,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.MapAuthEndpoints();
+app.MapTokenEndpoints();
 app.MapUploadEndpoints();
 app.MapFileEndpoints();
 app.MapShareEndpoints();
@@ -137,7 +150,8 @@ app.MapFallback("/d/{**rest}", () => ApiProblems.NotFound());
 app.MapFallback("/health/{**rest}", () => ApiProblems.NotFound());
 app.MapFallbackToFile("index.html");
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 /// <summary>Readiness: database reachable and local storage writable. No remote calls.</summary>
 internal sealed class ReadinessCheck(TessraDbContext db, IStorageProvider storage) : IHealthCheck

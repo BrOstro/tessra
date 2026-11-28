@@ -68,22 +68,3 @@ public static class FileEndpoints
 
     private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }
-
-public static class AuthPolicies
-{
-    public const string Upload = "upload";
-    public const string FilesRead = "files:read";
-}
-
-public static class AuthPolicyRegistration
-{
-    public static void AddTessraPolicies(this Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
-    {
-        o.AddPolicy(AuthPolicies.Upload, p => p
-            .RequireAuthenticatedUser()
-            .RequireClaim(TessraClaims.Scope, TessraClaims.UploadCreate));
-        o.AddPolicy(AuthPolicies.FilesRead, p => p
-            .RequireAuthenticatedUser()
-            .RequireClaim(TessraClaims.Scope, TessraClaims.FilesRead));
-    }
-}

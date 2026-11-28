@@ -17,10 +17,13 @@ public sealed class TessraOptions
     public StorageOptions Storage { get; set; } = new();
 
     /// <summary>
-    /// 0.0 spike only: a single configured admin password and upload token stand in for
-    /// ASP.NET Core Identity and issued, hashed, revocable tokens (backlog item A05).
+    /// One-time secret required to create the administrator on first run. When neither this nor
+    /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
     /// </summary>
-    public SpikeOptions Spike { get; set; } = new();
+    public string BootstrapSecret { get; set; } = "";
+
+    /// <summary>Path to a file holding the bootstrap secret (e.g. a Docker secret).</summary>
+    public string BootstrapSecretFile { get; set; } = "";
 
     public Uri BaseUri => new(BaseUrl.TrimEnd('/') + "/");
 
@@ -40,13 +43,13 @@ public sealed class TessraOptions
         {
             errors.Add("Tessra:MaxUploadBytes must be positive.");
         }
-        if (string.IsNullOrEmpty(Spike.UploadToken) || Spike.UploadToken.Length < 32)
+        if (BootstrapSecret.Length is > 0 and < 16)
         {
-            errors.Add("Tessra:Spike:UploadToken must be set and at least 32 characters (e.g. `openssl rand -base64 32`).");
+            errors.Add("Tessra:BootstrapSecret must be at least 16 characters (e.g. `openssl rand -base64 32`).");
         }
-        if (string.IsNullOrEmpty(Spike.AdminPassword) || Spike.AdminPassword.Length < 12)
+        if (BootstrapSecret.Length > 0 && BootstrapSecretFile.Length > 0)
         {
-            errors.Add("Tessra:Spike:AdminPassword must be set and at least 12 characters.");
+            errors.Add("Set only one of Tessra:BootstrapSecret and Tessra:BootstrapSecretFile.");
         }
         switch (Storage.Provider)
         {
@@ -95,10 +98,4 @@ public sealed class S3Options
     public bool AllowInsecureHttp { get; set; }
     public string AccessKey { get; set; } = "";
     public string SecretKey { get; set; } = "";
-}
-
-public sealed class SpikeOptions
-{
-    public string UploadToken { get; set; } = "";
-    public string AdminPassword { get; set; } = "";
 }
