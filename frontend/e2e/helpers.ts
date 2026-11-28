@@ -16,6 +16,9 @@ export async function signIn(page: Page) {
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByLabel('Confirm password').fill(password)
     await page.getByRole('button', { name: 'Create administrator' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Skip for now' }).click()
     await page.getByRole('link', { name: 'Go to files' }).click()
   }
   else if (await login.isVisible()) {
