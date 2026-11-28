@@ -349,13 +349,13 @@ public sealed class AuthTests : IDisposable
         }
 
         using var output = new StringWriter();
-        Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, ["admin", "reset-password", TessraFactory.AdminUserName], output));
+        Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", TessraFactory.AdminUserName], output));
         var password = output.ToString().Trim().Split(' ')[^1];
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get("/api/v1/auth/me", session))).StatusCode);
         await factory.LoginAsync(password: password);
 
         using var missing = new StringWriter();
-        Assert.Equal(1, await AdminCommands.RunAsync(factory.Services, ["admin", "reset-password", "nobody"], missing));
+        Assert.Equal(1, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", "nobody"], missing));
     }
 }

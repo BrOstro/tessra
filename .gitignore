@@ -19,6 +19,7 @@ dist
 
 # Local runtime data
 /data/
+/backups/
 .env
 deployments/dev/seaweedfs-s3.json
 

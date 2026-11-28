@@ -13,6 +13,7 @@ services:
       - "${TESSRA_PORT:-8081}:8080"
     volumes:
       - tessra-data:/data
+      - ../../backups:/backups
     environment:
       Tessra__BaseUrl: http://localhost:${TESSRA_PORT:-8081}
       Tessra__Storage__Provider: s3

@@ -1,0 +1,84 @@
+# Install with Docker
+
+## 1. Create the Compose project
+
+Make a folder (for example `/opt/tessra`) with this `compose.yaml`:
+
+```yaml
+services:
+  tessra:
+    image: ghcr.io/brostro/tessra:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - tessra-data:/data
+      - ./backups:/backups
+    env_file: .env
+
+volumes:
+  tessra-data:
+```
+
+and a `.env` next to it:
+
+```dotenv
+Tessra__BaseUrl=https://files.example.com
+```
+
+`Tessra__BaseUrl` is the address people and ShareX use to reach Tessra. Every link Tessra generates starts with it, and sign-in only accepts requests from that origin, so it must match exactly (scheme, host and port). See [Configuration](configuration.md) for everything else.
+
+`latest` follows the main branch. To stay on a known build, pin the image to a commit tag instead (`ghcr.io/brostro/tessra:<commit sha>`) and change it when you [upgrade](upgrades.md).
+
+The container runs as user 1654, not root. The named volume `tessra-data` gets the right owner automatically. The `./backups` bind mount needs it set once on Linux:
+
+```bash
+mkdir -p backups && sudo chown 1654 backups && sudo chmod 700 backups
+```
+
+To keep `/data` in a host folder instead of a named volume, do the same for that folder and use `./data:/data`.
+
+## 2. Start it
+
+```bash
+docker compose up -d
+docker compose ps          # STATUS shows "healthy" once Tessra is ready
+```
+
+Put Tessra behind a reverse proxy that terminates HTTPS before exposing it. See [Reverse proxies and HTTPS](reverse-proxy.md). Once the proxy is in place, remove the `ports:` mapping or bind it to `127.0.0.1:8080:8080` so Tessra is only reachable through the proxy.
+
+## 3. Create the administrator
+
+On first start there is no account and no default password. Tessra writes a one-time setup secret to `/data/bootstrap-secret` and logs where it is:
+
+```bash
+docker compose exec tessra cat /data/bootstrap-secret
+```
+
+Open your base URL, enter the secret and choose the administrator's user name and password (12 characters or more). Setup can only happen once. The secret file is deleted when it completes.
+
+To supply your own secret instead (for example from a Docker secret), set `Tessra__BootstrapSecret` or `Tessra__BootstrapSecretFile`. See [Configuration](configuration.md#first-run-setup).
+
+## 4. Connect ShareX
+
+In **Settings › ShareX**, create a token and download the `.sxcu` file, then double-click it on the Windows machine running ShareX. The project README describes the ShareX settings in more detail.
+
+## What lives in /data
+
+| Path | Contents |
+| --- | --- |
+| `/data/db/` | The SQLite database (`tessra.db` plus its `-wal` and `-shm` files) |
+| `/data/blobs/` | File contents, when using local storage |
+| `/data/keys/` | Encryption keys for sessions and stored share links |
+| `/data/temp/` | Scratch space for backups and restores |
+| `/data/tessra.lock` | Held while Tessra runs, so two servers can never share one database |
+
+Back up `/data` with Tessra's own [backup command](backup-restore.md), not by copying the folder while Tessra runs. Do not put `/data` on a network filesystem (NFS, SMB): SQLite locking is not reliable there.
+
+## Building from source
+
+```bash
+git clone https://github.com/BrOstro/tessra.git && cd tessra
+cp .env.example .env       # set Tessra__BaseUrl
+docker compose up --build
+```

@@ -23,11 +23,12 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
-RUN mkdir -p /data && chown "$APP_UID" /data
+RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Tessra__DataDirectory=/data \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 VOLUME /data
 EXPOSE 8080
 USER $APP_UID
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["dotnet", "Tessra.Api.dll", "healthcheck"]
 ENTRYPOINT ["dotnet", "Tessra.Api.dll"]
