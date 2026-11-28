@@ -33,14 +33,7 @@ The file is deleted once setup completes, and setup cannot run again. To supply 
 
 ShareX, curl and scripts use API tokens. Each token is shown once, stored only as a hash, and limited to the scopes you grant: `upload:create`, `files:read`, `files:write`, `shares:create`. Uploads get a public share link only when the token has `shares:create`. Revoking a token takes effect on its next request.
 
-Until the token page arrives, create one from the browser console while signed in:
-
-```js
-await (await fetch('/api/v1/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tessra-Request': '1' },
-  body: JSON.stringify({ name: 'ShareX', scopes: ['upload:create', 'shares:create'] }) })).json()
-```
-
-List tokens with `GET /api/v1/tokens` and revoke one with `DELETE /api/v1/tokens/{id}`.
+Create and revoke tokens under **Settings › API tokens**. The last step of first-run setup also offers to create a ShareX token. The API is `GET`/`POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, and only a signed-in browser session can use it, never a token.
 
 ### Account recovery
 
@@ -52,11 +45,11 @@ docker compose exec tessra dotnet Tessra.Api.dll admin reset-password <user name
 
 ### ShareX
 
-1. Open `deployments/sharex/tessra.sxcu` and replace `REPLACE_WITH_TOKEN` with an API token that has `upload:create` and `shares:create`. Change `RequestURL` if Tessra isn't at `localhost:8080`. With Docker in WSL2, `localhost` works from Windows.
+1. In **Settings › API tokens**, create a token (the defaults are right for ShareX) and click **Download ShareX config**. The file already has your base URL and the token. To build one by hand instead, start from `deployments/sharex/tessra.sxcu`.
 2. Double-click the file to import it into ShareX. Under Destinations, set the image, text and file uploaders to the custom ones and select "Tessra" in Custom uploader settings. Make sure After capture tasks includes "Upload image to host".
 3. Capture something. The clipboard gets the raw link. ShareX's history keeps the deletion link, which opens a confirmation page.
 
-Treat the edited `.sxcu` as a secret: it contains your token.
+Treat the `.sxcu` as a secret: it contains your token.
 
 Upload with curl:
 
@@ -124,6 +117,8 @@ docker compose exec s3 sh -c "echo 's3.bucket.create -name tessra' | weed shell"
 ```
 
 The S3 credentials can also be read from files, e.g. Docker secrets: set `Tessra__Storage__S3__AccessKeyFile` and `Tessra__Storage__S3__SecretKeyFile` instead of the plain values.
+
+To check that storage works, open **Settings › Storage** and click **Test storage**. It writes a small probe object, reads it back and deletes it, and shows which step failed if one does.
 
 To try the whole app on S3 in one step, with the bucket created for you and throwaway credentials:
 
