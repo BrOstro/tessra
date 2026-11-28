@@ -236,4 +236,52 @@ public sealed class FileApiTests : IDisposable
         var rename = await client.SendAsync(TessraFactory.SameOrigin(HttpMethod.Patch, path, JsonContent.Create(new { name = "s.png", revision = 0 }), cookie));
         Assert.Equal(HttpStatusCode.OK, rename.StatusCode);
     }
+
+    [Fact]
+    public async Task Share_list_spans_files_newest_first_with_state_filter_and_paging()
+    {
+        using var client = Owner();
+        var first = (await UploadAsync("first.png")).GetProperty("id").GetString();
+        var second = (await UploadAsync("second.png")).GetProperty("id").GetString();
+        var gone = (await UploadAsync("gone.png")).GetProperty("id").GetString();
+        var uploadShares = (await Json(await client.GetAsync("/api/v1/shares"))).GetProperty("items").GetArrayLength();
+        Assert.Equal(3, uploadShares);
+
+        var a = await Json(await client.PostAsJsonAsync($"/api/v1/files/{first}/shares", new { }));
+        var b = await Json(await client.PostAsJsonAsync($"/api/v1/files/{second}/shares", new { }));
+        var c = await Json(await client.PostAsJsonAsync($"/api/v1/files/{second}/shares", new { }));
+        await client.PostAsJsonAsync($"/api/v1/files/{gone}/shares", new { });
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/files/{gone}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/shares/{a.GetProperty("id")}")).StatusCode);
+
+        var all = await Json(await client.GetAsync("/api/v1/shares"));
+        var items = all.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(5, items.Count);
+        Assert.Equal([c.GetProperty("id").GetString(), b.GetProperty("id").GetString(), a.GetProperty("id").GetString()], items.Take(3).Select(i => i.GetProperty("id").GetString()));
+        Assert.DoesNotContain(items, i => i.GetProperty("file").GetProperty("id").GetString() == gone);
+        Assert.Equal("second.png", items[0].GetProperty("file").GetProperty("name").GetString());
+        Assert.Equal(c.GetProperty("url").GetString(), items[0].GetProperty("url").GetString());
+        Assert.Equal(JsonValueKind.Null, all.GetProperty("nextCursor").ValueKind);
+
+        var active = await Json(await client.GetAsync("/api/v1/shares?state=active"));
+        Assert.Equal(4, active.GetProperty("items").GetArrayLength());
+        var inactive = await Json(await client.GetAsync("/api/v1/shares?state=inactive"));
+        Assert.Equal(a.GetProperty("id").GetString(), Assert.Single(inactive.GetProperty("items").EnumerateArray()).GetProperty("id").GetString());
+
+        var paged = new List<string?>();
+        string? cursor = null;
+        do
+        {
+            var page = await Json(await client.GetAsync($"/api/v1/shares?limit=4{(cursor is null ? "" : $"&cursor={cursor}")}"));
+            paged.AddRange(page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()));
+            cursor = page.GetProperty("nextCursor").GetString();
+        }
+        while (cursor is not null);
+        Assert.Equal(items.Select(i => i.GetProperty("id").GetString()), paged);
+
+        Assert.Equal("invalid_state", await Code(await client.GetAsync("/api/v1/shares?state=public")));
+        Assert.Equal("invalid_cursor", await Code(await client.GetAsync("/api/v1/shares?cursor=nope")));
+        using var uploadOnly = _factory.TokenClient(_factory.UploadToken);
+        Assert.Equal(HttpStatusCode.Forbidden, (await uploadOnly.GetAsync("/api/v1/shares")).StatusCode);
+    }
 }
