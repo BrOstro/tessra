@@ -14,6 +14,8 @@ Every raw-byte response (`/s/{token}/raw`, `/api/v1/files/{id}/content`) sends:
 - `Content-Security-Policy: sandbox`: an opaque origin with no scripts, forms or plugins, even if a browser does render the content.
 - `X-Content-Type-Options: nosniff`.
 - `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy` set to `cross-origin` for public shares (so they embed elsewhere) and `same-origin` for private content.
+- `X-Robots-Tag: noindex, nofollow`.
+- `Cache-Control` with `no-transform`, so a compressing proxy (Caddy's `encode`) cannot change the bytes behind a strong ETag or a range.
 
 Content types come from server-side magic-byte detection (`ContentTypes.Detect`); the client-declared type is ignored. Only an allowlist renders `inline`: PNG, JPEG, GIF, WebP, AVIF, MP4, WebM, common audio, and UTF-8 text served as `text/plain`. Everything else, and anything with an active extension (`.html`, `.svg`, `.xml`, …), is served as `application/octet-stream` with `Content-Disposition: attachment`.
 
@@ -24,4 +26,7 @@ Range requests are implemented in Tessra (single range, `If-Range`, 416) rather 
 ## Consequences
 
 - A separate media origin remains optional defense in depth, not the primary control.
-- Public raw responses use `Cache-Control: public, max-age=300`, so a revoked link can stay in intermediary caches for up to 5 minutes. Private content is `private, no-store`.
+- Public raw responses use `Cache-Control: public, max-age=300`, capped at the time left before the share expires, so a revoked link can stay in intermediary caches for up to 5 minutes and an expiring one never outlives its expiry. Private content is `private, no-store`. Revoked, expired and deleted links return 404 with `no-store` for GET, HEAD, range and conditional requests alike.
+- `?download=1` (or `true`) forces `attachment` on any type.
+- A stored object that is missing returns 404 and logs an error, before any body or serving headers are sent.
+- Every other response gets `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and a referrer policy unless the route sets its own CSP (`SecurityHeaders`).
