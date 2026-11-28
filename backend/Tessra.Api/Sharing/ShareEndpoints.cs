@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
@@ -52,23 +54,23 @@ public static class ShareEndpoints
             .SingleOrDefaultAsync(f => f.DeletionTokenHash == hash && f.State == FileState.Active, ct);
     }
 
-    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, ILogger<Share> logger, CancellationToken ct)
+    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
         if (share is null)
         {
-            return NotFoundPage();
+            return NotFoundPage(l);
         }
         await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct);
         return Results.Empty;
     }
 
-    private static async Task<IResult> SharePageAsync(string token, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
+    private static async Task<IResult> SharePageAsync(string token, TessraDbContext db, IOptions<TessraOptions> options, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
         if (share is null)
         {
-            return NotFoundPage();
+            return NotFoundPage(l);
         }
         var file = share.File;
         var o = options.Value;
@@ -100,57 +102,71 @@ public static class ShareEndpoints
         else
         {
             meta.Append("<meta property=\"og:type\" content=\"website\">");
-            preview = $"<div class=\"placeholder\">{FileIcon}<span>No preview for this file type</span></div>";
+            preview = $"<div class=\"placeholder\">{FileIcon}<span>{Enc(l["NoPreview"])}</span></div>";
         }
 
-        var details = Enc(UploadEndpoints.FormatBytes(file.Size));
+        var details = Enc(FormatBytes(l, file.Size));
         if (share.ExpiresAt is { } expires)
         {
-            var iso = expires.ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture);
-            var label = expires.ToString("d MMM yyyy, HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
-            details += $" · Link expires <time datetime=\"{iso}\">{label}</time>";
+            var iso = expires.ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
+            var label = expires.ToString(l["ExpiryFormat"], CultureInfo.CurrentCulture);
+            details += " · " + Format(l["LinkExpires"], $"<time datetime=\"{iso}\">{Enc(label)}</time>");
         }
-        var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}Download</a>" +
-            (inline ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">Open original</a>" : "");
+        var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
+            (inline ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(l["OpenOriginal"])}</a>" : "");
         return Page(file.DisplayName, meta.ToString(),
             $"<main class=\"share\"><figure class=\"preview\">{preview}</figure>" +
             $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
     }
 
-    private static async Task<IResult> DeletePageAsync(string token, TessraDbContext db, CancellationToken ct)
+    private static async Task<IResult> DeletePageAsync(string token, TessraDbContext db, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
-            return MessagePage("Not found", "Nothing to delete", "This deletion link is invalid or the file was already deleted.", StatusCodes.Status404NotFound);
+            return NothingToDeletePage(l);
         }
-        return Page("Delete file", "",
-            $"<main class=\"card\"><h1>Delete “{Enc(file.DisplayName)}”?</h1><p>The file and all of its share links will stop working. Copies others already downloaded cannot be recalled.</p>" +
-            "<form method=\"post\"><button type=\"submit\" class=\"btn danger\">Delete permanently</button></form></main>");
+        return Page(l["DeleteTitle"], "",
+            $"<main class=\"card\"><h1>{Format(l["DeleteHeading"], Enc(file.DisplayName))}</h1><p>{Enc(l["DeleteText"])}</p>" +
+            $"<form method=\"post\"><button type=\"submit\" class=\"btn danger\">{Enc(l["DeleteButton"])}</button></form></main>");
     }
 
-    private static async Task<IResult> DeleteAsync(string token, TessraDbContext db, FileDeletionService deletion, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(string token, TessraDbContext db, FileDeletionService deletion, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
-            return MessagePage("Not found", "Nothing to delete", "This deletion link is invalid or the file was already deleted.", StatusCodes.Status404NotFound);
+            return NothingToDeletePage(l);
         }
         await deletion.DeleteAsync(file, ct);
-        return MessagePage("Deleted", "File deleted", "Its links no longer work.");
+        return MessagePage(l["DeletedTitle"], l["DeletedHeading"], l["DeletedText"]);
     }
 
-    private static IResult NotFoundPage() =>
-        MessagePage("Not found", "Link not available", "This link is invalid, expired or was revoked.", StatusCodes.Status404NotFound);
+    private static IResult NotFoundPage(IStringLocalizer l) =>
+        MessagePage(l["NotFoundTitle"], l["LinkUnavailableHeading"], l["LinkUnavailableText"], StatusCodes.Status404NotFound);
+
+    private static IResult NothingToDeletePage(IStringLocalizer l) =>
+        MessagePage(l["NotFoundTitle"], l["NothingToDeleteHeading"], l["NothingToDeleteText"], StatusCodes.Status404NotFound);
 
     private static IResult MessagePage(string title, string heading, string text, int status = StatusCodes.Status200OK) =>
         Page(title, "", $"<main class=\"card\"><h1>{Enc(heading)}</h1><p>{Enc(text)}</p></main>", status);
+
+    internal static string FormatBytes(IStringLocalizer l, long bytes) => bytes switch
+    {
+        >= 1L << 30 => l["SizeGiB", (bytes / (double)(1L << 30)).ToString("0.#", CultureInfo.CurrentCulture)],
+        >= 1L << 20 => l["SizeMiB", (bytes / (double)(1L << 20)).ToString("0.#", CultureInfo.CurrentCulture)],
+        >= 1L << 10 => l["SizeKiB", (bytes / (double)(1L << 10)).ToString("0.#", CultureInfo.CurrentCulture)],
+        _ => l["SizeBytes", bytes.ToString(CultureInfo.CurrentCulture)],
+    };
+
+    /// <summary>Encodes a translated template and fills it with already-encoded HTML.</summary>
+    private static string Format(string template, string html) => Enc(template).Replace("{0}", html, StringComparison.Ordinal);
 
     private static string Enc(string value) => HtmlEncoder.Default.Encode(value);
 
     private static IResult Page(string title, string head, string body, int status = StatusCodes.Status200OK) =>
         new HtmlPageResult(status,
-            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            $"<!doctype html><html lang=\"{Enc(CultureInfo.CurrentUICulture.Name)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"robots\" content=\"noindex\">" +
             $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body><header>{Logo}</header>{body}</body></html>");
 

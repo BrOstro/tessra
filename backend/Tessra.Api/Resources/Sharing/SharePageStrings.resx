@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NotFoundTitle" xml:space="preserve"><value>Not found</value></data>
+  <data name="LinkUnavailableHeading" xml:space="preserve"><value>Link not available</value></data>
+  <data name="LinkUnavailableText" xml:space="preserve"><value>This link is invalid, expired or was revoked.</value></data>
+  <data name="NothingToDeleteHeading" xml:space="preserve"><value>Nothing to delete</value></data>
+  <data name="NothingToDeleteText" xml:space="preserve"><value>This deletion link is invalid or the file was already deleted.</value></data>
+  <data name="DeleteTitle" xml:space="preserve"><value>Delete file</value></data>
+  <data name="DeleteHeading" xml:space="preserve"><value>Delete “{0}”?</value></data>
+  <data name="DeleteText" xml:space="preserve"><value>The file and all of its share links will stop working. Copies others already downloaded cannot be recalled.</value></data>
+  <data name="DeleteButton" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="DeletedTitle" xml:space="preserve"><value>Deleted</value></data>
+  <data name="DeletedHeading" xml:space="preserve"><value>File deleted</value></data>
+  <data name="DeletedText" xml:space="preserve"><value>Its links no longer work.</value></data>
+  <data name="NoPreview" xml:space="preserve"><value>No preview for this file type</value></data>
+  <data name="Download" xml:space="preserve"><value>Download</value></data>
+  <data name="OpenOriginal" xml:space="preserve"><value>Open original</value></data>
+  <data name="LinkExpires" xml:space="preserve"><value>Link expires {0}</value></data>
+  <data name="ExpiryFormat" xml:space="preserve"><value>d MMM yyyy, HH:mm 'UTC'</value></data>
+  <data name="SizeBytes" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="SizeKiB" xml:space="preserve"><value>{0} KiB</value></data>
+  <data name="SizeMiB" xml:space="preserve"><value>{0} MiB</value></data>
+  <data name="SizeGiB" xml:space="preserve"><value>{0} GiB</value></data>
+</root>

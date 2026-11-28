@@ -46,7 +46,7 @@ public sealed class SpikeTests : IDisposable
         response = await client.PostAsync("/api/v1/uploads", Multipart(Png, "a.png"));
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("unauthorized", problem.GetProperty("code").GetString());
+        Assert.Equal("token_invalid", problem.GetProperty("code").GetString());
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
     }
 
@@ -118,6 +118,7 @@ public sealed class SpikeTests : IDisposable
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("upload_too_large", problem.GetProperty("code").GetString());
         Assert.Contains("1 MiB", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(_factory.MaxUploadBytes, problem.GetProperty("args").GetProperty("maxBytes").GetInt64());
         Assert.Empty(_factory.StoredObjects());
     }
 

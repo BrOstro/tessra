@@ -4,13 +4,20 @@ using Microsoft.AspNetCore.Mvc;
 namespace Tessra.Api.Common;
 
 /// <summary>
-/// Problem Details with a stable machine-readable <c>code</c> and a human <c>detail</c>
-/// (ShareX shows <c>detail</c> via <c>ErrorMessage: {json:detail}</c>).
+/// Problem Details with a stable machine-readable <c>code</c>, optional <c>args</c> and an English <c>detail</c>.
+/// The dashboard translates <c>code</c> with <c>args</c>; ShareX shows <c>detail</c> via <c>ErrorMessage: {json:detail}</c>.
 /// </summary>
 public static class ApiProblems
 {
-    public static IResult Result(int status, string code, string detail) =>
-        Results.Problem(statusCode: status, detail: detail, extensions: new Dictionary<string, object?> { ["code"] = code });
+    public static IResult Result(int status, string code, string detail, object? args = null)
+    {
+        var extensions = new Dictionary<string, object?> { ["code"] = code };
+        if (args is not null)
+        {
+            extensions["args"] = args;
+        }
+        return Results.Problem(statusCode: status, detail: detail, extensions: extensions);
+    }
 
     public static Task Write(HttpContext ctx, int status, string code, string detail)
     {

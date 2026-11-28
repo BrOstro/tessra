@@ -71,12 +71,12 @@ public sealed class ApiTokenAuthenticationHandler(
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
         Response.Headers.WWWAuthenticate = "Bearer";
-        await ApiProblems.Write(Context, StatusCodes.Status401Unauthorized, "unauthorized",
+        await ApiProblems.Write(Context, StatusCodes.Status401Unauthorized, "token_invalid",
             "A valid API token is required. Check the Authorization header in your upload profile, and that the token has not been revoked or expired.");
     }
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
-        ApiProblems.Write(Context, StatusCodes.Status403Forbidden, "forbidden", "This token does not grant the required scope.");
+        ApiProblems.Write(Context, StatusCodes.Status403Forbidden, "token_scope_missing", "This token does not grant the required scope.");
 }
 
 public static class ApiTokens

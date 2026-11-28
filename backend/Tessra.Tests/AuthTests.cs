@@ -224,7 +224,7 @@ public sealed class AuthTests : IDisposable
 
         var refused = await tokenClient.PostAsync("/api/v1/uploads", Multipart(Png, "b.png"));
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
-        Assert.Equal("unauthorized", await Code(refused));
+        Assert.Equal("token_invalid", await Code(refused));
 
         var unknown = TessraFactory.SameOrigin(HttpMethod.Delete, $"/api/v1/tokens/{Guid.CreateVersion7()}", cookie: cookie);
         Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(unknown)).StatusCode);

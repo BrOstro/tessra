@@ -303,6 +303,41 @@ public sealed class ServingTests
         Assert.Equal(HttpStatusCode.Forbidden, (await uploadOnly.GetAsync(path)).StatusCode);
     }
 
+    [Fact]
+    public async Task Share_pages_fall_back_to_English_for_untranslated_languages()
+    {
+        await using var server = await Server.StartAsync("local");
+        using var owner = server.Factory.TokenClient(server.Factory.IssueToken([.. TessraClaims.AllScopes]));
+        using var anon = server.Factory.AnonymousClient();
+        var upload = await UploadAsync(server.Factory, Png, "capture.png");
+        var id = upload.GetProperty("id").GetString();
+        var expiresAt = new DateTime(2099, 3, 4, 5, 6, 0, DateTimeKind.Utc);
+        var share = await (await owner.PostAsJsonAsync($"/api/v1/files/{id}/shares", new { expiresAt })).Content.ReadFromJsonAsync<JsonElement>();
+
+        async Task<string> Page(string path, HttpStatusCode status)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.TryAddWithoutValidation("Accept-Language", "fr-FR, ja;q=0.8");
+            request.Headers.TryAddWithoutValidation("Cookie", "tessra_locale=fr");
+            var response = await anon.SendAsync(request);
+            Assert.Equal(status, response.StatusCode);
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("<html lang=\"en\">", html, StringComparison.Ordinal);
+            return html;
+        }
+
+        var page = await Page(PathOf(share, "url"), HttpStatusCode.OK);
+        Assert.Contains("20 bytes · Link expires <time datetime=\"2099-03-04T05:06Z\">4 Mar 2099, 05:06 UTC</time>", page, StringComparison.Ordinal);
+        Assert.Contains("Download</a>", page, StringComparison.Ordinal);
+        Assert.Contains(">Open original</a>", page, StringComparison.Ordinal);
+
+        var deletion = await Page(PathOf(upload, "deletionUrl"), HttpStatusCode.OK);
+        Assert.Contains("<h1>Delete &#x201C;capture.png&#x201D;?</h1>", deletion, StringComparison.Ordinal);
+        Assert.Contains(">Delete permanently</button>", deletion, StringComparison.Ordinal);
+
+        Assert.Contains("<h1>Link not available</h1>", await Page($"/s/{new string('A', 30)}", HttpStatusCode.NotFound), StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(Providers))]
     public async Task Revoked_expired_and_deleted_links_serve_nothing(string provider)
