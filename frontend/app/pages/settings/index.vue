@@ -2,7 +2,7 @@
 definePageMeta({
   redirect: (to) => {
     const tab = to.query.tab
-    return { path: `/settings/${tab === 'storage' || tab === 'password' ? tab : 'tokens'}`, query: {} }
+    return { path: `/settings/${typeof tab === 'string' && ['sharex', 'storage', 'password'].includes(tab) ? tab : 'tokens'}`, query: {} }
   },
 })
 </script>

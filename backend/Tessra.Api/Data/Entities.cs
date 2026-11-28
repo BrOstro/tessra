@@ -27,6 +27,8 @@ public sealed class ApiToken
     public required string Scopes { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? ExpiresAt { get; init; }
+    /// <summary>Share links created by uploads with this token expire after this many days.</summary>
+    public int? LinkExpiryDays { get; init; }
     public DateTime? LastUsedAt { get; set; }
     public DateTime? RevokedAt { get; set; }
 }

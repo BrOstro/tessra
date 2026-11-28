@@ -13,6 +13,7 @@ const items = computed<NavigationMenuItem[]>(() => [
     type: 'trigger',
     defaultOpen: true,
     children: [
+      { label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex', onSelect: () => { open.value = false } },
       { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens', onSelect: () => { open.value = false } },
       { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage', onSelect: () => { open.value = false } },
       { label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password', onSelect: () => { open.value = false } },

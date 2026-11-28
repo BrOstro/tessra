@@ -251,7 +251,7 @@ const uploadIcon: Record<UploadStatus, string> = {
         </p>
         <i18n-t v-else keypath="files.empty" tag="div" class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
           <template #link>
-            <NuxtLink to="/settings/tokens" class="text-primary underline">{{ t('files.emptyLink') }}</NuxtLink>
+            <NuxtLink to="/settings/sharex" class="text-primary underline">{{ t('files.emptyLink') }}</NuxtLink>
           </template>
         </i18n-t>
       </template>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
@@ -52,6 +53,9 @@ public static class UploadEndpoints
             ctx.User.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
                 ? UploadVisibility.Unlisted
                 : UploadVisibility.Private;
+        TimeSpan? linkLifetime = int.TryParse(ctx.User.FindFirstValue(TessraClaims.LinkExpiryDays), NumberStyles.None, CultureInfo.InvariantCulture, out var days)
+            ? TimeSpan.FromDays(days)
+            : null;
 
         var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
         try
@@ -68,7 +72,7 @@ public static class UploadEndpoints
 
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility), ct);
+                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime), ct);
                 return Results.Created($"/api/v1/files/{result.File.Id}", UploadResponse.From(result, limits));
             }
         }

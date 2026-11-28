@@ -19,7 +19,7 @@ public enum UploadVisibility
     Unlisted,
 }
 
-public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility);
+public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
 
@@ -108,7 +108,7 @@ public sealed class UploadService(
             string? shareToken = null;
             if (request.Visibility == UploadVisibility.Unlisted)
             {
-                (_, shareToken) = shares.Add(db, file, expiresAt: null);
+                (_, shareToken) = shares.Add(db, file, expiresAt: request.LinkLifetime is { } life ? DateTime.UtcNow.Add(life) : null);
             }
             db.OutboxEvents.Add(new OutboxEvent
             {
