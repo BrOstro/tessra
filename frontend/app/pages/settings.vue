@@ -26,7 +26,7 @@ const links = computed<NavigationMenuItem[]>(() => [
     </template>
 
     <template #body>
-      <div class="w-full max-w-3xl mx-auto">
+      <div class="w-full max-w-3xl">
         <NuxtPage />
       </div>
     </template>

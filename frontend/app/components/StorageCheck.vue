@@ -31,7 +31,7 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <dl v-if="info" class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
+    <dl v-if="info" class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
       <dt class="text-muted">
         {{ t('storage.provider') }}
       </dt>
@@ -77,11 +77,11 @@ onMounted(() => {
       <li v-for="s in result.steps" :key="s.name" class="flex items-start gap-2">
         <UIcon :name="s.ok ? 'i-lucide-check' : 'i-lucide-x'" class="size-4 mt-0.5 shrink-0" :class="s.ok ? 'text-success' : 'text-error'" />
         <span class="w-24 shrink-0">{{ stepLabel(s.name) }}</span>
-        <span v-if="s.ok" class="text-muted">{{ t('storage.elapsed', { ms: s.elapsedMs }) }}</span>
+        <span v-if="s.ok" class="text-muted tabular-nums">{{ t('storage.elapsed', { ms: s.elapsedMs }) }}</span>
         <span v-else class="text-error break-words min-w-0">{{ s.error }}</span>
       </li>
     </ul>
-    <p class="text-xs text-muted">
+    <p class="text-meta text-muted">
       {{ t('storage.configHint') }}
     </p>
   </div>

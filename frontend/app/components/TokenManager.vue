@@ -91,41 +91,31 @@ async function revoke() {
   }
 }
 
-function status(token: ApiToken): { key: 'active' | 'expired' | 'revoked', color: 'success' | 'neutral' | 'warning' } {
-  if (token.revokedAt) return { key: 'revoked', color: 'neutral' }
-  if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return { key: 'expired', color: 'warning' }
-  return { key: 'active', color: 'success' }
+function status(token: ApiToken): LinkState {
+  if (token.revokedAt) return 'revoked'
+  if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return 'expired'
+  return 'active'
 }
 </script>
 
 <template>
   <section class="space-y-4">
-    <div class="flex items-start gap-4">
-      <div class="flex-1">
-        <h2 class="font-medium">
-          {{ t('tokens.title') }}
-        </h2>
-        <p class="text-sm text-muted">
-          {{ t('tokens.intro') }}
-        </p>
-      </div>
+    <AppSectionHeader :title="t('tokens.title')" :description="t('tokens.intro')">
       <UButton icon="i-lucide-plus" @click="startCreate">
         {{ t('tokens.new') }}
       </UButton>
-    </div>
+    </AppSectionHeader>
 
     <UAlert v-if="error" color="error" variant="subtle" :title="t('tokens.loadError')" :description="problemMessage(error)" />
-    <p v-else-if="tokens && tokens.length === 0" class="text-sm text-muted py-8 text-center border border-dashed border-default rounded-md">
-      {{ t('tokens.empty') }}
-    </p>
+    <UEmpty v-else-if="tokens && tokens.length === 0" icon="i-lucide-key-round" :description="t('tokens.empty')" />
     <ul v-else class="divide-y divide-default border border-default rounded-md">
-      <li v-for="tk in tokens" :key="tk.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2" :class="{ 'opacity-60': status(tk).key !== 'active' }">
+      <li v-for="tk in tokens" :key="tk.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex items-center gap-2">
-            <span class="font-medium truncate">{{ tk.name }}</span>
-            <code class="text-xs text-muted">{{ tk.identifier }}…</code>
-            <UBadge size="sm" variant="subtle" :color="status(tk).color">
-              {{ t(`common.status.${status(tk).key}`) }}
+            <span class="font-medium truncate" :class="status(tk) === 'active' ? 'text-highlighted' : 'text-muted'">{{ tk.name }}</span>
+            <code class="text-code text-muted">{{ tk.identifier }}…</code>
+            <UBadge size="sm" variant="subtle" :color="tokenStatus[status(tk)].color" :icon="tokenStatus[status(tk)].icon">
+              {{ t(`common.status.${status(tk)}`) }}
             </UBadge>
           </div>
           <div class="flex flex-wrap gap-1">
@@ -133,7 +123,7 @@ function status(token: ApiToken): { key: 'active' | 'expired' | 'revoked', color
               {{ s }}
             </UBadge>
           </div>
-          <p class="text-xs text-muted">
+          <p class="text-meta text-muted tabular-nums">
             {{ t('tokens.meta', { created: formatDate(tk.createdAt), lastUsed: formatDate(tk.lastUsedAt) }) }}
             <template v-if="tk.expiresAt">
               · {{ t('tokens.expires', { date: formatDate(tk.expiresAt) }) }}

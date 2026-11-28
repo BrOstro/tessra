@@ -32,11 +32,9 @@ async function changePassword() {
 </script>
 
 <template>
-  <section class="space-y-4 max-w-md">
-    <h2 class="font-medium">
-      {{ t('password.title') }}
-    </h2>
-    <form class="space-y-4" @submit.prevent="changePassword">
+  <section class="space-y-4">
+    <AppSectionHeader :title="t('password.title')" />
+    <form class="space-y-4 max-w-md" @submit.prevent="changePassword">
       <UFormField :label="t('password.current')" name="currentPassword">
         <UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />
       </UFormField>

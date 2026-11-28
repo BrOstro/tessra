@@ -1,12 +1,13 @@
 // The dashboard is a client-rendered SPA: `nuxt generate` emits static files that the
 // ASP.NET Core host serves on the same origin as the API (spec §4, docs/adr/0001).
 const api = process.env.TESSRA_API_URL ?? 'http://localhost:5080'
+const designSystem = process.env.NODE_ENV !== 'production' || process.env.TESSRA_DESIGN_SYSTEM === '1'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   ssr: false,
   modules: ['@nuxt/ui', '@nuxtjs/i18n'],
-  css: ['~/assets/css/main.css'],
+  css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
   devtools: { enabled: false },
   // Dev server is unauthenticated and exposes source; keep it off the network.
   devServer: { host: 'localhost' },
@@ -23,6 +24,16 @@ export default defineNuxtConfig({
     locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
     detectBrowserLanguage: { useCookie: true, cookieKey: 'tessra_locale', fallbackLocale: 'en' },
   },
+
+  hooks: {
+    'pages:extend'(pages) {
+      if (designSystem) return
+      const i = pages.findIndex(p => p.path === '/design-system')
+      if (i >= 0) pages.splice(i, 1)
+    },
+  },
+
+  runtimeConfig: { public: { designSystem } },
 
   app: {
     head: {
