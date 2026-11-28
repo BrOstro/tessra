@@ -10,7 +10,7 @@ Tessra is an open-source, self-hosted file hosting, sharing and automation platf
 backend/Tessra.Api     ASP.NET Core (.NET 10) API, storage, auth, share pages
 backend/Tessra.Tests   xUnit integration tests (real SQLite + local storage)
 frontend/              Nuxt 4 SPA dashboard (Nuxt UI)
-deployments/           ShareX template, dev S3 config
+deployments/           ShareX template, dev S3 config, DigitalOcean installer
 docs/adr/              Architecture decision records
 ```
 
@@ -63,6 +63,20 @@ Upload with curl:
 ```bash
 curl -H "Authorization: Bearer $TOKEN" -F "file=@screenshot.png" http://localhost:8080/api/v1/uploads
 ```
+
+## Deploy on DigitalOcean
+
+[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a fresh Droplet with Docker, Tessra and Caddy (automatic HTTPS), opens ports 22, 80 and 443, and generates the setup secret. CI publishes the image to `ghcr.io/brostro/tessra` on every push to `main`.
+
+1. Create a Droplet: Ubuntu 24.04, the smallest plan is enough. Under **Advanced options > Add initialization scripts**, paste the whole script and fill in `DOMAIN` at the top.
+2. Point an A record for your domain at the Droplet's IP.
+3. After a few minutes, open the Droplet's **Console** in the DigitalOcean dashboard and run `cat /root/tessra-setup.txt`. It has the one-time setup secret. Open your domain and create the administrator.
+
+If the image is private, also set `GHCR_TOKEN` to a GitHub token (classic) with only `read:packages`.
+
+You can also run the script over SSH instead (`sudo bash tessra-droplet.sh`); it asks for anything left blank. Running it again keeps your data and settings. The install lives in `/opt/tessra`; update with `cd /opt/tessra && docker compose pull && docker compose up -d`.
+
+To store files in DigitalOcean Spaces, create a bucket and a Spaces access key, then also fill in the four `SPACES_` values. Without them, files are kept on the Droplet's disk; enable Droplet backups to protect them.
 
 ## Develop
 
