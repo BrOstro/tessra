@@ -37,7 +37,7 @@ public sealed class S3StorageProvider : IStorageProvider, IStorageMaintenance, I
             ServiceURL = options.ServiceUrl,
             ForcePathStyle = options.ForcePathStyle,
             AuthenticationRegion = options.Region,
-            // SDK v4 defaults to sending CRC checksums that several S3-compatible services reject.
+            // SDK v4 defaults to CRC checksum trailers and streaming SigV4 bodies, which R2 and others reject. Uploads also set UseChunkEncoding = false.
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
             ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
         };
@@ -69,6 +69,7 @@ public sealed class S3StorageProvider : IStorageProvider, IStorageMaintenance, I
                         Key = objectKey,
                         InputStream = body,
                         AutoCloseStream = false,
+                        UseChunkEncoding = false,
                         IfNoneMatch = _conditionalWrites ? "*" : null,
                     }, ct);
                 }
@@ -96,6 +97,7 @@ public sealed class S3StorageProvider : IStorageProvider, IStorageMaintenance, I
                         PartNumber = partNumber,
                         PartSize = filled,
                         InputStream = body,
+                        UseChunkEncoding = false,
                     }, ct);
                     parts.Add(new PartETag(partNumber, part.ETag));
                     total += filled;

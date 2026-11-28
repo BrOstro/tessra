@@ -147,7 +147,16 @@ dotnet test Tessra.slnx --filter StorageContractTests
 docker stop tessra-test-s3
 ```
 
-Any other S3-compatible service works the same way, with `TESSRA_TEST_S3_BUCKET` (default `tessra-test`) naming a bucket the tests may write to. Set `TESSRA_TEST_S3_CONDITIONAL_WRITES=false` for a service that rejects `If-None-Match`.
+Any other S3-compatible service works the same way, with `TESSRA_TEST_S3_BUCKET` (default `tessra-test`) naming a bucket the tests may write to and `TESSRA_TEST_S3_REGION` (default `us-east-1`) the signing region. Set `TESSRA_TEST_S3_CONDITIONAL_WRITES=false` for a service that rejects `If-None-Match`. A token scoped to one existing bucket is enough. For Cloudflare R2, use a separate test bucket:
+
+```powershell
+$env:TESSRA_TEST_S3_SERVICE_URL = "https://<account_id>.r2.cloudflarestorage.com"
+$env:TESSRA_TEST_S3_REGION = "auto"
+$env:TESSRA_TEST_S3_BUCKET = "tessra-test"
+$env:TESSRA_TEST_S3_ACCESS_KEY = "<Access Key ID>"
+$env:TESSRA_TEST_S3_SECRET_KEY = "<Secret Access Key>"
+dotnet test Tessra.slnx --filter "StorageContractTests|ServingTests|BackupTests"
+```
 
 ## License
 

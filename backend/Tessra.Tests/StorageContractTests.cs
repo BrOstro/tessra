@@ -396,6 +396,7 @@ internal static class S3TestEnvironment
         {
             ServiceUrl = url,
             Bucket = Environment.GetEnvironmentVariable("TESSRA_TEST_S3_BUCKET") is { Length: > 0 } bucket ? bucket : "tessra-test",
+            Region = Environment.GetEnvironmentVariable("TESSRA_TEST_S3_REGION") is { Length: > 0 } region ? region : "us-east-1",
             AccessKey = Environment.GetEnvironmentVariable("TESSRA_TEST_S3_ACCESS_KEY") ?? "",
             SecretKey = Environment.GetEnvironmentVariable("TESSRA_TEST_S3_SECRET_KEY") ?? "",
             ConditionalWrites = Environment.GetEnvironmentVariable("TESSRA_TEST_S3_CONDITIONAL_WRITES") != "false",
@@ -418,12 +419,15 @@ internal static class S3TestEnvironment
             {
                 try
                 {
-                    var buckets = (await client.ListBucketsAsync()).Buckets ?? [];
-                    if (!buckets.Any(b => b.BucketName == Options!.Bucket))
+                    if (!await CanWriteAsync(client))
                     {
-                        await client.PutBucketAsync(Options!.Bucket);
+                        var buckets = (await client.ListBucketsAsync()).Buckets ?? [];
+                        if (!buckets.Any(b => b.BucketName == Options!.Bucket))
+                        {
+                            await client.PutBucketAsync(Options!.Bucket);
+                        }
                     }
-                    await client.PutObjectAsync(new PutObjectRequest { BucketName = Options!.Bucket, Key = "probe", ContentBody = "ok" });
+                    await client.PutObjectAsync(new PutObjectRequest { BucketName = Options!.Bucket, Key = "probe", ContentBody = "ok", UseChunkEncoding = false });
                     await client.DeleteObjectAsync(Options.Bucket, "probe");
                     break;
                 }
@@ -437,6 +441,19 @@ internal static class S3TestEnvironment
         finally
         {
             BucketLock.Release();
+        }
+    }
+
+    private static async Task<bool> CanWriteAsync(Amazon.S3.AmazonS3Client client)
+    {
+        try
+        {
+            await client.PutObjectAsync(new PutObjectRequest { BucketName = Options!.Bucket, Key = "probe", ContentBody = "ok", UseChunkEncoding = false });
+            return true;
+        }
+        catch (Amazon.S3.AmazonS3Exception)
+        {
+            return false;
         }
     }
 
