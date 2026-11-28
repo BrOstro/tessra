@@ -139,8 +139,18 @@ const selectedId = computed({
   get: () => typeof route.query.file === 'string' ? route.query.file : null,
   set: v => router.replace({ query: { ...route.query, file: v ?? undefined } }),
 })
+const wide = ref(false)
+let wideQuery: MediaQueryList | undefined
+const onWide = () => { wide.value = !!wideQuery?.matches }
+onMounted(() => {
+  wideQuery = window.matchMedia('(min-width: 1280px)')
+  onWide()
+  wideQuery.addEventListener('change', onWide)
+})
+onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
+
 const detailOpen = computed({
-  get: () => !!selectedId.value,
+  get: () => !wide.value && !!selectedId.value,
   set: (v) => { if (!v) selectedId.value = null },
 })
 
@@ -177,6 +187,7 @@ function clearFilters() {
 <template>
   <UDashboardPanel
     id="files"
+    :ui="{ body: uploads.jobs.value.length ? 'pb-40 sm:pb-40' : undefined }"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent
     @dragleave="onDragLeave"
@@ -215,23 +226,6 @@ function clearFilters() {
     </template>
 
     <template #body>
-      <ul v-if="uploads.jobs.value.length" class="space-y-2" :aria-label="t('files.uploadsLabel')" data-testid="upload-queue">
-        <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3">
-          <UIcon :name="uploadStatus[job.status].icon" class="size-4 shrink-0" :class="statusText[uploadStatus[job.status].color]" />
-          <span class="truncate w-48 shrink-0" :title="job.name">{{ job.name }}</span>
-          <span v-if="job.status === 'failed'" class="text-error flex-1 truncate" :title="job.error ?? ''">{{ job.error }}</span>
-          <span v-else-if="job.status === 'canceled'" class="text-muted flex-1">{{ t('files.uploadCanceled') }}</span>
-          <UProgress v-else :model-value="Math.round(job.progress * 100)" class="flex-1" :aria-label="t('files.uploading', { name: job.name })" />
-          <UButton
-            v-if="job.status === 'queued' || job.status === 'uploading'" size="xs" color="neutral" variant="outline"
-            @click="uploads.cancel(job.id)"
-          >
-            {{ t('common.cancel') }}
-          </UButton>
-          <UButton v-else-if="job.status === 'failed'" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
-        </li>
-      </ul>
-
       <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
@@ -264,7 +258,9 @@ function clearFilters() {
       <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
         <li v-for="f in files" :key="f.id">
           <button
-            type="button" class="w-full text-start rounded-lg border border-default overflow-hidden bg-default hover:border-accented focus-visible:outline-3"
+            type="button" class="w-full text-start rounded-lg border overflow-hidden bg-default focus-visible:outline-3"
+            :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+            :aria-current="selectedId === f.id || undefined"
             @click="selectedId = f.id"
           >
             <div class="aspect-[4/3] bg-elevated grid place-items-center">
@@ -311,7 +307,7 @@ function clearFilters() {
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="f in files" :key="f.id" class="h-12 hover:bg-elevated/50 cursor-pointer" @click="selectedId = f.id">
+            <tr v-for="f in files" :key="f.id" class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
               <td class="px-3 py-2 max-w-0 w-1/2">
                 <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
                   <UIcon :name="fileIcon(f)" class="size-4 shrink-0 text-muted" />
@@ -357,6 +353,29 @@ function clearFilters() {
           <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
         </template>
       </USlideover>
+
+      <FilesUploadQueue :uploads="uploads" @open="selectedId = $event" />
+    </template>
+  </UDashboardPanel>
+
+  <UDashboardPanel
+    v-if="wide && selectedId"
+    id="file-inspector"
+    :default-size="24"
+    :min-size="20"
+    :max-size="36"
+    resizable
+    :ui="{ body: 'sm:p-5' }"
+  >
+    <template #header>
+      <UDashboardNavbar :title="t('files.detailsTitle')">
+        <template #right>
+          <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('files.closeDetails')" @click="selectedId = null" />
+        </template>
+      </UDashboardNavbar>
+    </template>
+    <template #body>
+      <FileDetail :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
     </template>
   </UDashboardPanel>
 </template>

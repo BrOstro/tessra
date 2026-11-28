@@ -51,13 +51,6 @@ const sampleFiles = computed(() => [
 
 const linkStates = Object.keys(linkStatus) as LinkState[]
 const uploadStates = Object.keys(uploadStatus) as UploadStatus[]
-const uploadLabel: Record<UploadStatus, string> = {
-  queued: 'designSystem.upload.queued',
-  uploading: 'designSystem.upload.uploading',
-  done: 'designSystem.upload.done',
-  failed: 'designSystem.upload.failed',
-  canceled: 'files.uploadCanceled',
-}
 
 const toast = useToast()
 </script>
@@ -220,7 +213,7 @@ const toast = useToast()
             <ul class="space-y-2 max-w-md">
               <li v-for="s in uploadStates" :key="s" class="flex items-center gap-3">
                 <UIcon :name="uploadStatus[s].icon" class="size-4 shrink-0" :class="statusText[uploadStatus[s].color]" />
-                <span class="w-28 shrink-0">{{ t(uploadLabel[s]) }}</span>
+                <span class="w-28 shrink-0">{{ t(`uploads.status.${s}`) }}</span>
                 <UProgress v-if="s === 'uploading'" :model-value="42" class="flex-1" />
               </li>
             </ul>

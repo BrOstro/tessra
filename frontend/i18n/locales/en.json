@@ -105,7 +105,6 @@
       "document": "Documents"
     },
     "uploadsLabel": "Uploads",
-    "uploadCanceled": "Canceled",
     "uploading": "Uploading {name}",
     "pastedFile": "pasted file",
     "loadError": "Could not load files",
@@ -126,7 +125,8 @@
     },
     "loadMore": "Load more",
     "dropToUpload": "Drop files to upload",
-    "detailsTitle": "File details"
+    "detailsTitle": "File details",
+    "closeDetails": "Close details"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -332,16 +332,30 @@
     "days": "{n} day | {n} days",
     "status": "Status",
     "statusHelp": "Status uses a label and an icon, never color alone. Public access is never green.",
-    "upload": {
-      "queued": "Queued",
-      "uploading": "Uploading",
-      "done": "Uploaded",
-      "failed": "Failed"
-    },
     "feedback": "Feedback",
     "alertBody": "Alerts keep durable messages inline. Toasts are for short confirmations.",
     "showToast": "Show toast",
     "files": "Files and empty states",
     "card": "Card"
+  },
+  "uploads": {
+    "progress": "{done} of {total} uploaded",
+    "complete": "{n} upload complete | {n} uploads complete",
+    "mixedSummary": "{done} uploaded, {failed} failed",
+    "failedSummary": "{n} upload failed | {n} uploads failed",
+    "percent": "{value}%",
+    "retryAll": "Retry all",
+    "collapse": "Collapse uploads",
+    "expand": "Expand uploads",
+    "close": "Close uploads",
+    "cancel": "Cancel upload of {name}",
+    "open": "Open",
+    "status": {
+      "queued": "Queued",
+      "uploading": "Uploading",
+      "done": "Uploaded",
+      "failed": "Failed",
+      "canceled": "Canceled"
+    }
   }
 }
