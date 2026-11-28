@@ -11,6 +11,7 @@ using Tessra.Api.Common;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
+using Tessra.Api.Instance;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
@@ -142,6 +143,7 @@ app.MapTokenEndpoints();
 app.MapUploadEndpoints();
 app.MapFileEndpoints();
 app.MapShareEndpoints();
+app.MapInstanceEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

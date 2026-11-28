@@ -67,7 +67,7 @@ const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mime
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load files" :description="problemMessage(error)" />
 
       <p v-else-if="files && files.length === 0" class="text-muted text-sm py-16 text-center">
-        No files yet. Upload one here or configure ShareX with an API token.
+        No files yet. Upload one here, or <NuxtLink to="/settings" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
       </p>
 
       <ul v-else class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
