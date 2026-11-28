@@ -176,23 +176,22 @@ async function copy(url: string) {
   }
 }
 
-function shareStatus(s: Share): { label: string, color: 'success' | 'neutral' | 'warning' } {
-  if (s.revokedAt) return { label: t('common.status.revoked'), color: 'neutral' }
-  if (!s.active) return { label: t('common.status.expired'), color: 'warning' }
-  return { label: t('common.status.active'), color: 'success' }
+function shareState(s: Share): LinkState {
+  if (s.revokedAt) return 'revoked'
+  return s.active ? 'active' : 'expired'
 }
 </script>
 
 <template>
   <UAlert v-if="loadError" color="error" variant="subtle" :title="t('fileDetail.loadError')" :description="loadError" />
   <div v-else-if="file" class="space-y-6" data-testid="file-detail">
-    <div class="rounded-md border border-default bg-muted/30 overflow-hidden grid place-items-center min-h-40">
+    <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-40">
       <img v-if="kind === 'image'" :src="file.contentUrl" :alt="file.name" class="max-h-[50vh] w-full object-contain">
       <video v-else-if="kind === 'video'" :src="file.contentUrl" controls preload="metadata" class="max-h-[50vh] w-full" />
       <audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
-      <pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[50vh] overflow-auto p-3 text-xs whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
+      <pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[50vh] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
 …</template></pre>
-      <div v-else class="py-10 text-center text-muted text-sm space-y-2">
+      <div v-else class="py-10 text-center text-muted space-y-2">
         <UIcon name="i-lucide-file" class="size-10" />
         <p>{{ t('fileDetail.noPreview') }}</p>
       </div>
@@ -209,7 +208,7 @@ function shareStatus(s: Share): { label: string, color: 'success' | 'neutral' | 
         </UButton>
       </form>
       <div v-else class="flex items-start gap-2">
-        <h3 class="font-medium break-all flex-1" data-testid="file-name">
+        <h3 class="text-subsection text-highlighted break-all flex-1" data-testid="file-name">
           {{ file.name }}
         </h3>
         <UButton icon="i-lucide-pencil" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.rename')" @click="startRename" />
@@ -222,7 +221,7 @@ function shareStatus(s: Share): { label: string, color: 'success' | 'neutral' | 
         </template>
       </UAlert>
 
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
         <dt class="text-muted">
           {{ t('fileDetail.type') }}
         </dt>
@@ -263,10 +262,10 @@ function shareStatus(s: Share): { label: string, color: 'success' | 'neutral' | 
 
     <section class="space-y-3">
       <div>
-        <h4 class="font-medium text-sm">
+        <h4 class="text-subsection text-highlighted">
           {{ t('fileDetail.shareLinks') }}
         </h4>
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {{ t('fileDetail.shareLinksHelp') }}
         </p>
       </div>
@@ -280,15 +279,15 @@ function shareStatus(s: Share): { label: string, color: 'success' | 'neutral' | 
         {{ t('fileDetail.noLinks') }}
       </p>
       <ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
-        <li v-for="s in shares" :key="s.id" class="p-2 flex items-center gap-2" :class="{ 'opacity-60': !s.active }">
+        <li v-for="s in shares" :key="s.id" class="p-2 flex items-center gap-2">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <UBadge size="sm" variant="subtle" :color="shareStatus(s).color">
-                {{ shareStatus(s).label }}
+              <UBadge size="sm" variant="subtle" :color="linkStatus[shareState(s)].color" :icon="linkStatus[shareState(s)].icon">
+                {{ t(`common.status.${shareState(s)}`) }}
               </UBadge>
-              <code class="text-xs truncate">{{ s.url }}</code>
+              <code class="text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
             </div>
-            <p class="text-xs text-muted mt-1">
+            <p class="text-meta text-muted mt-1 tabular-nums">
               {{ t('fileDetail.created', { date: formatDate(s.createdAt) }) }}
               <template v-if="s.revokedAt">
                 · {{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
