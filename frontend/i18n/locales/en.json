@@ -30,6 +30,7 @@
   "nav": {
     "main": "Main",
     "files": "Files",
+    "shares": "Shared links",
     "settings": "Settings",
     "sharex": "ShareX",
     "tokens": "API tokens",
@@ -357,5 +358,36 @@
       "failed": "Failed",
       "canceled": "Canceled"
     }
+  },
+  "sharing": {
+    "title": "Create share link",
+    "createdTitle": "Link created",
+    "anyoneTitle": "Anyone with the link",
+    "anyoneBody": "Anyone who has the link can view and download this file without signing in. You can revoke it at any time.",
+    "create": "Create link",
+    "linkLabel": "Share link",
+    "noExpiry": "Never expires"
+  },
+  "shares": {
+    "intro": "Every link you have shared. Revoking a link stops it working through Tessra right away, but copies people already downloaded or caches elsewhere can't be recalled.",
+    "filterLabel": "Show links",
+    "filter": {
+      "active": "Active",
+      "inactive": "Expired or revoked",
+      "all": "All"
+    },
+    "loadError": "Could not load shared links",
+    "emptyActive": "No active links",
+    "empty": "No links here",
+    "emptyHelp": "Open a file and choose New link to share it.",
+    "column": {
+      "file": "File",
+      "status": "Status",
+      "created": "Created",
+      "expiry": "Expiry",
+      "actions": "Actions"
+    },
+    "copyFor": "Copy link to {name}",
+    "revokeFor": "Revoke link to {name}"
   }
 }

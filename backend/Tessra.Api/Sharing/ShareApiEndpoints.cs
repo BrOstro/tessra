@@ -16,8 +16,17 @@ public static class ShareApiEndpoints
 
     public sealed record CreateShareRequest(DateTime? ExpiresAt);
 
+    public sealed record SharedFile(Guid Id, string Name, string MimeType, long Size);
+
+    public sealed record ShareListItem(Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active, SharedFile File);
+
+    public sealed record ShareListPage(IReadOnlyList<ShareListItem> Items, string? NextCursor);
+
+    private static readonly string[] States = ["all", "active", "inactive"];
+
     public static void MapShareApiEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/v1/shares", ListAllAsync).RequireAuthorization(AuthPolicies.FilesRead);
         app.MapGet("/api/v1/files/{id:guid}/shares", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
         app.MapPost("/api/v1/files/{id:guid}/shares", CreateAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery();
         app.MapDelete("/api/v1/shares/{id:guid}", RevokeAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery();
@@ -34,6 +43,58 @@ public static class ShareApiEndpoints
             share.ExpiresAt,
             share.RevokedAt,
             share.RevokedAt is null && (share.ExpiresAt is null || share.ExpiresAt > DateTime.UtcNow));
+    }
+
+    /// <summary>Every share of the owner's active files, newest first, with keyset paging on the share id.</summary>
+    private static async Task<IResult> ListAllAsync(
+        string? state, string? cursor, int? limit,
+        ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+    {
+        state ??= "all";
+        if (!States.Contains(state))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_state", "State must be all, active or inactive.");
+        }
+        Guid? after = null;
+        if (cursor is not null)
+        {
+            if (!Guid.TryParse(cursor, out var parsed))
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_cursor", "The page cursor is not valid. Reload the list.");
+            }
+            after = parsed;
+        }
+        var take = Math.Clamp(limit ?? 50, 1, 200);
+        var ownerId = FileEndpoints.OwnerId(user);
+        var now = DateTime.UtcNow;
+
+        var query = db.Shares.Where(s => s.File.OwnerId == ownerId && s.File.State == FileState.Active);
+        query = state switch
+        {
+            "active" => query.Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)),
+            "inactive" => query.Where(s => s.RevokedAt != null || (s.ExpiresAt != null && s.ExpiresAt <= now)),
+            _ => query,
+        };
+        if (after is { } a)
+        {
+            query = query.Where(s => s.Id.CompareTo(a) < 0);
+        }
+        var rows = await query
+            .OrderByDescending(s => s.Id)
+            .Take(take + 1)
+            .Select(s => new { Share = s, s.File.DisplayName, s.File.MimeType, s.File.Size })
+            .ToListAsync(ct);
+
+        var page = rows.Take(take).ToList();
+        var o = options.Value;
+        return Results.Ok(new ShareListPage(
+            [.. page.Select(r =>
+            {
+                var item = Item(r.Share, shares, o);
+                return new ShareListItem(item.Id, item.Url, item.RawUrl, item.CreatedAt, item.ExpiresAt, item.RevokedAt, item.Active,
+                    new SharedFile(r.Share.FileId, r.DisplayName, r.MimeType, r.Size));
+            })],
+            rows.Count > take ? page[^1].Share.Id.ToString() : null));
     }
 
     private static async Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)

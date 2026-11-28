@@ -31,6 +31,10 @@ test('upload, search, rename, share, revoke and delete', async ({ page, request 
   await expect(detail.getByTestId('file-name')).toHaveText(renamed)
 
   await detail.getByRole('button', { name: 'New link' }).click()
+  const shareDialog = page.getByRole('dialog', { name: 'Create share link' })
+  await expect(shareDialog.getByText('Anyone with the link', { exact: true })).toBeVisible()
+  await shareDialog.getByRole('button', { name: 'Create link' }).click()
+  await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
   const shares = detail.getByTestId('share-list')
   await expect(shares.getByText('Active', { exact: true })).toBeVisible()
   const shareUrl = (await shares.locator('code').first().textContent())!.trim()
@@ -80,4 +84,29 @@ test('sidebar navigation, settings routes and sign out', async ({ page }) => {
   await page.getByRole('button', { name: 'admin' }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+})
+
+test('shared links page lists links across files and revokes them', async ({ page, request }) => {
+  await signIn(page)
+  const name = `e2e-${Date.now().toString(36)}-shared.txt`
+  await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('shared\n') })
+  await page.getByTestId('file-list').getByText(name).click()
+  await page.getByTestId('file-detail').getByRole('button', { name: 'New link' }).click()
+  await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
+  await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shared links' }).click()
+  const table = page.getByTestId('shared-links')
+  const row = table.getByRole('row').filter({ hasText: name })
+  await expect(row.getByText('Active', { exact: true })).toBeVisible()
+  const url = (await row.locator('code').textContent())!.trim()
+  expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(200)
+
+  await row.getByRole('button', { name: `Revoke link to ${name}` }).click()
+  await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
+  await expect(row).toBeHidden()
+  expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(404)
+
+  await page.getByRole('tab', { name: 'Expired or revoked' }).click()
+  await expect(table.getByRole('row').filter({ hasText: name }).getByText('Revoked', { exact: true })).toBeVisible()
 })
