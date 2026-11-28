@@ -33,7 +33,7 @@ async function changePassword() {
 
 <template>
   <section class="space-y-4">
-    <AppSectionHeader :title="t('password.title')" />
+    <AppSectionHeader :title="t('password.title')" :description="t('password.intro')" />
     <form class="space-y-4 max-w-md" @submit.prevent="changePassword">
       <UFormField :label="t('password.current')" name="currentPassword">
         <UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />

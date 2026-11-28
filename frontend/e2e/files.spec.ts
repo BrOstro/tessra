@@ -70,7 +70,9 @@ test('an upload over the size limit fails visibly and leaves no file', async ({ 
 test('sidebar navigation, settings routes and sign out', async ({ page }) => {
   await signIn(page)
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('link', { name: 'Storage' }).click()
+  await nav.getByRole('link', { name: 'Settings' }).click()
+  await expect(page).toHaveURL(/\/settings\/tokens$/)
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Storage' }).click()
   await expect(page).toHaveURL(/\/settings\/storage$/)
   await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
 
@@ -109,4 +111,24 @@ test('shared links page lists links across files and revokes them', async ({ pag
 
   await page.getByRole('tab', { name: 'Expired or revoked' }).click()
   await expect(table.getByRole('row').filter({ hasText: name }).getByText('Revoked', { exact: true })).toBeVisible()
+})
+
+test('Ctrl+K finds files and settings pages', async ({ page }) => {
+  const run = Date.now().toString(36)
+  const name = `e2e-${run}-palette.txt`
+  await signIn(page)
+  await page.getByTestId('file-input').setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('palette\n') }])
+  await expect(page.getByTestId('file-list').getByText(name)).toBeVisible()
+
+  await page.keyboard.press('ControlOrMeta+k')
+  const palette = page.getByRole('dialog', { name: 'Search' })
+  await palette.getByRole('textbox').fill(`${run}-palette`)
+  await palette.getByRole('option').filter({ hasText: name }).click()
+  await expect(page).toHaveURL(new RegExp(`file=`))
+  await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(name)
+
+  await page.keyboard.press('ControlOrMeta+k')
+  await palette.getByRole('textbox').fill('storage')
+  await palette.getByRole('option').filter({ hasText: 'Storage' }).click()
+  await expect(page).toHaveURL(/\/settings\/storage$/)
 })
