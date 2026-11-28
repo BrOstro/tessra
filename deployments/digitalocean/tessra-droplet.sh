@@ -4,7 +4,6 @@
 # Fill in the values below. Empty values are asked for when run from a terminal.
 
 DOMAIN=""
-GHCR_TOKEN=""
 ACME_EMAIL=""
 
 # Optional S3-compatible bucket for uploaded files. Leave S3_BUCKET empty to keep them on the Droplet.
@@ -25,7 +24,9 @@ BACKUP_KEEP="7"
 BACKUP_FILES="true"
 
 TESSRA_IMAGE="ghcr.io/brostro/tessra:latest"
-GHCR_USER="brostro"
+# Only for a private image: the registry login is used when both are set.
+REGISTRY_USER=""
+REGISTRY_TOKEN=""
 TESSRA_DIR="/opt/tessra"
 
 set -euo pipefail
@@ -38,18 +39,29 @@ ask() {
   fi
 }
 
+fail() { echo "$1" >&2; exit 1; }
+
+boolean() {
+  local var=$1
+  case "${!var,,}" in
+    true|false) printf -v "$var" '%s' "${!var,,}" ;;
+    *) fail "$var must be \"true\" or \"false\", not \"${!var}\"." ;;
+  esac
+}
+
 ask DOMAIN "Domain for Tessra (e.g. files.example.com): "
-[ -n "$DOMAIN" ] || { echo "DOMAIN is required." >&2; exit 1; }
+[ -n "$DOMAIN" ] || fail "DOMAIN is required."
+[[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]] || fail "BACKUP_KEEP must be a whole number, not \"$BACKUP_KEEP\"."
+boolean BACKUP_FILES
 
 if [ -n "$S3_BUCKET" ]; then
   S3_ENDPOINT=${S3_ENDPOINT%/}
   case "$S3_ENDPOINT" in
-    https://*) ;;
-    *) echo "S3_ENDPOINT must start with https://" >&2; exit 1 ;;
+    https://?*) ;;
+    *) fail "S3_ENDPOINT must start with https://" ;;
   esac
   if [ -z "$S3_ACCESS_KEY" ] || [ -z "$S3_SECRET_KEY" ]; then
-    echo "S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_BUCKET." >&2
-    exit 1
+    fail "S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_BUCKET."
   fi
   host=${S3_ENDPOINT#https://}
   host=${host%%/*}
@@ -62,6 +74,8 @@ if [ -n "$S3_BUCKET" ]; then
   S3_REGION=${S3_REGION:-$region}
   S3_PATH_STYLE=${S3_PATH_STYLE:-$path_style}
   S3_CONDITIONAL_WRITES=${S3_CONDITIONAL_WRITES:-$conditional}
+  boolean S3_PATH_STYLE
+  boolean S3_CONDITIONAL_WRITES
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -77,8 +91,13 @@ if command -v ufw >/dev/null; then
   ufw --force enable
 fi
 
-if [ -n "$GHCR_TOKEN" ]; then
-  echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_TOKEN" ]; then
+  registry=${TESSRA_IMAGE%%/*}
+  case "$registry" in
+    *.*|*:*|localhost) ;;
+    *) registry=docker.io ;;
+  esac
+  echo "$REGISTRY_TOKEN" | docker login "$registry" -u "$REGISTRY_USER" --password-stdin
 fi
 
 mkdir -p "$TESSRA_DIR/backups"
@@ -170,7 +189,7 @@ else
   step2="Tessra has not started yet. Check: cd $TESSRA_DIR && docker compose logs tessra"
 fi
 
-if [ "$BACKUP_KEEP" -gt 0 ] 2>/dev/null; then
+if [ "$BACKUP_KEEP" -gt 0 ]; then
   no_blobs=""
   if [ "$BACKUP_FILES" = "false" ] && grep -q '^Tessra__Storage__Provider=s3$' .env; then
     no_blobs=" --no-blobs"
