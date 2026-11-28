@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 const toast = useToast()
 const { data: tokens, refresh, error } = await useAsyncData('tokens', () => api<ApiToken[]>('/api/v1/tokens'))
 const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
@@ -11,12 +12,18 @@ const creating = ref(false)
 const createError = ref<string | null>(null)
 const created = ref<CreatedToken | null>(null)
 
-const expiryOptions = [
-  { label: 'Never', value: 'never' as const },
-  { label: '30 days', value: 30 },
-  { label: '90 days', value: 90 },
-  { label: '1 year', value: 365 },
-]
+const expiryOptions = computed(() => [
+  { label: t('tokens.expiry.never'), value: 'never' as const },
+  { label: t('tokens.expiry.days30'), value: 30 },
+  { label: t('tokens.expiry.days90'), value: 90 },
+  { label: t('tokens.expiry.year'), value: 365 },
+])
+
+const scopeItems = computed(() => tokenScopes.map(s => ({
+  value: s.value,
+  label: t(`tokens.scopes.${s.key}.label`),
+  description: t(`tokens.scopes.${s.key}.description`),
+})))
 
 const revoking = ref<ApiToken | null>(null)
 const revokeOpen = computed({
@@ -60,21 +67,21 @@ async function revoke() {
   if (!token) return
   try {
     await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
-    toast.add({ title: 'Token revoked', description: token.name, color: 'success', icon: 'i-lucide-check' })
+    toast.add({ title: t('tokens.revoked'), description: token.name, color: 'success', icon: 'i-lucide-check' })
     await refresh()
   }
   catch (e) {
-    toast.add({ title: 'Could not revoke token', description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    toast.add({ title: t('tokens.revokeError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
   finally {
     revoking.value = null
   }
 }
 
-function status(t: ApiToken): { label: string, color: 'success' | 'neutral' | 'warning' } {
-  if (t.revokedAt) return { label: 'Revoked', color: 'neutral' }
-  if (t.expiresAt && new Date(t.expiresAt) <= new Date()) return { label: 'Expired', color: 'warning' }
-  return { label: 'Active', color: 'success' }
+function status(token: ApiToken): { key: 'active' | 'expired' | 'revoked', color: 'success' | 'neutral' | 'warning' } {
+  if (token.revokedAt) return { key: 'revoked', color: 'neutral' }
+  if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return { key: 'expired', color: 'warning' }
+  return { key: 'active', color: 'success' }
 }
 </script>
 
@@ -83,63 +90,63 @@ function status(t: ApiToken): { label: string, color: 'success' | 'neutral' | 'w
     <div class="flex items-start gap-4">
       <div class="flex-1">
         <h2 class="font-medium">
-          API tokens
+          {{ t('tokens.title') }}
         </h2>
         <p class="text-sm text-muted">
-          Tokens let ShareX, scripts and other clients upload without your password. Revoking one stops it on its next request.
+          {{ t('tokens.intro') }}
         </p>
       </div>
       <UButton icon="i-lucide-plus" @click="startCreate">
-        New token
+        {{ t('tokens.new') }}
       </UButton>
     </div>
 
-    <UAlert v-if="error" color="error" variant="subtle" title="Could not load tokens" :description="problemMessage(error)" />
+    <UAlert v-if="error" color="error" variant="subtle" :title="t('tokens.loadError')" :description="problemMessage(error)" />
     <p v-else-if="tokens && tokens.length === 0" class="text-sm text-muted py-8 text-center border border-dashed border-default rounded-md">
-      No tokens yet. Create one to connect ShareX.
+      {{ t('tokens.empty') }}
     </p>
     <ul v-else class="divide-y divide-default border border-default rounded-md">
-      <li v-for="t in tokens" :key="t.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2" :class="{ 'opacity-60': status(t).label !== 'Active' }">
+      <li v-for="tk in tokens" :key="tk.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2" :class="{ 'opacity-60': status(tk).key !== 'active' }">
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex items-center gap-2">
-            <span class="font-medium truncate">{{ t.name }}</span>
-            <code class="text-xs text-muted">{{ t.identifier }}…</code>
-            <UBadge size="sm" variant="subtle" :color="status(t).color">
-              {{ status(t).label }}
+            <span class="font-medium truncate">{{ tk.name }}</span>
+            <code class="text-xs text-muted">{{ tk.identifier }}…</code>
+            <UBadge size="sm" variant="subtle" :color="status(tk).color">
+              {{ t(`common.status.${status(tk).key}`) }}
             </UBadge>
           </div>
           <div class="flex flex-wrap gap-1">
-            <UBadge v-for="s in t.scopes" :key="s" size="sm" color="neutral" variant="outline">
+            <UBadge v-for="s in tk.scopes" :key="s" size="sm" color="neutral" variant="outline">
               {{ s }}
             </UBadge>
           </div>
           <p class="text-xs text-muted">
-            Created {{ formatDate(t.createdAt) }} · Last used {{ formatDate(t.lastUsedAt) }}
-            <template v-if="t.expiresAt">
-              · Expires {{ formatDate(t.expiresAt) }}
+            {{ t('tokens.meta', { created: formatDate(tk.createdAt), lastUsed: formatDate(tk.lastUsedAt) }) }}
+            <template v-if="tk.expiresAt">
+              · {{ t('tokens.expires', { date: formatDate(tk.expiresAt) }) }}
             </template>
           </p>
         </div>
         <UButton
-          v-if="!t.revokedAt" size="sm" color="error" variant="ghost" icon="i-lucide-ban"
-          @click="revoking = t"
+          v-if="!tk.revokedAt" size="sm" color="error" variant="ghost" icon="i-lucide-ban"
+          @click="revoking = tk"
         >
-          Revoke
+          {{ t('common.revoke') }}
         </UButton>
       </li>
     </ul>
 
-    <UModal v-model:open="open" :title="created ? 'Token created' : 'New API token'" :dismissible="!created">
+    <UModal v-model:open="open" :title="created ? t('tokens.createdTitle') : t('tokens.newTitle')" :dismissible="!created">
       <template #body>
         <TokenSecret v-if="created" :created="created" :info="info ?? null" />
         <form v-else id="create-token" class="space-y-4" @submit.prevent="create">
-          <UFormField label="Name" name="name" help="Something that tells you where it is used, like the PC running ShareX.">
+          <UFormField :label="t('tokens.name')" name="name" :help="t('tokens.nameHelp')">
             <UInput v-model="name" required maxlength="100" class="w-full" autofocus />
           </UFormField>
-          <UFormField label="Permissions" name="scopes">
-            <UCheckboxGroup v-model="scopes" :items="tokenScopes" />
+          <UFormField :label="t('tokens.permissions')" name="scopes">
+            <UCheckboxGroup v-model="scopes" :items="scopeItems" />
           </UFormField>
-          <UFormField label="Expires" name="expiry">
+          <UFormField :label="t('tokens.expiresLabel')" name="expiry">
             <USelect v-model="expiry" :items="expiryOptions" class="w-40" />
           </UFormField>
           <UAlert v-if="createError" color="error" variant="subtle" :title="createError" icon="i-lucide-circle-alert" />
@@ -148,33 +155,35 @@ function status(t: ApiToken): { label: string, color: 'success' | 'neutral' | 'w
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton v-if="created" @click="open = false">
-            Done
+            {{ t('common.done') }}
           </UButton>
           <template v-else>
             <UButton color="neutral" variant="ghost" @click="open = false">
-              Cancel
+              {{ t('common.cancel') }}
             </UButton>
             <UButton type="submit" form="create-token" :loading="creating" :disabled="scopes.length === 0">
-              Create token
+              {{ t('tokens.create') }}
             </UButton>
           </template>
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="revokeOpen" title="Revoke token?">
+    <UModal v-model:open="revokeOpen" :title="t('tokens.revokeTitle')">
       <template #body>
-        <p class="text-sm">
-          <strong>{{ revoking?.name }}</strong> stops working immediately. Anything using it, like ShareX, needs a new token.
-        </p>
+        <i18n-t keypath="tokens.revokeBody" tag="p" class="text-sm">
+          <template #name>
+            <strong>{{ revoking?.name }}</strong>
+          </template>
+        </i18n-t>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton color="neutral" variant="ghost" @click="revoking = null">
-            Cancel
+            {{ t('common.cancel') }}
           </UButton>
           <UButton color="error" @click="revoke">
-            Revoke
+            {{ t('common.revoke') }}
           </UButton>
         </div>
       </template>

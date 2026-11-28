@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 const toast = useToast()
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -9,7 +10,7 @@ const loading = ref(false)
 async function changePassword() {
   error.value = null
   if (newPassword.value !== confirm.value) {
-    error.value = 'The new passwords do not match.'
+    error.value = t('password.mismatch')
     return
   }
   loading.value = true
@@ -19,7 +20,7 @@ async function changePassword() {
       body: { currentPassword: currentPassword.value, newPassword: newPassword.value },
     })
     currentPassword.value = newPassword.value = confirm.value = ''
-    toast.add({ title: 'Password changed', description: 'Other sessions have been signed out.', color: 'success', icon: 'i-lucide-check' })
+    toast.add({ title: t('password.changed'), description: t('password.changedDescription'), color: 'success', icon: 'i-lucide-check' })
   }
   catch (e) {
     error.value = problemMessage(e)
@@ -33,21 +34,21 @@ async function changePassword() {
 <template>
   <section class="space-y-4 max-w-md">
     <h2 class="font-medium">
-      Change password
+      {{ t('password.title') }}
     </h2>
     <form class="space-y-4" @submit.prevent="changePassword">
-      <UFormField label="Current password" name="currentPassword">
+      <UFormField :label="t('password.current')" name="currentPassword">
         <UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />
       </UFormField>
-      <UFormField label="New password" name="newPassword" help="At least 12 characters.">
+      <UFormField :label="t('password.new')" name="newPassword" :help="t('password.newHelp')">
         <UInput v-model="newPassword" type="password" autocomplete="new-password" required minlength="12" class="w-full" />
       </UFormField>
-      <UFormField label="Confirm new password" name="confirm">
+      <UFormField :label="t('password.confirm')" name="confirm">
         <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
       </UFormField>
       <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
       <UButton type="submit" :loading="loading">
-        Change password
+        {{ t('password.submit') }}
       </UButton>
     </form>
   </section>

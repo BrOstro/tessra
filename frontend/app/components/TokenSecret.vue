@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ created: CreatedToken, info: InstanceInfo | null }>()
+const { t } = useI18n()
 const toast = useToast()
 
 const canUpload = computed(() => props.created.scopes.includes('upload:create'))
@@ -15,29 +16,34 @@ async function copy(text: string, title: string) {
   <div class="space-y-4">
     <UAlert
       color="warning" variant="subtle" icon="i-lucide-triangle-alert"
-      title="Copy this token now"
-      description="Tessra stores only a hash, so this is the only time the token is shown. Treat it, and any config file made from it, like a password."
+      :title="t('tokenSecret.warningTitle')"
+      :description="t('tokenSecret.warningBody')"
     />
     <UFormField :label="created.name">
       <div class="flex gap-2">
         <UInput :model-value="created.token" readonly class="flex-1 font-mono" :ui="{ base: 'font-mono text-xs' }" @focus="($event.target as HTMLInputElement).select()" />
-        <UButton icon="i-lucide-copy" color="neutral" variant="outline" aria-label="Copy token" @click="copy(created.token, 'Token copied')" />
+        <UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyToken')" @click="copy(created.token, t('tokenSecret.tokenCopied'))" />
       </div>
     </UFormField>
 
     <template v-if="canUpload && info">
       <div class="space-y-2">
         <UButton icon="i-lucide-download" @click="downloadSxcu(info, created)">
-          Download ShareX config
+          {{ t('tokenSecret.downloadSharex') }}
         </UButton>
-        <p class="text-xs text-muted">
-          Double-click the downloaded <code>.sxcu</code> file to add Tessra to ShareX. It uploads to {{ info.uploadUrl }}.
-        </p>
+        <i18n-t keypath="tokenSecret.sharexHint" tag="p" class="text-xs text-muted">
+          <template #file>
+            <code>.sxcu</code>
+          </template>
+          <template #url>
+            {{ info.uploadUrl }}
+          </template>
+        </i18n-t>
       </div>
-      <UFormField label="Or test with curl" help="In Windows PowerShell, type curl.exe instead of curl.">
+      <UFormField :label="t('tokenSecret.curlLabel')" :help="t('tokenSecret.curlHelp')">
         <div class="flex gap-2">
           <pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-xs">{{ curl }}</pre>
-          <UButton icon="i-lucide-copy" color="neutral" variant="outline" aria-label="Copy curl command" @click="copy(curl, 'Command copied')" />
+          <UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyCurl')" @click="copy(curl, t('tokenSecret.commandCopied'))" />
         </div>
       </UFormField>
     </template>

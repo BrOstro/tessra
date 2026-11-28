@@ -1,5 +1,16 @@
+<script setup lang="ts">
+import { en } from '@nuxt/ui/locale'
+
+const uiLocales = { en }
+
+const { locale } = useI18n()
+const uiLocale = computed(() => uiLocales[locale.value as keyof typeof uiLocales] ?? en)
+
+useHead({ htmlAttrs: { lang: () => uiLocale.value.code, dir: () => uiLocale.value.dir } })
+</script>
+
 <template>
-  <UApp>
+  <UApp :locale="uiLocale">
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

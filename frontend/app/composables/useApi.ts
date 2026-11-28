@@ -104,9 +104,13 @@ export const api = $fetch.create({
   },
 })
 
+function i18n() {
+  return useNuxtApp().$i18n
+}
+
 export function problemMessage(error: unknown): string {
   const data = (error as { data?: Problem })?.data
-  return data?.detail ?? 'Something went wrong. Please try again.'
+  return data?.detail ?? i18n().t('errors.generic')
 }
 
 /**
@@ -123,15 +127,15 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void) {
     }
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve()
-      let detail = `Upload failed (${xhr.status}).`
+      let detail = i18n().t('errors.uploadFailed', { status: xhr.status })
       try {
         detail = (JSON.parse(xhr.responseText) as Problem).detail ?? detail
       }
       catch { /* non-JSON error body */ }
       reject(new Error(detail))
     }
-    xhr.onerror = () => reject(new Error('Network error during upload.'))
-    xhr.onabort = () => reject(new DOMException('Upload canceled.', 'AbortError'))
+    xhr.onerror = () => reject(new Error(i18n().t('errors.uploadNetwork')))
+    xhr.onabort = () => reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))
     const body = new FormData()
     body.append('file', file)
     xhr.send(body)
@@ -139,8 +143,15 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void) {
   return { result, abort: () => xhr.abort() }
 }
 
+/** The browser's regional variant when it matches the UI language (en-GB dates for en), else the UI language. */
+export function formatLocale(): string {
+  const language = i18n().locale.value
+  const base = language.split('-')[0]
+  return navigator.languages.find(l => l.split('-')[0] === base) ?? language
+}
+
 export function formatDate(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'
+  return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
 }
 
 export function formatBytes(bytes: number): string {
@@ -151,5 +162,7 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit++
   }
-  return unit === 0 ? `${value} ${units[0]}` : `${value.toFixed(1)} ${units[unit]}`
+  const digits = unit === 0 ? 0 : 1
+  const formatted = new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value)
+  return i18n().t(`size.${units[unit]}`, { value: formatted })
 }
