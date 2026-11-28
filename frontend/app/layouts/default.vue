@@ -4,11 +4,19 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const { t } = useI18n()
 const open = ref(false)
 const { designSystem } = useRuntimeConfig().public
+const settings = useSettingsNav()
 
 const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
   { label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: () => { open.value = false } },
-  { label: t('nav.settings'), icon: 'i-lucide-settings', to: '/settings', onSelect: () => { open.value = false } },
+  {
+    label: t('nav.settings'),
+    icon: 'i-lucide-settings',
+    to: '/settings',
+    type: 'trigger',
+    defaultOpen: true,
+    children: settings.value.flatMap(g => g.items).map(i => ({ ...i, onSelect: () => { open.value = false } })),
+  },
   ...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: () => { open.value = false } }] : []),
 ])
 </script>
