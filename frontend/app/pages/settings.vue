@@ -1,5 +1,18 @@
 <script setup lang="ts">
 const toast = useToast()
+const route = useRoute()
+const router = useRouter()
+
+const tabs = [
+  { label: 'API tokens', value: 'tokens', icon: 'i-lucide-key-round', slot: 'tokens' as const },
+  { label: 'Storage', value: 'storage', icon: 'i-lucide-hard-drive', slot: 'storage' as const },
+  { label: 'Password', value: 'password', icon: 'i-lucide-lock', slot: 'password' as const },
+]
+const tab = computed({
+  get: () => tabs.some(t => t.value === route.query.tab) ? String(route.query.tab) : 'tokens',
+  set: v => router.replace({ query: { ...route.query, tab: v } }),
+})
+const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirm = ref('')
@@ -37,27 +50,49 @@ async function changePassword() {
       <span class="font-semibold">Settings</span>
     </header>
 
-    <main class="p-4 max-w-md mx-auto space-y-6">
-      <section class="space-y-4">
-        <h2 class="font-medium">
-          Change password
-        </h2>
-        <form class="space-y-4" @submit.prevent="changePassword">
-          <UFormField label="Current password" name="currentPassword">
-            <UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />
-          </UFormField>
-          <UFormField label="New password" name="newPassword" help="At least 12 characters.">
-            <UInput v-model="newPassword" type="password" autocomplete="new-password" required minlength="12" class="w-full" />
-          </UFormField>
-          <UFormField label="Confirm new password" name="confirm">
-            <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
-          </UFormField>
-          <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
-          <UButton type="submit" :loading="loading">
-            Change password
-          </UButton>
-        </form>
-      </section>
+    <main class="p-4 max-w-3xl mx-auto">
+      <UTabs v-model="tab" :items="tabs" variant="link" class="w-full" :ui="{ list: 'mb-6' }">
+        <template #tokens>
+          <TokenManager />
+        </template>
+
+        <template #storage>
+          <section class="space-y-4">
+            <div>
+              <h2 class="font-medium">
+                Storage
+              </h2>
+              <p class="text-sm text-muted">
+                Where uploaded files are kept. The test writes a small file, reads it back and deletes it.
+              </p>
+            </div>
+            <StorageCheck :info="info ?? null" />
+          </section>
+        </template>
+
+        <template #password>
+          <section class="space-y-4 max-w-md">
+            <h2 class="font-medium">
+              Change password
+            </h2>
+            <form class="space-y-4" @submit.prevent="changePassword">
+              <UFormField label="Current password" name="currentPassword">
+                <UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />
+              </UFormField>
+              <UFormField label="New password" name="newPassword" help="At least 12 characters.">
+                <UInput v-model="newPassword" type="password" autocomplete="new-password" required minlength="12" class="w-full" />
+              </UFormField>
+              <UFormField label="Confirm new password" name="confirm">
+                <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
+              </UFormField>
+              <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
+              <UButton type="submit" :loading="loading">
+                Change password
+              </UButton>
+            </form>
+          </section>
+        </template>
+      </UTabs>
     </main>
   </div>
 </template>

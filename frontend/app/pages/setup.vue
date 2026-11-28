@@ -5,6 +5,25 @@ const password = ref('')
 const confirm = ref('')
 const error = ref<string | null>(null)
 const loading = ref(false)
+const step = ref<'account' | 'finish'>('account')
+const info = ref<InstanceInfo | null>(null)
+const shareX = ref<CreatedToken | null>(null)
+const creatingToken = ref(false)
+const tokenError = ref<string | null>(null)
+
+async function createShareXToken() {
+  tokenError.value = null
+  creatingToken.value = true
+  try {
+    shareX.value = await api<CreatedToken>('/api/v1/tokens', { method: 'POST', body: { name: 'ShareX', scopes: shareXScopes } })
+  }
+  catch (e) {
+    tokenError.value = problemMessage(e)
+  }
+  finally {
+    creatingToken.value = false
+  }
+}
 
 async function submit() {
   error.value = null
@@ -20,7 +39,8 @@ async function submit() {
     })
     useState<boolean | null>('setupRequired').value = false
     useState<Me | null>('me').value = await api<Me>('/api/v1/auth/me')
-    await navigateTo('/')
+    info.value = await api<InstanceInfo>('/api/v1/instance').catch(() => null)
+    step.value = 'finish'
   }
   catch (e) {
     error.value = problemMessage(e)
@@ -32,8 +52,8 @@ async function submit() {
 </script>
 
 <template>
-  <main class="min-h-dvh grid place-items-center px-4">
-    <UCard class="w-full max-w-md">
+  <main class="min-h-dvh grid place-items-center px-4 py-8">
+    <UCard v-if="step === 'account'" class="w-full max-w-md">
       <template #header>
         <h1 class="text-lg font-semibold">
           Set up Tessra
@@ -61,6 +81,63 @@ async function submit() {
           Create administrator
         </UButton>
       </form>
+    </UCard>
+
+    <UCard v-else class="w-full max-w-lg">
+      <template #header>
+        <h1 class="text-lg font-semibold">
+          Finish setup
+        </h1>
+        <p class="text-sm text-muted mt-1">
+          Your account is ready. Check that links and storage work, then connect ShareX.
+        </p>
+      </template>
+
+      <div class="space-y-6">
+        <section class="space-y-2">
+          <h2 class="font-medium">
+            Public address
+          </h2>
+          <p class="text-sm">
+            Links will start with <code class="break-all">{{ info?.baseUrl ?? '…' }}</code>
+          </p>
+          <p class="text-xs text-muted">
+            If that is wrong, set <code>Tessra__BaseUrl</code> and restart Tessra. Share links always use this address.
+          </p>
+        </section>
+
+        <section class="space-y-2">
+          <h2 class="font-medium">
+            Storage
+          </h2>
+          <StorageCheck :info="info" auto-test />
+        </section>
+
+        <section class="space-y-2">
+          <h2 class="font-medium">
+            ShareX
+          </h2>
+          <TokenSecret v-if="shareX" :created="shareX" :info="info" />
+          <template v-else>
+            <p class="text-sm text-muted">
+              Create a token that can upload and return share links, and download a ready-made ShareX config for it.
+            </p>
+            <UAlert v-if="tokenError" color="error" variant="subtle" :title="tokenError" icon="i-lucide-circle-alert" />
+            <UButton icon="i-lucide-key-round" color="neutral" variant="outline" :loading="creatingToken" @click="createShareXToken">
+              Create ShareX token
+            </UButton>
+          </template>
+        </section>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-between items-center gap-2">
+          <span class="text-xs text-muted">You can manage tokens later in Settings.</span>
+          <UButton to="/" trailing-icon="i-lucide-arrow-right">
+            Go to files
+          </UButton>
+        </div>
+      </template>
     </UCard>
   </main>
 </template>
