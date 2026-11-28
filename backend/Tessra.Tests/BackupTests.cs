@@ -350,6 +350,7 @@ public sealed class BackupTests : IDisposable
         {
             ["Tessra:Storage:Provider"] = "s3",
             ["Tessra:Storage:S3:ServiceUrl"] = o.ServiceUrl,
+            ["Tessra:Storage:S3:Region"] = o.Region,
             ["Tessra:Storage:S3:Bucket"] = o.Bucket,
             ["Tessra:Storage:S3:Prefix"] = prefix,
             ["Tessra:Storage:S3:AccessKey"] = o.AccessKey,
