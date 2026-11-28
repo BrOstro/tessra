@@ -23,7 +23,7 @@ BACKUP_KEEP="7"
 # With a bucket, "false" leaves file contents out of backups; protect the bucket another way.
 BACKUP_FILES="true"
 
-TESSRA_IMAGE="ghcr.io/brostro/tessra:latest"
+TESSRA_IMAGE="ghcr.io/brostro/tessra:0.1"
 # Only for a private image: the registry login is used when both are set.
 REGISTRY_USER=""
 REGISTRY_TOKEN=""
@@ -218,7 +218,8 @@ Tessra is installed in $TESSRA_DIR for https://$DOMAIN
 
 $backups
 
-Update later with: cd $TESSRA_DIR && docker compose pull && docker compose up -d
+Patch updates: cd $TESSRA_DIR && docker compose pull && docker compose up -d
+For a new minor version, change the image tag in $TESSRA_DIR/compose.yaml first.
 EOF
 
 cat /root/tessra-setup.txt

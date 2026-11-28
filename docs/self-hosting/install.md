@@ -7,7 +7,7 @@ Make a folder (for example `/opt/tessra`) with this `compose.yaml`:
 ```yaml
 services:
   tessra:
-    image: ghcr.io/brostro/tessra:latest
+    image: ghcr.io/brostro/tessra:0.1
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -28,7 +28,16 @@ Tessra__BaseUrl=https://files.example.com
 
 `Tessra__BaseUrl` is the address people and ShareX use to reach Tessra. Every link Tessra generates starts with it, and sign-in only accepts requests from that origin, so it must match exactly (scheme, host and port). See [Configuration](configuration.md) for everything else.
 
-`latest` follows the main branch. To stay on a known build, pin the image to a commit tag instead (`ghcr.io/brostro/tessra:<commit sha>`) and change it when you [upgrade](upgrades.md).
+Images are published for `linux/amd64` and `linux/arm64`. Pick the tag that matches how you want to update:
+
+| Tag | What you get on `docker compose pull` |
+| --- | --- |
+| `0.1` | The newest `0.1.x` release. Patch releases only, so no surprises. Recommended. |
+| `0.1.0` | Exactly that release, never changes. |
+| `latest` | The newest release, including new minor versions. |
+| `main` | The newest build of the main branch. Untested between releases; for trying out unreleased work. |
+
+Every main build is also tagged with its full commit SHA. Moving to a new minor version (for example `0.1` to `0.2`) is a deliberate change: see [Upgrades](upgrades.md).
 
 The container runs as user 1654, not root. The named volume `tessra-data` gets the right owner automatically. The `./backups` bind mount needs it set once on Linux:
 

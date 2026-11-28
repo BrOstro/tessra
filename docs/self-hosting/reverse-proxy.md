@@ -62,7 +62,7 @@ proxy_request_buffering off;
 ```yaml
 services:
   tessra:
-    image: ghcr.io/brostro/tessra:latest
+    image: ghcr.io/brostro/tessra:0.1
     labels:
       - traefik.enable=true
       - traefik.http.routers.tessra.rule=Host(`files.example.com`)
