@@ -108,6 +108,7 @@ export interface StorageTestResult {
 export interface Problem {
   status: number
   code?: string
+  args?: Record<string, unknown>
   detail?: string
   traceId?: string
 }
@@ -130,9 +131,19 @@ function i18n() {
   return useNuxtApp().$i18n
 }
 
+/** Translates a problem by its code; `detail` (always English) is only the fallback for codes the UI does not know. */
+export function translateProblem(problem: Partial<Problem> | undefined, fallback: string = i18n().t('errors.generic')): string {
+  const key = `apiErrors.${problem?.code}`
+  if (problem?.code && i18n().te(key, 'en')) {
+    const args: Record<string, unknown> = { ...problem.args }
+    if (typeof args.maxBytes === 'number') args.limit = formatBytes(args.maxBytes)
+    return i18n().t(key, args)
+  }
+  return problem?.detail ?? fallback
+}
+
 export function problemMessage(error: unknown): string {
-  const data = (error as { data?: Problem })?.data
-  return data?.detail ?? i18n().t('errors.generic')
+  return translateProblem((error as { data?: Problem })?.data)
 }
 
 /**
@@ -149,12 +160,13 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void) {
     }
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText) as UploadResponse)
-      let detail = i18n().t('errors.uploadFailed', { status: xhr.status })
+      const fallback = i18n().t('errors.uploadFailed', { status: xhr.status })
+      let message = fallback
       try {
-        detail = (JSON.parse(xhr.responseText) as Problem).detail ?? detail
+        message = translateProblem(JSON.parse(xhr.responseText) as Problem, fallback)
       }
       catch { /* non-JSON error body */ }
-      reject(new Error(detail))
+      reject(new Error(message))
     }
     xhr.onerror = () => reject(new Error(i18n().t('errors.uploadNetwork')))
     xhr.onabort = () => reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))

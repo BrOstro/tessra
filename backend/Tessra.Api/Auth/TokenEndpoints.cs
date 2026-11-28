@@ -38,25 +38,25 @@ public static class TokenEndpoints
         var name = request.Name?.Trim() ?? "";
         if (name.Length is 0 or > 100)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "Name must be 1 to 100 characters.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_name_invalid", "Name must be 1 to 100 characters.", new { maxLength = 100 });
         }
         var scopes = (request.Scopes ?? []).Distinct(StringComparer.Ordinal).ToArray();
         if (scopes.Length == 0 || scopes.Any(s => !TessraClaims.AllScopes.Contains(s)))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed",
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_scopes_invalid",
                 $"Scopes must be one or more of: {string.Join(", ", TessraClaims.AllScopes)}.");
         }
         if (request.ExpiresInDays is < 1 or > 3650)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "ExpiresInDays must be between 1 and 3650.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_expiry_invalid", "ExpiresInDays must be between 1 and 3650.", new { min = 1, max = 3650 });
         }
         if (request.LinkExpiresInDays is < 1 or > 3650)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "LinkExpiresInDays must be between 1 and 3650.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_link_expiry_invalid", "LinkExpiresInDays must be between 1 and 3650.", new { min = 1, max = 3650 });
         }
         if (request.LinkExpiresInDays is not null && !scopes.Contains(TessraClaims.SharesCreate))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed",
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_link_expiry_requires_shares",
                 $"LinkExpiresInDays requires the {TessraClaims.SharesCreate} scope.");
         }
 

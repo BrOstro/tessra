@@ -66,12 +66,12 @@ public static class AuthEndpoints
         }
         if (!await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_credentials", "The current password is incorrect.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
         }
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
         if (!result.Succeeded)
         {
-            return PasswordRejected(result);
+            return IdentityRejected(result, users.Options);
         }
         await signIn.RefreshSignInAsync(user);
         return Results.NoContent();
@@ -95,7 +95,7 @@ public static class AuthEndpoints
             var result = await users.CreateAsync(user, request.Password ?? "");
             if (!result.Succeeded)
             {
-                return PasswordRejected(result);
+                return IdentityRejected(result, users.Options);
             }
             bootstrap.Complete();
             await signIn.SignInAsync(user, isPersistent: false);
@@ -107,6 +107,22 @@ public static class AuthEndpoints
         }
     }
 
-    private static IResult PasswordRejected(IdentityResult result) =>
-        ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", string.Join(" ", result.Errors.Select(e => e.Description)));
+    private static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
+    {
+        var detail = string.Join(" ", result.Errors.Select(e => e.Description));
+        var codes = result.Errors.Select(e => e.Code).ToHashSet();
+        if (codes.Contains(nameof(IdentityErrorDescriber.PasswordTooShort)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "password_too_short", detail, new { minLength = options.Password.RequiredLength });
+        }
+        if (codes.Contains(nameof(IdentityErrorDescriber.DuplicateUserName)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_taken", detail);
+        }
+        if (codes.Contains(nameof(IdentityErrorDescriber.InvalidUserName)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid", detail);
+        }
+        return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", detail);
+    }
 }

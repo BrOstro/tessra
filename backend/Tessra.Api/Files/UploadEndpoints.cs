@@ -102,7 +102,7 @@ public static class UploadEndpoints
 
     private static IResult TooLarge(TessraOptions limits) =>
         ApiProblems.Result(StatusCodes.Status413PayloadTooLarge, "upload_too_large",
-            $"The file exceeds this server's {FormatBytes(limits.MaxUploadBytes)} upload limit.");
+            $"The file exceeds this server's {FormatBytes(limits.MaxUploadBytes)} upload limit.", new { maxBytes = limits.MaxUploadBytes });
 
     public static string FormatBytes(long bytes) => bytes switch
     {

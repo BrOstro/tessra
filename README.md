@@ -91,6 +91,12 @@ Use http://localhost:3000 in development; it is the configured base URL, so cook
 
 To serve the built SPA from the API on one origin without Docker, run `pnpm generate`, copy `frontend/.output/public/*` into `backend/Tessra.Api/wwwroot/` (gitignored), and start the API with `Tessra__BaseUrl=http://localhost:5080`. Then open http://localhost:5080.
 
+### Translations
+
+- Dashboard: strings live in `frontend/i18n/locales/en.json`. To add a language, add its JSON file, an entry in `i18n.locales` in `nuxt.config.ts` and the matching Nuxt UI locale in `app.vue`.
+- API errors: every problem response has a stable `code` (and `args` for values such as the upload limit). The dashboard shows `apiErrors.<code>` from the locale file; `detail` stays English for ShareX and other clients.
+- Share, deletion and not-found pages: strings live in `backend/Tessra.Api/Resources/Sharing/SharePageStrings.resx`. Add `SharePageStrings.<culture>.resx` (for example `SharePageStrings.de.resx`) and the language is picked up from the dashboard's language cookie or `Accept-Language`, with English for anything missing.
+
 ### Database migrations
 
 The schema is a versioned EF Core migration history in `backend/Tessra.Api/Data/Migrations`, applied at startup before the app serves requests. After changing the model, add a migration and commit it; a test fails if the model and migrations drift apart.
