@@ -1,9 +1,9 @@
 # Tessra | Project specification
 
-**Version:** 0.2 (proposed baseline; revised after first review)  
-**Date:** November 27, 2026  
+**Version:** 0.3 (November 28, 2026: added the 0.2 backlog B01–B11 and moved the durable queue into 0.2)  
+**Date:** November 28, 2026  
 **Domain:** tessra.dev  
-**Status:** Architecture spike (0.0) implemented; see `docs/spike-0.0.md`  
+**Status:** 0.1 released (v0.1.0); 0.2 planned in §16  
 **Audience:** Maintainers, contributors, designers, self-hosters and coding agents
 
 > Your files. Your infrastructure. Your workflows.
@@ -677,12 +677,34 @@ Observability: structured logs with request/run/step correlation IDs; metrics fo
 | A09 | Dashboard, file detail and browser upload | A02,A07,A08 | Core end-to-end flows pass |
 | A10 | Upload token management and ShareX config generation | A05,A07 | Real ShareX capture verified |
 | A11 | Docker, health, backup, restore and self-host docs | A02,A04,A09,A10 | Fresh install and recovery verified |
-| A12 | Folders, tags, search, multi-user and trash | 0.1 | Owner isolation and lifecycle tested |
-| A13 | Durable queue and outbox dispatcher | A07 | Crash, lease and duplicate-effect tests pass |
+| A12 | 0.2 file manager (split into B01–B11 below) | 0.1 | Every B item done and the 0.2 exit gate passes |
+| A13 | Durable queue and outbox dispatcher (delivered in 0.2 as B09) | A07 | Crash, lease and duplicate-effect tests pass |
 | A14 | Workflow schema, registry and executor | A13 | Versioned run and validation tests pass |
 | A15 | OCR, local AI, move/tag and searchable text | A12,A14 | End-to-end classification succeeds and invalid results rejected |
 | A16 | Sequential editor, run history and retry UI | A14,A15 | Non-developer can configure and diagnose workflow |
 | A17 | External protocol, schemas, SDK and registry | 0.3 | Independent sample worker passes conformance |
+
+### 0.2 backlog (file manager)
+
+0.2 turns the uploader into a library people use daily. It covers F08, F09 and F10 and the "File management" stage of the design spec. The durable queue (A13) moves forward from 0.3 because derivatives need it. Every item ships with backend tests, e2e coverage for its main journey, en.json strings, light and dark, and 390 px checks.
+
+| ID | Work item | Depends on | Scope | Done when |
+| --- | --- | --- | --- | --- |
+| B01 | Trash and restore | 0.1 | Delete moves a file to Trash instead of removing it. Trashing revokes its active shares and the ShareX deletion link. Trash page under Library lists deleted date, size, shares that were revoked and days left. Restore, delete forever and Empty trash. A retention sweep (`Tessra:TrashRetentionDays`, default 30, 0 means delete immediately) purges expired items and hands blobs to the existing safe cleanup. Trashed files count toward storage use. Delete copy everywhere states the real outcome. | Trash, restore and purge are covered by tests, including a crash during purge. A restored file comes back private, with no revoked share reactivated. Trashed files can't be served through any share or raw route. |
+| B02 | Folders | B01 | Folder entity (owner, parent, name, normalized unique sibling name). Create, rename, move and trash folders; trashing a folder trashes its contents and restore brings them back together. Breadcrumbs and a folder list in the Files canvas, a compact folder tree in the sidebar, `?folder=` in the URL. Move modal with a searchable tree that disables and explains forbidden targets. Drag and drop as a convenience only. Browser upload goes into the open folder. | Cycle, cross-owner and concurrent-move tests pass. Moving or renaming never changes a share URL or blob key. Move works by keyboard alone. |
+| B03 | Tags | 0.1 | Tag and FileTag, unique per owner by normalized name. Chips with keyboard entry and autocomplete in the inspector, tag column and filter in Files, rename, merge and delete from a tags settings page. | Dedupe and owner isolation tests pass. Removing a tag never touches the file. |
+| B04 | Bulk selection and actions | B01–B03 | Checkbox selection in list and grid, shift-range and keyboard selection, select page versus all results. Bulk toolbar replaces the normal actions and shows the count. Bulk move, tag, untag, trash, restore and delete forever. The server takes explicit IDs or a filter snapshot and reports per-item results. Confirmations show the count, active shares affected and whether it can be undone. | A partial failure reports which items failed and leaves the rest applied. "All results" acts on the snapshot, not on files uploaded afterwards. |
+| B05 | Metadata search and filters | B02, B03 | Structured filters for folder (with or without subfolders), tag, type, date range and size, kept in the URL. Optional `tag:` and `type:` tokens in the search box, escaped safely. Ctrl+K groups files, folders and tags. Indexes for the new queries; keyset paging stays stable. | Query tests cover every filter and their combinations; owner filtering is applied in the query. |
+| B06 | Multiple users and roles | 0.1 | Admin and Member roles. Admin user management under Settings > Instance > Users: create a user with a one-time setup link or temporary password, disable, re-enable, reset password, delete (with what happens to their files stated). No open registration. Every file, folder, tag, share, token and trash endpoint gets cross-user tests. Admin-only routes enforce authorization on the server. Audit events for user and role changes. | A cross-user test suite proves a member can't read, list, serve, modify or infer another user's resources. The admin CLI still works for recovery. |
+| B07 | Per-user quotas | B06 | Quota per user (default from config, overridable per user, unlimited allowed). Uploads reserve quota atomically before streaming and release it on failure; trash counts until purged. Usage shown in the sidebar footer and in Users. ShareX gets a clear quota error. | Concurrent uploads can't exceed a quota (tested with parallel requests). A crash mid-upload releases its reservation through reconciliation. |
+| B08 | Upload profiles and password shares | B02, B06 | UploadProfile (name, default visibility, share expiry, target folder; workflow slot for 0.3). Tokens point at a profile, replacing the per-token link expiry with a data migration. Browser upload picks a profile; the ShareX page generates a `.sxcu` per profile. Shares can have a password: hashed, a generic prompt page rendered server-side, rate limited, unlock held in a short-lived cookie scoped to that share. | Existing tokens keep their behavior after migration. Password share tests cover wrong password, rate limit, expiry and revocation, and the raw route refuses without the unlock. |
+| B09 | Durable job queue and outbox dispatcher (A13) | 0.1 | SQLite-backed jobs with lease, attempts, backoff, due time and dedup key. A dispatcher turns outbox events into jobs. Bounded concurrency, graceful shutdown and a failed-jobs view under Settings > Operations. | Crash, lease expiry and duplicate-effect tests pass. A failing job never blocks uploads or other jobs. |
+| B10 | Derivatives and rich previews (F10) | B09 | A thumbnail job for images (resize and strip metadata, stored as a Derivative blob). Grid, inspector, ShareX `thumbnailUrl` and OpenGraph use thumbnails, with the original as fallback. Metadata extraction (dimensions, duration where cheap, EXIF date). Inspector previews for video and audio (native players, no autoplay), text and code as escaped text with a size cap, and PDF stays download-only until ADR 0004 is revisited. Derivatives follow the file's access rules and lifecycle. | No original is ever modified. Thumbnail failure shows the type icon and a retry, and the file stays usable. Derivative routes pass the same authorization and serving tests as raw routes. |
+| B11 | Resumable uploads (stretch) | B07 | Chunked upload protocol for the browser so uploads behind a proxy body cap (for example Cloudflare's 100 MB) work, with quota reserved for the whole file up front. ShareX keeps single-request uploads. | A 500 MB upload survives a dropped connection and resumes. Abandoned sessions are cleaned up. Can move to 0.3 without blocking the release. |
+
+0.2 exit gate: B01–B10 done, the cross-user suite passes, no share link breaks on rename, move, trash or restore, restore semantics are honest, backup and restore verified with folders, tags, users and derivatives present, and an upgrade from 0.1.0 with real data is tested.
+
+Open decisions for 0.2, with proposed defaults: trash retention of 30 days; SkiaSharp (MIT, AMD64 and ARM64 native assets) for thumbnails rather than ImageSharp (split license) or libvips; no ffmpeg in the image, so video previews use the browser player and posters wait for an optional media worker; ShareX deletion links move files to Trash rather than deleting them forever.
 
 The 0.0/0.1 priority is shipping a reliable vertical slice, not creating empty abstractions for every future feature. Build seams for storage and processing now, but defer the full extension loader and graphical editor until their behavior can be proven with real use cases.
 
