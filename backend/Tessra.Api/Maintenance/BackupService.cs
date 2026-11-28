@@ -184,10 +184,10 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
                     "Run the restore again with --force to continue; the current database and keys are moved aside first, not deleted.");
             }
 
-            var written = 0;
+            var (written, present) = (0, 0);
             if (manifest.ObjectsIncluded)
             {
-                written = await RestoreObjectsAsync(archive, ct);
+                (written, present) = await RestoreObjectsAsync(archive, ct);
             }
             else
             {
@@ -203,7 +203,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
                 DatabaseMigrator.Migrate(db);
             }
             await output.WriteLineAsync($"Restored the backup made {manifest.CreatedAt:yyyy-MM-dd HH:mm} UTC by Tessra {manifest.AppVersion}.");
-            await output.WriteLineAsync($"  {Describe(manifest.Counts)}. {(manifest.ObjectsIncluded ? $"{written:N0} object(s) written to {storage.Id} storage" : $"Objects were already in {storage.Id} storage")}.");
+            await output.WriteLineAsync($"  {Describe(manifest.Counts)}. {(manifest.ObjectsIncluded ? $"{written:N0} object(s) written to {storage.Id} storage{(present > 0 ? $", {present:N0} already there" : "")}" : $"Objects were already in {storage.Id} storage")}.");
             if (aside is not null)
             {
                 await output.WriteLineAsync($"  The replaced database and keys are in {aside}. Delete that folder once you are happy with the restore.");
@@ -461,9 +461,9 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         return problems;
     }
 
-    private async Task<int> RestoreObjectsAsync(string archive, CancellationToken ct)
+    private async Task<(int Written, int Present)> RestoreObjectsAsync(string archive, CancellationToken ct)
     {
-        var written = 0;
+        var (written, present) = (0, 0);
         await using var file = File.OpenRead(archive);
         await using var tar = new TarReader(file);
         while (await tar.GetNextEntryAsync(copyData: false, ct) is { } entry)
@@ -485,9 +485,10 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
                 {
                     throw new BackupException($"Storage already holds a different object at {key}. Restore into empty storage, or move that object out of the way.");
                 }
+                present++;
             }
         }
-        return written;
+        return (written, present);
     }
 
     private async Task CheckObjectsExistAsync(string path, CancellationToken ct)
