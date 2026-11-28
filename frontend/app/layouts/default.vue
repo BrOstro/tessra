@@ -4,6 +4,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const { t } = useI18n()
 const open = ref(false)
 const { designSystem } = useRuntimeConfig().public
+const settings = useSettingsNav()
 
 const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
@@ -14,12 +15,7 @@ const items = computed<NavigationMenuItem[]>(() => [
     to: '/settings',
     type: 'trigger',
     defaultOpen: true,
-    children: [
-      { label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex', onSelect: () => { open.value = false } },
-      { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens', onSelect: () => { open.value = false } },
-      { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage', onSelect: () => { open.value = false } },
-      { label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password', onSelect: () => { open.value = false } },
-    ],
+    children: settings.value.flatMap(g => g.items).map(i => ({ ...i, onSelect: () => { open.value = false } })),
   },
   ...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: () => { open.value = false } }] : []),
 ])
@@ -45,6 +41,7 @@ const items = computed<NavigationMenuItem[]>(() => [
       </template>
 
       <template #default="{ collapsed }">
+        <UDashboardSearchButton :collapsed="collapsed" :label="t('search.button')" class="bg-transparent ring-default" />
         <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" tooltip popover :aria-label="t('nav.main')" />
       </template>
 
@@ -52,6 +49,8 @@ const items = computed<NavigationMenuItem[]>(() => [
         <UserMenu :collapsed="collapsed" />
       </template>
     </UDashboardSidebar>
+
+    <AppSearch />
 
     <slot />
   </UDashboardGroup>

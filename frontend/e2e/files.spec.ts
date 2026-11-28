@@ -110,3 +110,23 @@ test('shared links page lists links across files and revokes them', async ({ pag
   await page.getByRole('tab', { name: 'Expired or revoked' }).click()
   await expect(table.getByRole('row').filter({ hasText: name }).getByText('Revoked', { exact: true })).toBeVisible()
 })
+
+test('Ctrl+K finds files and settings pages', async ({ page }) => {
+  const run = Date.now().toString(36)
+  const name = `e2e-${run}-palette.txt`
+  await signIn(page)
+  await page.getByTestId('file-input').setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('palette\n') }])
+  await expect(page.getByTestId('file-list').getByText(name)).toBeVisible()
+
+  await page.keyboard.press('ControlOrMeta+k')
+  const palette = page.getByRole('dialog', { name: 'Search' })
+  await palette.getByRole('textbox').fill(`${run}-palette`)
+  await palette.getByRole('option').filter({ hasText: name }).click()
+  await expect(page).toHaveURL(new RegExp(`file=`))
+  await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(name)
+
+  await page.keyboard.press('ControlOrMeta+k')
+  await palette.getByRole('textbox').fill('storage')
+  await palette.getByRole('option').filter({ hasText: 'Storage' }).click()
+  await expect(page).toHaveURL(/\/settings\/storage$/)
+})

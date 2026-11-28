@@ -2,13 +2,13 @@
 import type { NavigationMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
+const groups = useSettingsNav()
 
-const links = computed<NavigationMenuItem[]>(() => [
-  { label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex' },
-  { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
-  { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
-  { label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password' },
-])
+const sideItems = computed<NavigationMenuItem[][]>(() => groups.value.map(g => [
+  { label: g.label, type: 'label' as const },
+  ...g.items,
+]))
+const barItems = computed<NavigationMenuItem[][]>(() => groups.value.map(g => g.items.map(({ icon: _, ...i }) => i)))
 </script>
 
 <template>
@@ -20,14 +20,19 @@ const links = computed<NavigationMenuItem[]>(() => [
         </template>
       </UDashboardNavbar>
 
-      <UDashboardToolbar>
-        <UNavigationMenu :items="links" highlight class="-mx-1 flex-1" :aria-label="t('nav.settings')" />
+      <UDashboardToolbar class="lg:hidden">
+        <UNavigationMenu :items="barItems" highlight class="-mx-1 flex-1 overflow-x-auto" :ui="{ linkLabel: 'overflow-visible whitespace-nowrap' }" :aria-label="t('nav.settings')" />
       </UDashboardToolbar>
     </template>
 
     <template #body>
-      <div class="w-full max-w-3xl">
-        <NuxtPage />
+      <div class="flex gap-10">
+        <div class="hidden lg:block w-48 shrink-0">
+          <UNavigationMenu :items="sideItems" orientation="vertical" :aria-label="t('nav.settings')" :ui="{ label: 'text-meta text-muted px-2.5 pt-3 pb-1 first:pt-0' }" />
+        </div>
+        <div class="min-w-0 w-full max-w-3xl">
+          <NuxtPage />
+        </div>
       </div>
     </template>
   </UDashboardPanel>

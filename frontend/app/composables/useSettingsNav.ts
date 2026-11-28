@@ -1,0 +1,35 @@
+export interface SettingsLink {
+  label: string
+  icon: string
+  to: string
+}
+
+export interface SettingsGroup {
+  id: string
+  label: string
+  items: SettingsLink[]
+}
+
+export function useSettingsNav() {
+  const { t } = useI18n()
+  return computed<SettingsGroup[]>(() => [
+    {
+      id: 'personal',
+      label: t('settingsGroups.personal'),
+      items: [{ label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password' }],
+    },
+    {
+      id: 'access',
+      label: t('settingsGroups.access'),
+      items: [
+        { label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex' },
+        { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
+      ],
+    },
+    {
+      id: 'instance',
+      label: t('settingsGroups.instance'),
+      items: [{ label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' }],
+    },
+  ])
+}
