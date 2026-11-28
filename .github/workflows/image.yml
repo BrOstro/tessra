@@ -33,7 +33,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "version=0.0.0-main+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
       - id: meta
         uses: docker/metadata-action@v5

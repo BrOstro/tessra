@@ -18,7 +18,7 @@ COPY global.json Directory.Build.props ./
 COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
 RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
 COPY backend/Tessra.Api/ backend/Tessra.Api/
-ARG VERSION=dev
+ARG VERSION=0.0.0-dev
 RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore \
     -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
