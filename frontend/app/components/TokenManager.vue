@@ -8,6 +8,7 @@ const open = ref(false)
 const name = ref('ShareX')
 const scopes = ref<string[]>([...shareXScopes])
 const expiry = ref<number | 'never'>('never')
+const linkExpiry = ref<number | 'never'>('never')
 const creating = ref(false)
 const createError = ref<string | null>(null)
 const created = ref<CreatedToken | null>(null)
@@ -18,6 +19,12 @@ const expiryOptions = computed(() => [
   { label: t('tokens.expiry.days90'), value: 90 },
   { label: t('tokens.expiry.year'), value: 365 },
 ])
+
+const linkExpiryOptions = computed(() => [
+  { label: t('sharex.linkExpiry.never'), value: 'never' as const },
+  ...linkExpiryDays.map(d => ({ label: t('sharex.linkExpiry.days', d), value: d })),
+])
+const canShare = computed(() => scopes.value.includes('shares:create'))
 
 const scopeItems = computed(() => tokenScopes.map(s => ({
   value: s.value,
@@ -35,6 +42,7 @@ function startCreate() {
   name.value = 'ShareX'
   scopes.value = [...shareXScopes]
   expiry.value = 'never'
+  linkExpiry.value = 'never'
   createError.value = null
   created.value = null
   open.value = true
@@ -50,7 +58,12 @@ async function create() {
   try {
     created.value = await api<CreatedToken>('/api/v1/tokens', {
       method: 'POST',
-      body: { name: name.value, scopes: scopes.value, expiresInDays: expiry.value === 'never' ? null : expiry.value },
+      body: {
+        name: name.value,
+        scopes: scopes.value,
+        expiresInDays: expiry.value === 'never' ? null : expiry.value,
+        linkExpiresInDays: canShare.value && linkExpiry.value !== 'never' ? linkExpiry.value : null,
+      },
     })
     await refresh()
   }
@@ -125,6 +138,9 @@ function status(token: ApiToken): { key: 'active' | 'expired' | 'revoked', color
             <template v-if="tk.expiresAt">
               · {{ t('tokens.expires', { date: formatDate(tk.expiresAt) }) }}
             </template>
+            <template v-if="tk.linkExpiresInDays">
+              · {{ t('tokens.linkExpiry', tk.linkExpiresInDays) }}
+            </template>
           </p>
         </div>
         <UButton
@@ -146,9 +162,14 @@ function status(token: ApiToken): { key: 'active' | 'expired' | 'revoked', color
           <UFormField :label="t('tokens.permissions')" name="scopes">
             <UCheckboxGroup v-model="scopes" :items="scopeItems" />
           </UFormField>
-          <UFormField :label="t('tokens.expiresLabel')" name="expiry">
-            <USelect v-model="expiry" :items="expiryOptions" class="w-40" />
-          </UFormField>
+          <div class="flex flex-wrap gap-4">
+            <UFormField :label="t('tokens.expiresLabel')" name="expiry">
+              <USelect v-model="expiry" :items="expiryOptions" class="w-40" />
+            </UFormField>
+            <UFormField v-if="canShare" :label="t('sharex.linkExpiryLabel')" name="linkExpiry">
+              <USelect v-model="linkExpiry" :items="linkExpiryOptions" class="w-40" />
+            </UFormField>
+          </div>
           <UAlert v-if="createError" color="error" variant="subtle" :title="createError" icon="i-lucide-circle-alert" />
         </form>
       </template>

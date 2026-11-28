@@ -9,11 +9,11 @@ namespace Tessra.Api.Auth;
 /// <summary>API token management. Session only, so a token can never mint or revoke tokens.</summary>
 public static class TokenEndpoints
 {
-    public sealed record CreateTokenRequest(string Name, string[] Scopes, int? ExpiresInDays);
+    public sealed record CreateTokenRequest(string Name, string[] Scopes, int? ExpiresInDays, int? LinkExpiresInDays);
 
-    public sealed record TokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt);
+    public sealed record TokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, DateTime? LastUsedAt, DateTime? RevokedAt);
 
-    public sealed record CreatedToken(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, string Token);
+    public sealed record CreatedToken(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, string Token);
 
     public static void MapTokenEndpoints(this IEndpointRouteBuilder app)
     {
@@ -30,7 +30,7 @@ public static class TokenEndpoints
         var ownerId = OwnerId(user);
         var rows = await db.ApiTokens.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.Id).ToListAsync(ct);
         return Results.Ok(rows.Select(t => new TokenItem(
-            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LastUsedAt, t.RevokedAt)));
+            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LinkExpiryDays, t.LastUsedAt, t.RevokedAt)));
     }
 
     private static async Task<IResult> CreateAsync(CreateTokenRequest request, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -50,6 +50,15 @@ public static class TokenEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "ExpiresInDays must be between 1 and 3650.");
         }
+        if (request.LinkExpiresInDays is < 1 or > 3650)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "LinkExpiresInDays must be between 1 and 3650.");
+        }
+        if (request.LinkExpiresInDays is not null && !scopes.Contains(TessraClaims.SharesCreate))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed",
+                $"LinkExpiresInDays requires the {TessraClaims.SharesCreate} scope.");
+        }
 
         var (secret, identifier) = ApiTokens.Generate();
         var now = DateTime.UtcNow;
@@ -62,11 +71,12 @@ public static class TokenEndpoints
             Scopes = string.Join(' ', scopes),
             CreatedAt = now,
             ExpiresAt = request.ExpiresInDays is { } days ? now.AddDays(days) : null,
+            LinkExpiryDays = request.LinkExpiresInDays,
         };
         db.ApiTokens.Add(token);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/v1/tokens/{token.Id}",
-            new CreatedToken(token.Id, token.Name, token.Identifier, scopes, token.CreatedAt, token.ExpiresAt, secret));
+            new CreatedToken(token.Id, token.Name, token.Identifier, scopes, token.CreatedAt, token.ExpiresAt, token.LinkExpiryDays, secret));
     }
 
     private static async Task<IResult> RevokeAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)

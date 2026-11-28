@@ -49,6 +49,7 @@ export interface ApiToken {
   scopes: string[]
   createdAt: string
   expiresAt: string | null
+  linkExpiresInDays: number | null
   lastUsedAt: string | null
   revokedAt: string | null
 }
@@ -60,7 +61,19 @@ export interface CreatedToken {
   scopes: string[]
   createdAt: string
   expiresAt: string | null
+  linkExpiresInDays: number | null
   token: string
+}
+
+export interface UploadResponse {
+  id: string
+  name: string
+  mimeType: string
+  size: number
+  url: string
+  shareUrl: string | null
+  thumbnailUrl: string | null
+  deletionUrl: string
 }
 
 export interface InstanceInfo {

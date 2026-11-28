@@ -40,6 +40,9 @@ async function copy(text: string, title: string) {
           </template>
         </i18n-t>
       </div>
+      <UFormField :label="t('sharexTest.label')" :help="t('sharexTest.help')">
+        <ShareXTest :token="created.token" />
+      </UFormField>
       <UFormField :label="t('tokenSecret.curlLabel')" :help="t('tokenSecret.curlHelp')">
         <div class="flex gap-2">
           <pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-xs">{{ curl }}</pre>
