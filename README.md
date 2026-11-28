@@ -57,6 +57,21 @@ Upload with curl:
 curl -H "Authorization: Bearer $TOKEN" -F "file=@screenshot.png" http://localhost:8080/api/v1/uploads
 ```
 
+### Files and shares API
+
+With a token (or the signed-in dashboard):
+
+| Request | Scope | Does |
+| --- | --- | --- |
+| `GET /api/v1/files`, `GET /api/v1/files/{id}` | `files:read` | List files, or one file with its revision and shares |
+| `PATCH /api/v1/files/{id}` with `{"name", "revision"}` | `files:write` | Rename. A stale `revision` gets `409`. Share links don't change |
+| `DELETE /api/v1/files/{id}` | `files:write` | Delete the file and revoke its links |
+| `GET /api/v1/files/{id}/shares` | `files:read` | List the file's share links |
+| `POST /api/v1/files/{id}/shares` with optional `{"expiresAt"}` | `shares:create` | Create another share link |
+| `DELETE /api/v1/shares/{id}` | `shares:create` | Revoke a share link |
+
+If Tessra stops mid-upload, the partial upload is cleaned up on a later run (every 15 minutes by default) once it is older than `Tessra__Cleanup__PendingUploadGrace` (default `1.00:00:00`, one day). See `docs/adr/0007-upload-reservation-and-reconciliation.md`.
+
 ## Deploy on DigitalOcean
 
 [`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a fresh Droplet with Docker, Tessra and Caddy (automatic HTTPS), opens ports 22, 80 and 443, and generates the setup secret. CI publishes the image to `ghcr.io/brostro/tessra` on every push to `main`.

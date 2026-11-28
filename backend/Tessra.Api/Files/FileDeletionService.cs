@@ -1,16 +1,16 @@
 using System.Text.Json;
 using Tessra.Api.Data;
-using Tessra.Api.Storage;
 
 namespace Tessra.Api.Files;
 
 /// <summary>
-/// Deletes a file: revokes its shares and marks it deleted in one transaction, then removes the
-/// object. A failed object delete leaves the blob PendingDelete for reconciliation; links are
+/// Deletes a file: revokes its shares, marks it deleted and marks its blob PendingDelete in one
+/// transaction, then tries the object delete. If that fails the reconciler retries it; links are
 /// already dead because serving checks file and share state.
 /// </summary>
-public sealed class FileDeletionService(TessraDbContext db, IStorageProvider storage, ILogger<FileDeletionService> logger)
+public sealed class FileDeletionService(TessraDbContext db, StorageReconciler reconciler)
 {
+    /// <param name="file">Loaded with its blob and shares.</param>
     public async Task DeleteAsync(StoredFile file, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
@@ -29,15 +29,6 @@ public sealed class FileDeletionService(TessraDbContext db, IStorageProvider sto
         });
         await db.SaveChangesAsync(ct);
 
-        try
-        {
-            await storage.DeleteAsync(file.Blob.ObjectKey, CancellationToken.None);
-            file.Blob.State = BlobState.Deleted;
-            await db.SaveChangesAsync(CancellationToken.None);
-        }
-        catch (Exception e)
-        {
-            logger.LogWarning(e, "Object delete failed for blob {BlobId}; left for reconciliation", file.Blob.Id);
-        }
+        await reconciler.TryPurgeAsync(file.BlobId, CancellationToken.None);
     }
 }

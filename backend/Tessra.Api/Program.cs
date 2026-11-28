@@ -40,6 +40,9 @@ builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider swi
 });
 builder.Services.AddScoped<UploadService>();
 builder.Services.AddScoped<FileDeletionService>();
+builder.Services.AddScoped<StorageReconciler>();
+builder.Services.AddSingleton<ShareIssuer>();
+builder.Services.AddHostedService<StorageReconciliationWorker>();
 builder.Services.AddSingleton<Bootstrap>();
 
 builder.Services
@@ -143,6 +146,7 @@ app.MapTokenEndpoints();
 app.MapUploadEndpoints();
 app.MapFileEndpoints();
 app.MapShareEndpoints();
+app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
