@@ -130,6 +130,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseExceptionHandler();
+app.UseMiddleware<SecurityHeaders>();
 app.UseStatusCodePages();
 app.UseMiddleware<CsrfOriginCheck>();
 app.UseDefaultFiles();

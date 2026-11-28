@@ -12,11 +12,14 @@ public static class BlobServing
 {
     public const string RawContentSecurityPolicy = "sandbox";
 
-    public static async Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool publicCache, bool forceDownload, CancellationToken ct)
+    public static readonly TimeSpan PublicMaxAge = TimeSpan.FromMinutes(5);
+
+    /// <param name="publicUntil">For a public share: serve with a shared-cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
+    public static async Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
     {
         var response = ctx.Response;
         var (contentType, inline) = ContentTypes.ServingPolicy(file.MimeType);
-        if (forceDownload)
+        if (WantsDownload(ctx.Request))
         {
             inline = false;
         }
@@ -26,9 +29,10 @@ public static class BlobServing
         var headers = response.Headers;
         headers.ContentSecurityPolicy = RawContentSecurityPolicy;
         headers.XContentTypeOptions = "nosniff";
-        headers["Cross-Origin-Resource-Policy"] = publicCache ? "cross-origin" : "same-origin";
+        headers["Cross-Origin-Resource-Policy"] = isPublic ? "cross-origin" : "same-origin";
         headers["Referrer-Policy"] = "no-referrer";
-        headers.CacheControl = publicCache ? "public, max-age=300" : "private, no-store";
+        headers["X-Robots-Tag"] = "noindex, nofollow";
+        headers.CacheControl = CacheControl(isPublic, publicUntil);
         headers.AcceptRanges = "bytes";
         headers.ETag = etag.ToString();
         headers.LastModified = new DateTimeOffset(DateTime.SpecifyKind(file.Blob.CreatedAt, DateTimeKind.Utc)).ToString("R");
@@ -57,25 +61,61 @@ public static class BlobServing
             return;
         }
 
-        if (range is { } r)
+        Stream? stream = null;
+        if (!HttpMethods.IsHead(ctx.Request.Method) && size > 0)
         {
-            response.StatusCode = StatusCodes.Status206PartialContent;
-            headers.ContentRange = $"bytes {r.Offset}-{r.Offset + r.Length - 1}/{size}";
-            response.ContentLength = r.Length;
-        }
-        else
-        {
-            response.StatusCode = StatusCodes.Status200OK;
-            response.ContentLength = size;
+            try
+            {
+                stream = await storage.OpenReadAsync(file.Blob.ObjectKey, range, ct);
+            }
+            catch (StorageObjectNotFoundException)
+            {
+                logger.LogError("Stored object for file {FileId} (blob {BlobId}) is missing.", file.Id, file.BlobId);
+                headers.Clear();
+                response.StatusCode = StatusCodes.Status404NotFound;
+                headers.CacheControl = "no-store";
+                headers.XContentTypeOptions = "nosniff";
+                return;
+            }
         }
 
-        if (HttpMethods.IsHead(ctx.Request.Method) || response.ContentLength == 0)
+        await using (stream)
         {
-            return;
-        }
+            if (range is { } r)
+            {
+                response.StatusCode = StatusCodes.Status206PartialContent;
+                headers.ContentRange = $"bytes {r.Offset}-{r.Offset + r.Length - 1}/{size}";
+                response.ContentLength = r.Length;
+            }
+            else
+            {
+                response.StatusCode = StatusCodes.Status200OK;
+                response.ContentLength = size;
+            }
 
-        await using var stream = await storage.OpenReadAsync(file.Blob.ObjectKey, range, ct);
-        await stream.CopyToAsync(response.Body, ct);
+            if (stream is not null)
+            {
+                await stream.CopyToAsync(response.Body, ct);
+            }
+        }
+    }
+
+    public static bool WantsDownload(HttpRequest request) =>
+        request.Query["download"].ToString() is "1" or "true";
+
+    private static string CacheControl(bool isPublic, DateTime? publicUntil)
+    {
+        if (!isPublic)
+        {
+            return "private, no-store, no-transform";
+        }
+        var maxAge = PublicMaxAge;
+        if (publicUntil is { } until && until - DateTime.UtcNow < maxAge)
+        {
+            maxAge = until - DateTime.UtcNow;
+        }
+        var seconds = (long)Math.Floor(maxAge.TotalSeconds);
+        return seconds < 1 ? "no-store, no-transform" : $"public, max-age={seconds}, no-transform";
     }
 
     /// <summary>Single byte range only; multi-range requests are answered with the full body, as RFC 9110 allows.</summary>
