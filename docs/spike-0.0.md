@@ -39,7 +39,7 @@
 | --- | --- |
 | Single admin password + single upload token from environment | A05: Identity, bootstrap secret setup, issued hashed scoped tokens (done) |
 | `EnsureCreated()` schema | A04: versioned EF migrations (done) |
-| No orphan reconciliation (crash between object write and commit) | A07 |
+| No orphan reconciliation (crash between object write and commit) | A07: upload reservations and `StorageReconciler` (done, ADR 0007) |
 | Hand-written TS types in `useApi.ts` | Generated OpenAPI client |
 | No CI | A03 |
-| Object delete is inline best-effort after commit | A07/A13: scheduled cleanup with reference checks |
+| Object delete is inline best-effort after commit | A07: reference-checked delete, retried by the reconciler (done). A13 may move scheduling onto the durable queue |

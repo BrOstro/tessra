@@ -4,7 +4,7 @@ namespace Tessra.Api.Storage;
 /// Filesystem provider. Objects are written to a staging file, flushed to disk and atomically
 /// moved into place, so a key either holds a complete object or nothing.
 /// </summary>
-public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
+public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, IStorageMaintenance
 {
     private const int BufferSize = 81920;
     private readonly string _root;
@@ -106,6 +106,20 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
 
     public long? GetAvailableBytes() => new DriveInfo(_root).AvailableFreeSpace;
 
+    public Task<int> PurgeAbandonedWritesAsync(DateTime olderThan, CancellationToken ct)
+    {
+        var purged = 0;
+        foreach (var file in new DirectoryInfo(_staging).EnumerateFiles())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (file.LastWriteTimeUtc < olderThan && TryDelete(file.FullName))
+            {
+                purged++;
+            }
+        }
+        return Task.FromResult(purged);
+    }
+
     /// <summary>
     /// Maps a key to a path under the root. Links anywhere below the root are refused, so a
     /// misplaced symlink or junction cannot redirect reads, writes or deletes outside it.
@@ -140,15 +154,16 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity
         return full;
     }
 
-    private static void TryDelete(string path)
+    private static bool TryDelete(string path)
     {
         try
         {
             File.Delete(path);
+            return true;
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Left for orphan reconciliation.
+            return false;
         }
     }
 }

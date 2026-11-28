@@ -16,6 +16,8 @@ public sealed class TessraOptions
 
     public StorageOptions Storage { get; set; } = new();
 
+    public CleanupOptions Cleanup { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -50,6 +52,10 @@ public sealed class TessraOptions
         if (BootstrapSecret.Length > 0 && BootstrapSecretFile.Length > 0)
         {
             errors.Add("Set only one of Tessra:BootstrapSecret and Tessra:BootstrapSecretFile.");
+        }
+        if (Cleanup.PendingUploadGrace < TimeSpan.FromMinutes(1))
+        {
+            errors.Add("Tessra:Cleanup:PendingUploadGrace must be at least one minute; uploads still in progress would be discarded.");
         }
         switch (Storage.Provider)
         {
@@ -105,6 +111,18 @@ public sealed class TessraOptions
             errors.Add($"{name}File points to a file that does not exist.");
         }
     }
+}
+
+public sealed class CleanupOptions
+{
+    /// <summary>How often storage reconciliation runs. Zero disables the background run.</summary>
+    public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// An upload reservation older than this is treated as abandoned by a crash and its bytes are
+    /// deleted. Must be longer than the slowest upload you expect to finish.
+    /// </summary>
+    public TimeSpan PendingUploadGrace { get; set; } = TimeSpan.FromHours(24);
 }
 
 public sealed class StorageOptions

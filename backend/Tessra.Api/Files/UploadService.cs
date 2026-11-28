@@ -1,9 +1,10 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
+using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
 
 namespace Tessra.Api.Files;
@@ -22,20 +23,22 @@ public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
 
+/// <summary>The reconciler reclaimed this upload's reservation before it committed (it ran past the grace period).</summary>
+public sealed class UploadAbandonedException() : Exception("The upload took too long and was discarded. Try again.");
+
 /// <summary>
-/// Upload state machine (spec §7): capacity check -> stream to an immutable key while counting,
-/// hashing and sniffing -> commit blob, file, share and outbox event in one transaction -> respond.
-/// Objects whose metadata commit fails are deleted; crashes are left to orphan reconciliation.
+/// Upload state machine (spec §7, ADR 0007): capacity check -> reserve a Pending blob -> stream to
+/// its immutable key while counting, hashing and sniffing -> activate the blob and commit file,
+/// share and outbox event in one transaction -> respond. A crash at any point leaves a Pending
+/// reservation that <see cref="StorageReconciler"/> cleans up.
 /// </summary>
 public sealed class UploadService(
     TessraDbContext db,
     IStorageProvider storage,
     IOptions<TessraOptions> options,
-    IDataProtectionProvider dataProtection,
+    ShareIssuer shares,
     ILogger<UploadService> logger)
 {
-    public const string ShareTokenPurpose = "Tessra.Shares.Token.v1";
-
     public async Task<UploadResult> UploadAsync(UploadRequest request, CancellationToken ct)
     {
         var limits = options.Value;
@@ -48,65 +51,99 @@ public sealed class UploadService(
         var now = DateTime.UtcNow;
         var blobId = Guid.CreateVersion7();
         var key = $"blobs/{now:yyyy}/{now:MM}/{blobId:N}";
+        var reservation = new Blob
+        {
+            Id = blobId,
+            ProviderId = storage.Id,
+            ObjectKey = key,
+            Sha256 = [],
+            State = BlobState.Pending,
+        };
+        db.Blobs.Add(reservation);
+        await db.SaveChangesAsync(ct);
+        db.Entry(reservation).State = EntityState.Detached;
 
         StoredObject stored;
         using var metered = new MeteredReadStream(request.Content, limits.MaxUploadBytes);
-        stored = await storage.PutAsync(key, metered, ct);
+        try
+        {
+            stored = await storage.PutAsync(key, metered, ct);
+        }
+        catch
+        {
+            await ReleaseAsync(blobId, key, objectWritten: false);
+            throw;
+        }
 
         try
         {
             var mime = ContentTypes.Detect(metered.Prefix, request.FileName);
+            var sha256 = metered.GetSha256();
             var deletionToken = SecretTokens.Generate();
-            var blob = new Blob
-            {
-                Id = blobId,
-                ProviderId = storage.Id,
-                ObjectKey = key,
-                Size = stored.Size,
-                Sha256 = metered.GetSha256(),
-            };
             var file = new StoredFile
             {
                 OwnerId = request.OwnerId,
-                BlobId = blob.Id,
-                Blob = blob,
+                BlobId = blobId,
                 DisplayName = request.FileName,
                 OriginalName = request.FileName,
                 MimeType = mime,
                 Size = stored.Size,
                 DeletionTokenHash = SecretTokens.Hash(deletionToken),
             };
-            db.Blobs.Add(blob);
-            db.Files.Add(file);
 
+            // Not cancellable: once bytes are stored, finishing the commit is cheaper than cleanup.
+            await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            var activated = await db.Blobs
+                .Where(b => b.Id == blobId && b.State == BlobState.Pending)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(b => b.State, BlobState.Active)
+                    .SetProperty(b => b.Size, stored.Size)
+                    .SetProperty(b => b.Sha256, sha256), CancellationToken.None);
+            if (activated != 1)
+            {
+                throw new UploadAbandonedException();
+            }
+
+            db.Files.Add(file);
             string? shareToken = null;
             if (request.Visibility == UploadVisibility.Unlisted)
             {
-                shareToken = SecretTokens.Generate();
-                db.Shares.Add(new Share
-                {
-                    FileId = file.Id,
-                    File = file,
-                    TokenHash = SecretTokens.Hash(shareToken),
-                    ProtectedToken = dataProtection.CreateProtector(ShareTokenPurpose).Protect(shareToken),
-                });
+                (_, shareToken) = shares.Add(db, file, expiresAt: null);
             }
-
             db.OutboxEvents.Add(new OutboxEvent
             {
                 Type = "file.uploaded",
                 Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
             });
-
-            // Not cancellable: once bytes are stored, finishing the commit is cheaper than cleanup.
             await db.SaveChangesAsync(CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
             return new UploadResult(file, shareToken, deletionToken);
         }
         catch (Exception e)
         {
             logger.LogError(e, "Metadata commit failed for uploaded object; deleting it");
-            await storage.DeleteAsync(key, CancellationToken.None);
+            db.ChangeTracker.Clear();
+            await ReleaseAsync(blobId, key, objectWritten: true);
             throw;
+        }
+    }
+
+    /// <summary>Best effort: anything left here is a Pending reservation the reconciler removes later.</summary>
+    private async Task ReleaseAsync(Guid blobId, string key, bool objectWritten)
+    {
+        try
+        {
+            if (objectWritten)
+            {
+                await storage.DeleteAsync(key, CancellationToken.None);
+            }
+            await db.Blobs
+                .Where(b => b.Id == blobId && b.State == BlobState.Pending)
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Could not release upload reservation {BlobId}; left for reconciliation", blobId);
         }
     }
 

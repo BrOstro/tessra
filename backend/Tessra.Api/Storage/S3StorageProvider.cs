@@ -11,7 +11,7 @@ namespace Tessra.Api.Storage;
 /// S3-compatible provider. Streams of unknown length are uploaded with multipart upload using one
 /// pooled part buffer, so memory per upload is bounded by <see cref="PartSize"/>.
 /// </summary>
-public sealed class S3StorageProvider : IStorageProvider, IDisposable
+public sealed class S3StorageProvider : IStorageProvider, IStorageMaintenance, IDisposable
 {
     /// <summary>S3 requires non-final parts of at least 5 MiB.</summary>
     public const int PartSize = 8 * 1024 * 1024;
@@ -175,6 +175,38 @@ public sealed class S3StorageProvider : IStorageProvider, IDisposable
 
     public Task DeleteAsync(string key, CancellationToken ct) =>
         _s3.DeleteObjectAsync(_bucket, ObjectKey(key), ct);
+
+    /// <summary>Aborts multipart uploads under the prefix that a crashed process never completed or aborted.</summary>
+    public async Task<int> PurgeAbandonedWritesAsync(DateTime olderThan, CancellationToken ct)
+    {
+        var purged = 0;
+        string? keyMarker = null;
+        string? uploadIdMarker = null;
+        while (true)
+        {
+            var page = await _s3.ListMultipartUploadsAsync(new ListMultipartUploadsRequest
+            {
+                BucketName = _bucket,
+                Prefix = _prefix.Length > 0 ? _prefix : null,
+                KeyMarker = keyMarker,
+                UploadIdMarker = uploadIdMarker,
+            }, ct);
+            foreach (var upload in page.MultipartUploads ?? [])
+            {
+                if (upload.Initiated is { } initiated && initiated.ToUniversalTime() < olderThan)
+                {
+                    await _s3.AbortMultipartUploadAsync(_bucket, upload.Key, upload.UploadId, ct);
+                    purged++;
+                }
+            }
+            if (page.IsTruncated != true || string.IsNullOrEmpty(page.NextKeyMarker))
+            {
+                return purged;
+            }
+            keyMarker = page.NextKeyMarker;
+            uploadIdMarker = page.NextUploadIdMarker;
+        }
+    }
 
     public void Dispose() => _s3.Dispose();
 
