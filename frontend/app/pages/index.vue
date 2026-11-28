@@ -1,35 +1,170 @@
 <script setup lang="ts">
+const route = useRoute()
+const router = useRouter()
 const toast = useToast()
-const { data: files, refresh, error } = await useAsyncData('files', () => api<FileItem[]>('/api/v1/files'))
 
-const upload = ref<{ name: string, progress: number, abort: () => void } | null>(null)
-const picker = ref<HTMLInputElement>()
+const sortOptions = [
+  { label: 'Newest', value: 'newest' },
+  { label: 'Oldest', value: 'oldest' },
+  { label: 'Name', value: 'name' },
+  { label: 'Largest', value: 'size' },
+]
+const typeOptions = [
+  { label: 'All types', value: 'all' },
+  { label: 'Images', value: 'image' },
+  { label: 'Video', value: 'video' },
+  { label: 'Audio', value: 'audio' },
+  { label: 'Documents', value: 'document' },
+]
 
-async function onPick(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  const { result, abort } = uploadFile(file, p => upload.value && (upload.value.progress = p))
-  upload.value = { name: file.name, progress: 0, abort }
+function queryParam(name: string, allowed: { value: string }[], fallback: string) {
+  return computed({
+    get: () => allowed.some(o => o.value === route.query[name]) ? String(route.query[name]) : fallback,
+    set: v => router.replace({ query: { ...route.query, [name]: v === fallback ? undefined : v } }),
+  })
+}
+const sort = queryParam('sort', sortOptions, 'newest')
+const type = queryParam('type', typeOptions, 'all')
+const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const q = ref(search.value.trim())
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    q.value = v.trim()
+    router.replace({ query: { ...route.query, q: q.value || undefined } })
+  }, 250)
+})
+
+const view = ref<'grid' | 'list'>('grid')
+onMounted(() => {
   try {
-    await result
-    toast.add({ title: 'Uploaded', description: file.name, color: 'success', icon: 'i-lucide-check' })
-    await refresh()
+    if (localStorage.getItem('tessra.files.view') === 'list') view.value = 'list'
   }
-  catch (e) {
-    if ((e as Error).name !== 'AbortError') {
-      toast.add({ title: 'Upload failed', description: (e as Error).message, color: 'error', icon: 'i-lucide-circle-alert' })
-    }
+  catch { /* storage unavailable */ }
+})
+watch(view, (v) => {
+  try {
+    localStorage.setItem('tessra.files.view', v)
   }
-  finally {
-    upload.value = null
+  catch { /* storage unavailable */ }
+})
+
+const files = ref<FileItem[]>([])
+const nextCursor = ref<string | null>(null)
+const loading = ref(false)
+const loadingMore = ref(false)
+const error = ref<unknown>(null)
+let requestSeq = 0
+
+function params(cursor?: string) {
+  return {
+    q: q.value || undefined,
+    sort: sort.value === 'newest' ? undefined : sort.value,
+    type: type.value === 'all' ? undefined : type.value,
+    cursor,
   }
 }
 
-async function copy(url: string) {
-  await navigator.clipboard.writeText(url)
-  toast.add({ title: 'Link copied', color: 'success', icon: 'i-lucide-link' })
+async function load() {
+  const seq = ++requestSeq
+  loading.value = true
+  try {
+    const page = await api<FilePage>('/api/v1/files', { query: params() })
+    if (seq !== requestSeq) return
+    files.value = page.items
+    nextCursor.value = page.nextCursor
+    error.value = null
+  }
+  catch (e) {
+    if (seq === requestSeq) error.value = e
+  }
+  finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+async function loadMore() {
+  if (!nextCursor.value) return
+  const seq = requestSeq
+  loadingMore.value = true
+  try {
+    const page = await api<FilePage>('/api/v1/files', { query: params(nextCursor.value) })
+    if (seq !== requestSeq) return
+    const seen = new Set(files.value.map(f => f.id))
+    files.value.push(...page.items.filter(f => !seen.has(f.id)))
+    nextCursor.value = page.nextCursor
+  }
+  catch (e) {
+    toast.add({ title: 'Could not load more files', description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    loadingMore.value = false
+  }
+}
+
+watch([q, sort, type], load)
+await load()
+
+const filtered = computed(() => !!q.value || type.value !== 'all')
+
+const uploads = useUploads(() => load())
+const picker = ref<HTMLInputElement>()
+
+function onPick(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (input.files) uploads.add(Array.from(input.files))
+  input.value = ''
+}
+
+const dragging = ref(false)
+let dragDepth = 0
+const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+
+function onDragEnter(e: DragEvent) {
+  if (!hasFiles(e)) return
+  dragDepth++
+  dragging.value = true
+}
+function onDragLeave(e: DragEvent) {
+  if (!hasFiles(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dragging.value = false
+}
+function onDrop(e: DragEvent) {
+  dragDepth = 0
+  dragging.value = false
+  if (e.dataTransfer?.files.length) uploads.add(Array.from(e.dataTransfer.files))
+}
+
+function onPaste(e: ClipboardEvent) {
+  const target = e.target as HTMLElement | null
+  if (target?.closest('input, textarea, [contenteditable="true"]')) return
+  if (e.clipboardData?.files.length) uploads.add(Array.from(e.clipboardData.files))
+}
+onMounted(() => window.addEventListener('paste', onPaste))
+onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
+
+const selectedId = computed({
+  get: () => typeof route.query.file === 'string' ? route.query.file : null,
+  set: v => router.replace({ query: { ...route.query, file: v ?? undefined } }),
+})
+const detailOpen = computed({
+  get: () => !!selectedId.value,
+  set: (v) => { if (!v) selectedId.value = null },
+})
+
+function onChanged(detail: FileDetail) {
+  const item = files.value.find(f => f.id === detail.id)
+  if (!item) return
+  item.name = detail.name
+  item.revision = detail.revision
+  item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
+}
+
+function onDeleted(id: string) {
+  files.value = files.value.filter(f => f.id !== id)
+  selectedId.value = null
 }
 
 async function logout() {
@@ -39,15 +174,37 @@ async function logout() {
 }
 
 const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)
+
+function fileIcon(f: FileItem) {
+  if (f.mimeType.startsWith('image/')) return 'i-lucide-file-image'
+  if (f.mimeType.startsWith('video/')) return 'i-lucide-file-video'
+  if (f.mimeType.startsWith('audio/')) return 'i-lucide-file-audio'
+  if (f.mimeType.startsWith('text/') || f.mimeType === 'application/pdf') return 'i-lucide-file-text'
+  return 'i-lucide-file'
+}
+
+const uploadIcon: Record<UploadStatus, string> = {
+  queued: 'i-lucide-clock',
+  uploading: 'i-lucide-loader-circle',
+  done: 'i-lucide-circle-check',
+  failed: 'i-lucide-circle-alert',
+  canceled: 'i-lucide-circle-x',
+}
 </script>
 
 <template>
-  <div class="min-h-dvh">
+  <div
+    class="min-h-dvh"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent
+    @dragleave="onDragLeave"
+    @drop.prevent="onDrop"
+  >
     <header class="flex items-center gap-3 border-b border-default px-4 h-14">
       <span class="font-semibold">Tessra</span>
       <div class="ms-auto flex items-center gap-2">
-        <input ref="picker" type="file" class="hidden" @change="onPick">
-        <UButton icon="i-lucide-upload" :disabled="!!upload" @click="picker?.click()">
+        <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
+        <UButton icon="i-lucide-upload" @click="picker?.click()">
           Upload
         </UButton>
         <UButton to="/settings" icon="i-lucide-settings" color="neutral" variant="ghost" aria-label="Settings" />
@@ -56,39 +213,155 @@ const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mime
     </header>
 
     <main class="p-4 space-y-4 max-w-6xl mx-auto">
-      <div v-if="upload" class="flex items-center gap-3">
-        <span class="text-sm truncate">{{ upload.name }}</span>
-        <UProgress :model-value="Math.round(upload.progress * 100)" class="flex-1" />
-        <UButton size="xs" color="neutral" variant="outline" @click="upload.abort()">
-          Cancel
-        </UButton>
+      <div class="flex flex-wrap items-center gap-2">
+        <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name" aria-label="Search files" class="flex-1 min-w-48" />
+        <USelect v-model="type" :items="typeOptions" aria-label="File type" class="w-36" />
+        <USelect v-model="sort" :items="sortOptions" aria-label="Sort" class="w-32" />
+        <div class="flex rounded-md border border-default" role="group" aria-label="View">
+          <UButton
+            icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
+            aria-label="Grid view" :aria-pressed="view === 'grid'" @click="view = 'grid'"
+          />
+          <UButton
+            icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
+            aria-label="List view" :aria-pressed="view === 'list'" @click="view = 'list'"
+          />
+        </div>
       </div>
 
-      <UAlert v-if="error" color="error" variant="subtle" title="Could not load files" :description="problemMessage(error)" />
-
-      <p v-else-if="files && files.length === 0" class="text-muted text-sm py-16 text-center">
-        No files yet. Upload one here, or <NuxtLink to="/settings" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
-      </p>
-
-      <ul v-else class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
-        <li v-for="f in files" :key="f.id" class="rounded-md border border-default overflow-hidden bg-elevated/40">
-          <a :href="f.contentUrl" target="_blank" rel="noopener" class="block aspect-video bg-muted/40 grid place-items-center">
-            <img v-if="isImage(f)" :src="f.contentUrl" :alt="f.name" loading="lazy" class="h-full w-full object-cover">
-            <UIcon v-else name="i-lucide-file" class="size-8 text-muted" />
-          </a>
-          <div class="p-2 flex items-center gap-1">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm truncate" :title="f.name">{{ f.name }}</p>
-              <p class="text-xs text-muted">{{ formatBytes(f.size) }}</p>
-            </div>
-            <UButton
-              v-if="f.shareUrl" icon="i-lucide-link" size="xs" color="neutral" variant="ghost"
-              aria-label="Copy share link" @click="copy(f.shareUrl)"
-            />
-            <UBadge v-else size="sm" color="neutral" variant="subtle">Private</UBadge>
-          </div>
+      <ul v-if="uploads.jobs.value.length" class="space-y-2" aria-label="Uploads" data-testid="upload-queue">
+        <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3 text-sm">
+          <UIcon
+            :name="uploadIcon[job.status]" class="size-4 shrink-0"
+            :class="{ 'animate-spin': job.status === 'uploading', 'text-error': job.status === 'failed', 'text-success': job.status === 'done', 'text-muted': job.status === 'queued' || job.status === 'canceled' }"
+          />
+          <span class="truncate w-48 shrink-0" :title="job.name">{{ job.name }}</span>
+          <span v-if="job.status === 'failed'" class="text-error flex-1 truncate" :title="job.error ?? ''">{{ job.error }}</span>
+          <span v-else-if="job.status === 'canceled'" class="text-muted flex-1">Canceled</span>
+          <UProgress v-else :model-value="Math.round(job.progress * 100)" class="flex-1" :aria-label="`Uploading ${job.name}`" />
+          <UButton
+            v-if="job.status === 'queued' || job.status === 'uploading'" size="xs" color="neutral" variant="outline"
+            @click="uploads.cancel(job.id)"
+          >
+            Cancel
+          </UButton>
+          <UButton v-else-if="job.status === 'failed'" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Dismiss" @click="uploads.dismiss(job.id)" />
         </li>
       </ul>
+
+      <UAlert v-if="error" color="error" variant="subtle" title="Could not load files" :description="problemMessage(error)">
+        <template #actions>
+          <UButton size="xs" color="neutral" variant="outline" @click="load">
+            Retry
+          </UButton>
+        </template>
+      </UAlert>
+
+      <template v-else-if="files.length === 0 && !loading">
+        <p v-if="filtered" class="text-muted text-sm py-16 text-center">
+          No files match.
+        </p>
+        <div v-else class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
+          No files yet. Drop files here, paste a screenshot, or <NuxtLink to="/settings" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
+        </div>
+      </template>
+
+      <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+        <li v-for="f in files" :key="f.id">
+          <button
+            type="button" class="w-full text-start rounded-md border border-default overflow-hidden bg-elevated/40 hover:border-accented focus-visible:outline-2 focus-visible:outline-primary"
+            @click="selectedId = f.id"
+          >
+            <div class="aspect-video bg-muted/40 grid place-items-center">
+              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-cover">
+              <UIcon v-else :name="fileIcon(f)" class="size-8 text-muted" />
+            </div>
+            <div class="p-2 flex items-center gap-1">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm truncate" :title="f.name">
+                  {{ f.name }}
+                </p>
+                <p class="text-xs text-muted">
+                  {{ formatBytes(f.size) }}
+                </p>
+              </div>
+              <UIcon v-if="f.shareUrl" name="i-lucide-link" class="size-4 text-muted" aria-label="Shared" />
+              <UBadge v-else size="sm" color="neutral" variant="subtle">
+                Private
+              </UBadge>
+            </div>
+          </button>
+        </li>
+      </ul>
+
+      <div v-else class="border border-default rounded-md overflow-x-auto">
+        <table class="w-full text-sm" data-testid="file-list">
+          <thead class="text-muted text-xs text-start">
+            <tr class="border-b border-default">
+              <th class="text-start font-normal p-2">
+                Name
+              </th>
+              <th class="text-start font-normal p-2 hidden sm:table-cell">
+                Type
+              </th>
+              <th class="text-end font-normal p-2">
+                Size
+              </th>
+              <th class="text-start font-normal p-2 hidden md:table-cell">
+                Uploaded
+              </th>
+              <th class="text-start font-normal p-2">
+                Access
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-default">
+            <tr v-for="f in files" :key="f.id" class="hover:bg-elevated/50 cursor-pointer" @click="selectedId = f.id">
+              <td class="p-2 max-w-0 w-1/2">
+                <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
+                  <UIcon :name="fileIcon(f)" class="size-4 shrink-0 text-muted" />
+                  <span class="truncate" :title="f.name">{{ f.name }}</span>
+                </button>
+              </td>
+              <td class="p-2 text-muted hidden sm:table-cell">
+                {{ f.mimeType }}
+              </td>
+              <td class="p-2 text-end tabular-nums whitespace-nowrap">
+                {{ formatBytes(f.size) }}
+              </td>
+              <td class="p-2 text-muted hidden md:table-cell whitespace-nowrap">
+                {{ formatDate(f.createdAt) }}
+              </td>
+              <td class="p-2">
+                <UBadge size="sm" :color="f.shareUrl ? 'primary' : 'neutral'" variant="subtle">
+                  {{ f.shareUrl ? 'Shared' : 'Private' }}
+                </UBadge>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div v-if="nextCursor && !error" class="flex justify-center">
+        <UButton color="neutral" variant="outline" :loading="loadingMore" @click="loadMore">
+          Load more
+        </UButton>
+      </div>
     </main>
+
+    <div
+      v-if="dragging"
+      class="fixed inset-0 z-50 grid place-items-center bg-default/80 border-2 border-dashed border-primary pointer-events-none"
+    >
+      <p class="text-lg font-medium">
+        Drop files to upload
+      </p>
+    </div>
+
+    <USlideover v-model:open="detailOpen" title="File details" :ui="{ content: 'max-w-lg' }">
+      <template #body>
+        <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
+      </template>
+    </USlideover>
   </div>
 </template>

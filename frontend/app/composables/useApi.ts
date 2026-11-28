@@ -10,8 +10,36 @@ export interface FileItem {
   mimeType: string
   size: number
   createdAt: string
+  revision: number
   contentUrl: string
   shareUrl: string | null
+}
+
+export interface FilePage {
+  items: FileItem[]
+  nextCursor: string | null
+}
+
+export interface Share {
+  id: string
+  url: string
+  rawUrl: string
+  createdAt: string
+  expiresAt: string | null
+  revokedAt: string | null
+  active: boolean
+}
+
+export interface FileDetail {
+  id: string
+  name: string
+  originalName: string
+  mimeType: string
+  size: number
+  createdAt: string
+  revision: number
+  contentUrl: string
+  shares: Share[]
 }
 
 export interface ApiToken {
