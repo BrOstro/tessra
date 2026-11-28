@@ -25,7 +25,7 @@ public static class UploadEndpoints
 
     /// <summary>
     /// Streams the first multipart section named <c>file</c> straight to storage without
-    /// buffering the form. Token uploads get an unlisted share; browser uploads stay private.
+    /// buffering the form. Uploads with a token holding shares:create get an unlisted share; others stay private.
     /// </summary>
     private static async Task<IResult> UploadAsync(HttpContext ctx, UploadService uploads, IOptions<TessraOptions> options, CancellationToken ct)
     {
@@ -48,9 +48,10 @@ public static class UploadEndpoints
         }
 
         var ownerId = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var visibility = ctx.User.Identity?.AuthenticationType == UploadTokenAuthenticationHandler.SchemeName
-            ? UploadVisibility.Unlisted
-            : UploadVisibility.Private;
+        var visibility = ctx.User.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName &&
+            ctx.User.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
+                ? UploadVisibility.Unlisted
+                : UploadVisibility.Private;
 
         var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
         try

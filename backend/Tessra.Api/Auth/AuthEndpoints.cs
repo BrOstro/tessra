@@ -1,22 +1,23 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Tessra.Api.Common;
-using Tessra.Api.Configuration;
+using Tessra.Api.Data;
 using Tessra.Api.Security;
 
 namespace Tessra.Api.Auth;
 
-/// <summary>
-/// Spike session auth: one configured admin password, HttpOnly SameSite cookie. Replaced by
-/// ASP.NET Core Identity and the bootstrap-secret setup flow in A05.
-/// </summary>
 public static class AuthEndpoints
 {
     public const string LoginRateLimit = "login";
 
-    public sealed record LoginRequest(string Password);
+    public sealed record LoginRequest(string UserName, string Password);
+
+    public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+    public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password);
+
+    public sealed record SetupStatus(bool Required);
 
     public sealed record Me(Guid Id, string Name);
 
@@ -24,31 +25,88 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/v1/auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
-        auth.MapPost("/logout", async (HttpContext ctx) =>
+        auth.MapPost("/logout", async (SignInManager<User> signIn) =>
         {
-            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            await signIn.SignOutAsync();
             return Results.NoContent();
         }).DisableAntiforgery();
         auth.MapGet("/me", (ClaimsPrincipal user) =>
-            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "admin"))
+            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? ""))
             .RequireAuthorization();
+        auth.MapPost("/password", ChangePasswordAsync)
+            .RequireAuthorization(AuthPolicies.Session)
+            .RequireRateLimiting(LoginRateLimit)
+            .DisableAntiforgery();
+
+        var setup = app.MapGroup("/api/v1/setup");
+        setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required));
+        setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
     }
 
-    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext ctx, IOptions<TessraOptions> options, AdminAccount admin)
+    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn)
     {
-        if (!SecretTokens.FixedTimeEquals(request.Password ?? "", options.Value.Spike.AdminPassword))
+        var result = await signIn.PasswordSignInAsync(request.UserName ?? "", request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
+        if (result.IsLockedOut)
         {
-            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials", "Incorrect password.");
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
         }
-        var identity = new ClaimsIdentity(
-        [
-            new Claim(ClaimTypes.NameIdentifier, admin.Id.ToString()),
-            new Claim(ClaimTypes.Name, "admin"),
-            new Claim(TessraClaims.Scope, TessraClaims.UploadCreate),
-            new Claim(TessraClaims.Scope, TessraClaims.FilesRead),
-            new Claim(TessraClaims.Scope, TessraClaims.FilesWrite),
-        ], CookieAuthenticationDefaults.AuthenticationScheme);
-        await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+        if (!result.Succeeded)
+        {
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials", "Incorrect user name or password.");
+        }
         return Results.NoContent();
     }
+
+    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn)
+    {
+        var user = await users.GetUserAsync(principal);
+        if (user is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
+        }
+        if (!await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_credentials", "The current password is incorrect.");
+        }
+        var result = await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
+        if (!result.Succeeded)
+        {
+            return PasswordRejected(result);
+        }
+        await signIn.RefreshSignInAsync(user);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SetupAsync(SetupRequest request, Bootstrap bootstrap, TessraDbContext db, UserManager<User> users, SignInManager<User> signIn, CancellationToken ct)
+    {
+        await bootstrap.Gate.WaitAsync(ct);
+        try
+        {
+            if (!bootstrap.Required || await db.Users.AnyAsync(ct))
+            {
+                return ApiProblems.Result(StatusCodes.Status409Conflict, "setup_complete", "Setup has already been completed. Sign in instead.");
+            }
+            if (!bootstrap.Matches(request.BootstrapSecret ?? ""))
+            {
+                return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_bootstrap_secret", "The bootstrap secret is incorrect.");
+            }
+
+            var user = new User { UserName = request.UserName?.Trim() };
+            var result = await users.CreateAsync(user, request.Password ?? "");
+            if (!result.Succeeded)
+            {
+                return PasswordRejected(result);
+            }
+            bootstrap.Complete();
+            await signIn.SignInAsync(user, isPersistent: false);
+            return Results.NoContent();
+        }
+        finally
+        {
+            bootstrap.Gate.Release();
+        }
+    }
+
+    private static IResult PasswordRejected(IdentityResult result) =>
+        ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", string.Join(" ", result.Errors.Select(e => e.Description)));
 }

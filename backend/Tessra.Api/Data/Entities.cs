@@ -1,10 +1,34 @@
+using Microsoft.AspNetCore.Identity;
+
 namespace Tessra.Api.Data;
 
-public sealed class User
+public sealed class User : IdentityUser<Guid>
+{
+    public User()
+    {
+        Id = Guid.CreateVersion7();
+        SecurityStamp = Guid.NewGuid().ToString();
+    }
+
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+/// <summary>An issued API credential. Only the SHA-256 of the secret is stored; the secret is shown once.</summary>
+public sealed class ApiToken
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public User Owner { get; init; } = null!;
     public required string Name { get; set; }
+    /// <summary>Non-secret prefix of the token, shown so the owner can tell tokens apart.</summary>
+    public required string Identifier { get; init; }
+    public required byte[] SecretHash { get; init; }
+    /// <summary>Space-separated scopes.</summary>
+    public required string Scopes { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? ExpiresAt { get; init; }
+    public DateTime? LastUsedAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
 }
 
 public enum BlobState

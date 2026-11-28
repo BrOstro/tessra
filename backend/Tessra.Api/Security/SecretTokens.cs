@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Tessra.Api.Security;
 
-/// <summary>Bearer capabilities (share links, deletion links): 256 random bits, stored only as hashes.</summary>
+/// <summary>Bearer capabilities (share links, deletion links, API tokens): 256 random bits, stored only as hashes.</summary>
 public static class SecretTokens
 {
     public static string Generate() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
@@ -16,16 +16,14 @@ public static class SecretTokens
         CryptographicOperations.FixedTimeEquals(Hash(a), Hash(b));
 }
 
-/// <summary>The single administrator of a 0.1 installation; resolved at startup.</summary>
-public sealed class AdminAccount
-{
-    public Guid Id { get; set; }
-}
-
 public static class TessraClaims
 {
     public const string Scope = "scope";
+    public const string TokenId = "token_id";
     public const string UploadCreate = "upload:create";
     public const string FilesRead = "files:read";
     public const string FilesWrite = "files:write";
+    public const string SharesCreate = "shares:create";
+
+    public static readonly IReadOnlyList<string> AllScopes = [UploadCreate, FilesRead, FilesWrite, SharesCreate];
 }
