@@ -5,12 +5,32 @@ const { t } = useI18n()
 const open = ref(false)
 const { designSystem } = useRuntimeConfig().public
 const settings = useSettingsNav()
+const route = useRoute()
+const { folders, children, refresh: refreshFolders } = useFolders()
+onMounted(() => { refreshFolders().catch(() => {}) })
+
+function folderItems(parentId: string | null, depth: number): NavigationMenuItem[] {
+  return children(parentId).map(f => ({
+    value: f.id,
+    label: f.name,
+    icon: 'i-lucide-folder',
+    to: { path: '/', query: { folder: f.id } },
+    active: route.path === '/' && route.query.folder === f.id,
+    defaultOpen: false,
+    children: depth < 3 && children(f.id).length ? folderItems(f.id, depth + 1) : undefined,
+    onSelect: () => { open.value = false },
+  }))
+}
 
 const items = computed<NavigationMenuItem[]>(() => [
-  { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
+  { label: t('nav.files'), icon: 'i-lucide-files', to: '/', active: route.path === '/' && !route.query.folder, onSelect: () => { open.value = false } },
+  ...(folders.value.length
+    ? [{ value: 'folders', label: t('nav.folders'), icon: 'i-lucide-folder-tree', type: 'trigger' as const, children: folderItems(null, 1) }]
+    : []),
   { label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: () => { open.value = false } },
   { label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash', onSelect: () => { open.value = false } },
   {
+    value: 'settings',
     label: t('nav.settings'),
     icon: 'i-lucide-settings',
     to: '/settings',
