@@ -21,7 +21,7 @@ async function copy(text: string, title: string) {
     />
     <UFormField :label="created.name">
       <div class="flex gap-2">
-        <UInput :model-value="created.token" readonly class="flex-1 font-mono" :ui="{ base: 'font-mono text-xs' }" @focus="($event.target as HTMLInputElement).select()" />
+        <UInput :model-value="created.token" readonly class="flex-1 font-mono" :ui="{ base: 'font-mono text-code' }" @focus="($event.target as HTMLInputElement).select()" />
         <UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyToken')" @click="copy(created.token, t('tokenSecret.tokenCopied'))" />
       </div>
     </UFormField>
@@ -45,7 +45,7 @@ async function copy(text: string, title: string) {
       </UFormField>
       <UFormField :label="t('tokenSecret.curlLabel')" :help="t('tokenSecret.curlHelp')">
         <div class="flex gap-2">
-          <pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-xs">{{ curl }}</pre>
+          <pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-code">{{ curl }}</pre>
           <UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyCurl')" @click="copy(curl, t('tokenSecret.commandCopied'))" />
         </div>
       </UFormField>

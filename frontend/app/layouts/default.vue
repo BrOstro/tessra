@@ -3,6 +3,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const open = ref(false)
+const { designSystem } = useRuntimeConfig().public
 
 const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
@@ -19,6 +20,7 @@ const items = computed<NavigationMenuItem[]>(() => [
       { label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password', onSelect: () => { open.value = false } },
     ],
   },
+  ...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: () => { open.value = false } }] : []),
 ])
 </script>
 
@@ -32,13 +34,12 @@ const items = computed<NavigationMenuItem[]>(() => [
       :min-size="12"
       :default-size="15"
       :max-size="22"
-      class="bg-elevated/25"
+      class="bg-muted"
       :ui="{ footer: 'lg:border-t lg:border-default' }"
     >
       <template #header="{ collapsed }">
-        <NuxtLink to="/" class="flex items-center gap-2 font-semibold" :class="{ 'mx-auto': collapsed }">
-          <UIcon name="i-lucide-hexagon" class="size-5 text-primary shrink-0" />
-          <span v-if="!collapsed">Tessra</span>
+        <NuxtLink to="/" class="flex rounded-md" :class="{ 'mx-auto': collapsed }" :aria-label="t('nav.home')">
+          <AppLogo :wordmark="!collapsed" />
         </NuxtLink>
       </template>
 

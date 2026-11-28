@@ -167,12 +167,10 @@ function fileIcon(f: FileItem) {
   return 'i-lucide-file'
 }
 
-const uploadIcon: Record<UploadStatus, string> = {
-  queued: 'i-lucide-clock',
-  uploading: 'i-lucide-loader-circle',
-  done: 'i-lucide-circle-check',
-  failed: 'i-lucide-circle-alert',
-  canceled: 'i-lucide-circle-x',
+function clearFilters() {
+  search.value = ''
+  q.value = ''
+  router.replace({ query: { ...route.query, q: undefined, type: undefined } })
 }
 </script>
 
@@ -202,7 +200,7 @@ const uploadIcon: Record<UploadStatus, string> = {
           <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="flex-1 min-w-48" />
           <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
           <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
-          <div class="flex rounded-md border border-default" role="group" :aria-label="t('files.viewLabel')">
+          <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
             <UButton
               icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
               :aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
@@ -218,11 +216,8 @@ const uploadIcon: Record<UploadStatus, string> = {
 
     <template #body>
       <ul v-if="uploads.jobs.value.length" class="space-y-2" :aria-label="t('files.uploadsLabel')" data-testid="upload-queue">
-        <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3 text-sm">
-          <UIcon
-            :name="uploadIcon[job.status]" class="size-4 shrink-0"
-            :class="{ 'animate-spin': job.status === 'uploading', 'text-error': job.status === 'failed', 'text-success': job.status === 'done', 'text-muted': job.status === 'queued' || job.status === 'canceled' }"
-          />
+        <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3">
+          <UIcon :name="uploadStatus[job.status].icon" class="size-4 shrink-0" :class="statusText[uploadStatus[job.status].color]" />
           <span class="truncate w-48 shrink-0" :title="job.name">{{ job.name }}</span>
           <span v-if="job.status === 'failed'" class="text-error flex-1 truncate" :title="job.error ?? ''">{{ job.error }}</span>
           <span v-else-if="job.status === 'canceled'" class="text-muted flex-1">{{ t('files.uploadCanceled') }}</span>
@@ -246,84 +241,94 @@ const uploadIcon: Record<UploadStatus, string> = {
       </UAlert>
 
       <template v-else-if="files.length === 0 && !loading">
-        <p v-if="filtered" class="text-muted text-sm py-16 text-center">
-          {{ t('files.noMatches') }}
-        </p>
-        <i18n-t v-else keypath="files.empty" tag="div" class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
-          <template #link>
-            <NuxtLink to="/settings/sharex" class="text-primary underline">{{ t('files.emptyLink') }}</NuxtLink>
-          </template>
-        </i18n-t>
+        <UEmpty
+          v-if="filtered"
+          icon="i-lucide-search-x"
+          :title="t('files.noMatches')"
+          :actions="[{ label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters }]"
+          class="py-16"
+        />
+        <UEmpty
+          v-else
+          icon="i-lucide-files"
+          :title="t('files.emptyTitle')"
+          :description="t('files.emptyDescription')"
+          :actions="[
+            { label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() },
+            { label: t('files.emptyLink'), icon: 'i-lucide-camera', color: 'neutral', variant: 'outline', to: '/settings/sharex' },
+          ]"
+          class="py-16"
+        />
       </template>
 
-      <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+      <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
         <li v-for="f in files" :key="f.id">
           <button
-            type="button" class="w-full text-start rounded-md border border-default overflow-hidden bg-elevated/40 hover:border-accented focus-visible:outline-2 focus-visible:outline-primary"
+            type="button" class="w-full text-start rounded-lg border border-default overflow-hidden bg-default hover:border-accented focus-visible:outline-3"
             @click="selectedId = f.id"
           >
-            <div class="aspect-video bg-muted/40 grid place-items-center">
-              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-cover">
-              <UIcon v-else :name="fileIcon(f)" class="size-8 text-muted" />
+            <div class="aspect-[4/3] bg-elevated grid place-items-center">
+              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-contain">
+              <UIcon v-else :name="fileIcon(f)" class="size-10 text-dimmed" />
             </div>
-            <div class="p-2 flex items-center gap-1">
+            <div class="px-3 py-2 flex items-center gap-2 border-t border-default">
               <div class="min-w-0 flex-1">
-                <p class="text-sm truncate" :title="f.name">
+                <p class="truncate text-default" :title="f.name">
                   {{ f.name }}
                 </p>
-                <p class="text-xs text-muted">
+                <p class="text-meta text-muted tabular-nums">
                   {{ formatBytes(f.size) }}
                 </p>
               </div>
-              <UIcon v-if="f.shareUrl" name="i-lucide-link" class="size-4 text-muted" :aria-label="t('files.shared')" />
-              <UBadge v-else size="sm" color="neutral" variant="subtle">
-                {{ t('files.private') }}
-              </UBadge>
+              <UIcon
+                :name="accessStatus[f.shareUrl ? 'shared' : 'private'].icon" class="size-4 shrink-0 text-muted"
+                :aria-label="t(f.shareUrl ? 'files.shared' : 'files.private')" role="img"
+              />
             </div>
           </button>
         </li>
       </ul>
 
       <div v-else class="border border-default rounded-md overflow-x-auto">
-        <table class="w-full text-sm" data-testid="file-list">
-          <thead class="text-muted text-xs text-start">
+        <table class="w-full" data-testid="file-list">
+          <thead class="text-muted text-meta text-start bg-muted">
             <tr class="border-b border-default">
-              <th class="text-start font-normal p-2">
+              <th class="text-start font-medium px-3 py-2">
                 {{ t('files.column.name') }}
               </th>
-              <th class="text-start font-normal p-2 hidden sm:table-cell">
+              <th class="text-start font-medium px-3 py-2 hidden sm:table-cell">
                 {{ t('files.column.type') }}
               </th>
-              <th class="text-end font-normal p-2">
+              <th class="text-end font-medium px-3 py-2">
                 {{ t('files.column.size') }}
               </th>
-              <th class="text-start font-normal p-2 hidden md:table-cell">
+              <th class="text-start font-medium px-3 py-2 hidden md:table-cell">
                 {{ t('files.column.uploaded') }}
               </th>
-              <th class="text-start font-normal p-2">
+              <th class="text-start font-medium px-3 py-2">
                 {{ t('files.column.access') }}
               </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="f in files" :key="f.id" class="hover:bg-elevated/50 cursor-pointer" @click="selectedId = f.id">
-              <td class="p-2 max-w-0 w-1/2">
+            <tr v-for="f in files" :key="f.id" class="h-12 hover:bg-elevated/50 cursor-pointer" @click="selectedId = f.id">
+              <td class="px-3 py-2 max-w-0 w-1/2">
                 <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
                   <UIcon :name="fileIcon(f)" class="size-4 shrink-0 text-muted" />
                   <span class="truncate" :title="f.name">{{ f.name }}</span>
                 </button>
               </td>
-              <td class="p-2 text-muted hidden sm:table-cell">
+              <td class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48">
                 {{ f.mimeType }}
               </td>
-              <td class="p-2 text-end tabular-nums whitespace-nowrap">
+              <td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
                 {{ formatBytes(f.size) }}
               </td>
-              <td class="p-2 text-muted hidden md:table-cell whitespace-nowrap">
+              <td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
                 {{ formatDate(f.createdAt) }}
               </td>
-              <td class="p-2">
-                <UBadge size="sm" :color="f.shareUrl ? 'primary' : 'neutral'" variant="subtle">
+              <td class="px-3 py-2">
+                <UBadge size="sm" color="neutral" variant="subtle" :icon="accessStatus[f.shareUrl ? 'shared' : 'private'].icon">
                   {{ f.shareUrl ? t('files.shared') : t('files.private') }}
                 </UBadge>
               </td>
@@ -342,7 +347,7 @@ const uploadIcon: Record<UploadStatus, string> = {
         v-if="dragging"
         class="fixed inset-0 z-50 grid place-items-center bg-default/80 border-2 border-dashed border-primary pointer-events-none"
       >
-        <p class="text-lg font-medium">
+        <p class="text-section text-highlighted">
           {{ t('files.dropToUpload') }}
         </p>
       </div>

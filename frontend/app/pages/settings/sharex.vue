@@ -60,14 +60,7 @@ function reset() {
 
 <template>
   <section class="space-y-6">
-    <div>
-      <h2 class="font-medium">
-        {{ t('sharex.title') }}
-      </h2>
-      <p class="text-sm text-muted">
-        {{ t('sharex.intro') }}
-      </p>
-    </div>
+    <AppSectionHeader :title="t('sharex.title')" :description="t('sharex.intro')" />
 
     <div v-if="created" class="space-y-4">
       <TokenSecret :created="created" :info="info ?? null" />
@@ -100,15 +93,15 @@ function reset() {
     </form>
 
     <div class="space-y-2">
-      <h3 class="text-sm font-medium">
+      <h3 class="text-subsection text-highlighted">
         {{ t('sharex.stepsTitle') }}
       </h3>
-      <ol class="list-decimal ps-5 space-y-1 text-sm text-muted">
+      <ol class="list-decimal ps-5 space-y-1 text-toned">
         <li v-for="(step, i) in steps" :key="i">
           {{ step }}
         </li>
       </ol>
-      <i18n-t keypath="sharex.manage" tag="p" class="text-xs text-muted">
+      <i18n-t keypath="sharex.manage" tag="p" class="text-meta text-muted">
         <template #link>
           <NuxtLink to="/settings/tokens" class="text-primary underline">{{ t('sharex.manageLink') }}</NuxtLink>
         </template>

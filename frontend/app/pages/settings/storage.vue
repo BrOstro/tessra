@@ -5,14 +5,7 @@ const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/
 
 <template>
   <section class="space-y-4">
-    <div>
-      <h2 class="font-medium">
-        {{ t('storage.title') }}
-      </h2>
-      <p class="text-sm text-muted">
-        {{ t('storage.intro') }}
-      </p>
-    </div>
+    <AppSectionHeader :title="t('storage.title')" :description="t('storage.intro')" />
     <StorageCheck :info="info ?? null" />
   </section>
 </template>

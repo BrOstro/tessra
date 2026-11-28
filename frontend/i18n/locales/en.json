@@ -34,7 +34,9 @@
     "sharex": "ShareX",
     "tokens": "API tokens",
     "storage": "Storage",
-    "password": "Password"
+    "password": "Password",
+    "home": "Tessra home",
+    "designSystem": "Design system"
   },
   "userMenu": {
     "account": "Account",
@@ -81,6 +83,7 @@
   "files": {
     "title": "Files",
     "upload": "Upload",
+    "chooseFiles": "Choose files",
     "searchPlaceholder": "Search by name",
     "searchLabel": "Search files",
     "typeLabel": "File type",
@@ -107,9 +110,11 @@
     "pastedFile": "pasted file",
     "loadError": "Could not load files",
     "loadMoreError": "Could not load more files",
-    "noMatches": "No files match.",
-    "empty": "No files yet. Drop files here, paste a screenshot, or {link} to connect ShareX.",
-    "emptyLink": "set up ShareX",
+    "noMatches": "No files match your filters",
+    "clearFilters": "Clear filters",
+    "emptyTitle": "No files yet",
+    "emptyDescription": "Drop files here, paste a screenshot, or connect ShareX to upload from your desktop.",
+    "emptyLink": "Set up ShareX",
     "shared": "Shared",
     "private": "Private",
     "column": {
@@ -304,5 +309,39 @@
     "delete": "Delete test file",
     "deleted": "Deleted",
     "deleteError": "Could not delete test file"
+  },
+  "designSystem": {
+    "title": "Design system",
+    "intro": "Tokens and components as they render in this build. Switch themes to check both. This page only exists in development builds.",
+    "colors": "Colors",
+    "colorsHelp": "Semantic colors follow the current theme. Light uses darker shades, dark uses lighter ones.",
+    "surfaces": "Surfaces, text and borders",
+    "typography": "Typography",
+    "sample": "Quarterly report.pdf was shared 3 minutes ago",
+    "buttons": "Buttons",
+    "disabled": "Disabled",
+    "loading": "Loading",
+    "forms": "Form controls",
+    "description": "Shown under the label.",
+    "placeholder": "Type something",
+    "invalidLabel": "Public URL",
+    "invalidError": "Enter a full URL, like https://files.example.com.",
+    "notes": "Notes",
+    "checkbox": "Include thumbnails",
+    "switch": "Run on upload",
+    "days": "{n} day | {n} days",
+    "status": "Status",
+    "statusHelp": "Status uses a label and an icon, never color alone. Public access is never green.",
+    "upload": {
+      "queued": "Queued",
+      "uploading": "Uploading",
+      "done": "Uploaded",
+      "failed": "Failed"
+    },
+    "feedback": "Feedback",
+    "alertBody": "Alerts keep durable messages inline. Toasts are for short confirmations.",
+    "showToast": "Show toast",
+    "files": "Files and empty states",
+    "card": "Card"
   }
 }
