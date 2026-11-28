@@ -87,3 +87,22 @@ test('an upload over the size limit fails visibly and leaves no file', async ({ 
   await page.getByLabel('Search files').fill(name)
   await expect(page.getByText('No files match.')).toBeVisible()
 })
+
+test('sidebar navigation, settings routes and sign out', async ({ page }) => {
+  await signIn(page)
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('link', { name: 'Storage' }).click()
+  await expect(page).toHaveURL(/\/settings\/storage$/)
+  await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
+
+  await page.goto('/settings?tab=password')
+  await expect(page).toHaveURL(/\/settings\/password$/)
+  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Files' }).click()
+  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'admin' }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+})

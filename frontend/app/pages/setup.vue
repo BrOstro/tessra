@@ -1,4 +1,6 @@
 <script setup lang="ts">
+definePageMeta({ layout: false })
+
 const bootstrapSecret = ref('')
 const userName = ref('')
 const password = ref('')
