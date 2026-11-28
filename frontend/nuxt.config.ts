@@ -15,7 +15,7 @@ export default defineNuxtConfig({
 
   // Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
   ui: { fonts: false },
-  icon: { provider: 'none', clientBundle: { scan: true } },
+  icon: { provider: 'none', clientBundle: { scan: true, icons: ['lucide:link-2-off'] } },
 
   // Share and API routes live on the backend, so locales never appear in URLs.
   i18n: {

@@ -30,6 +30,15 @@ export interface Share {
   active: boolean
 }
 
+export interface SharedLink extends Share {
+  file: { id: string, name: string, mimeType: string, size: number }
+}
+
+export interface SharedLinkPage {
+  items: SharedLink[]
+  nextCursor: string | null
+}
+
 export interface FileDetail {
   id: string
   name: string

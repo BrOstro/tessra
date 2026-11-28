@@ -3,7 +3,6 @@ const props = defineProps<{ uploads: ReturnType<typeof useUploads> }>()
 const emit = defineEmits<{ open: [fileId: string] }>()
 
 const { t } = useI18n()
-const toast = useToast()
 const expanded = ref(true)
 
 const jobs = computed(() => props.uploads.jobs.value)
@@ -27,15 +26,7 @@ function statusLine(job: UploadJob) {
   return t(`uploads.status.${job.status}`)
 }
 
-async function copy(url: string) {
-  try {
-    await navigator.clipboard.writeText(url)
-    toast.add({ title: t('fileDetail.linkCopied'), color: 'success', icon: 'i-lucide-link' })
-  }
-  catch {
-    toast.add({ title: t('fileDetail.copyError'), description: url, color: 'warning', icon: 'i-lucide-clipboard-x' })
-  }
-}
+const copy = useCopyLink()
 </script>
 
 <template>

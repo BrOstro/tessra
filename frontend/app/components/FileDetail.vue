@@ -91,33 +91,13 @@ async function reloadAfterConflict() {
   renameError.value = null
 }
 
-const expiryOptions = computed(() => [
-  { label: t('fileDetail.expiry.never'), value: 0 },
-  { label: t('fileDetail.expiry.hour'), value: 1 },
-  { label: t('fileDetail.expiry.day'), value: 24 },
-  { label: t('fileDetail.expiry.week'), value: 24 * 7 },
-  { label: t('fileDetail.expiry.month'), value: 24 * 30 },
-])
-const expiryHours = ref(0)
-const creatingShare = ref(false)
+const shareOpen = ref(false)
 
-async function createShare() {
+function onShareCreated(share: Share) {
   const f = file.value
   if (!f) return
-  creatingShare.value = true
-  try {
-    const expiresAt = expiryHours.value ? new Date(Date.now() + expiryHours.value * 3600_000).toISOString() : null
-    const share = await api<Share>(`/api/v1/files/${f.id}/shares`, { method: 'POST', body: { expiresAt } })
-    f.shares.push(share)
-    emit('changed', f)
-    await copy(share.url)
-  }
-  catch (e) {
-    toast.add({ title: t('fileDetail.createLinkError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-  }
-  finally {
-    creatingShare.value = false
-  }
+  f.shares.push(share)
+  emit('changed', f)
 }
 
 const revoking = ref<Share | null>(null)
@@ -166,15 +146,7 @@ async function remove() {
   }
 }
 
-async function copy(url: string) {
-  try {
-    await navigator.clipboard.writeText(url)
-    toast.add({ title: t('fileDetail.linkCopied'), color: 'success', icon: 'i-lucide-link' })
-  }
-  catch {
-    toast.add({ title: t('fileDetail.copyError'), description: url, color: 'warning', icon: 'i-lucide-clipboard-x' })
-  }
-}
+const copy = useCopyLink()
 
 function shareState(s: Share): LinkState {
   if (s.revokedAt) return 'revoked'
@@ -269,12 +241,10 @@ function shareState(s: Share): LinkState {
           {{ t('fileDetail.shareLinksHelp') }}
         </p>
       </div>
-      <form class="flex gap-2" @submit.prevent="createShare">
-        <USelect v-model="expiryHours" :items="expiryOptions" :aria-label="t('fileDetail.expiryLabel')" class="flex-1" />
-        <UButton type="submit" icon="i-lucide-plus" :loading="creatingShare">
-          {{ t('fileDetail.newLink') }}
-        </UButton>
-      </form>
+      <UButton icon="i-lucide-plus" color="neutral" variant="outline" @click="shareOpen = true">
+        {{ t('fileDetail.newLink') }}
+      </UButton>
+      <SharingShareDialog v-model:open="shareOpen" :file="file" @created="onShareCreated" />
       <p v-if="shares.length === 0" class="text-sm text-muted">
         {{ t('fileDetail.noLinks') }}
       </p>

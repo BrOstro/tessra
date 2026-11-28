@@ -169,13 +169,6 @@ function onDeleted(id: string) {
 
 const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)
 
-function fileIcon(f: FileItem) {
-  if (f.mimeType.startsWith('image/')) return 'i-lucide-file-image'
-  if (f.mimeType.startsWith('video/')) return 'i-lucide-file-video'
-  if (f.mimeType.startsWith('audio/')) return 'i-lucide-file-audio'
-  if (f.mimeType.startsWith('text/') || f.mimeType === 'application/pdf') return 'i-lucide-file-text'
-  return 'i-lucide-file'
-}
 
 function clearFilters() {
   search.value = ''
@@ -265,7 +258,7 @@ function clearFilters() {
           >
             <div class="aspect-[4/3] bg-elevated grid place-items-center">
               <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-contain">
-              <UIcon v-else :name="fileIcon(f)" class="size-10 text-dimmed" />
+              <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
             </div>
             <div class="px-3 py-2 flex items-center gap-2 border-t border-default">
               <div class="min-w-0 flex-1">
@@ -310,7 +303,7 @@ function clearFilters() {
             <tr v-for="f in files" :key="f.id" class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
               <td class="px-3 py-2 max-w-0 w-1/2">
                 <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
-                  <UIcon :name="fileIcon(f)" class="size-4 shrink-0 text-muted" />
+                  <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
                   <span class="truncate" :title="f.name">{{ f.name }}</span>
                 </button>
               </td>
