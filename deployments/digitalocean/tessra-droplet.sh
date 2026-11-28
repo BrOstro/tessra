@@ -12,6 +12,9 @@ SPACES_BUCKET=""
 SPACES_KEY=""
 SPACES_SECRET=""
 
+# Daily backups into /opt/tessra/backups, keeping this many. 0 turns them off.
+BACKUP_KEEP="7"
+
 TESSRA_IMAGE="ghcr.io/brostro/tessra:latest"
 GHCR_USER="brostro"
 TESSRA_DIR="/opt/tessra"
@@ -46,8 +49,11 @@ if [ -n "$GHCR_TOKEN" ]; then
   echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 fi
 
-mkdir -p "$TESSRA_DIR"
+mkdir -p "$TESSRA_DIR/backups"
 cd "$TESSRA_DIR"
+# The container runs as UID 1654.
+chown 1654 backups
+chmod 700 backups
 
 if [ ! -f .env ]; then
   umask 077
@@ -89,6 +95,7 @@ services:
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     volumes:
       - tessra-data:/data
+      - ./backups:/backups
 
   caddy:
     image: caddy:2.10
@@ -130,6 +137,16 @@ else
   step2="Tessra has not started yet. Check: cd $TESSRA_DIR && docker compose logs tessra"
 fi
 
+if [ "$BACKUP_KEEP" -gt 0 ] 2>/dev/null; then
+  cat > /etc/cron.d/tessra-backup <<EOF
+30 3 * * * root cd $TESSRA_DIR && docker compose exec -T tessra dotnet Tessra.Api.dll admin backup /backups/ --keep $BACKUP_KEEP >> /var/log/tessra-backup.log 2>&1
+EOF
+  backups="Backups run daily at 03:30 UTC into $TESSRA_DIR/backups (the newest $BACKUP_KEEP are kept). Copy them off the Droplet too."
+else
+  rm -f /etc/cron.d/tessra-backup
+  backups="Daily backups are off."
+fi
+
 ip=$(curl -fsS --max-time 5 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address 2>/dev/null || hostname -I | awk '{print $1}')
 
 umask 077
@@ -138,6 +155,8 @@ Tessra is installed in $TESSRA_DIR for https://$DOMAIN
 
 1. Point an A record for $DOMAIN at $ip. HTTPS starts working a minute after DNS resolves.
 2. $step2
+
+$backups
 
 Update later with: cd $TESSRA_DIR && docker compose pull && docker compose up -d
 EOF

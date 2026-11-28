@@ -28,7 +28,7 @@ public static class InstanceEndpoints
         instance.MapPost("/storage-test", StorageTestAsync).DisableAntiforgery();
     }
 
-    private static readonly string Version =
+    internal static readonly string Version =
         typeof(InstanceEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? "unknown";
 

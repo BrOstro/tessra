@@ -1,23 +1,89 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.Maintenance;
 using Tessra.Api.Security;
+using Tessra.Api.Storage;
 
 namespace Tessra.Api.Auth;
 
 /// <summary>Local maintenance commands, run as <c>dotnet Tessra.Api.dll admin ...</c> on the host or in the container.</summary>
 public static class AdminCommands
 {
+    private const string Usage = """
+        Usage:
+          admin reset-password <user name>
+          admin backup <file or folder> [--no-blobs] [--keep <count>]
+          admin verify-backup <file>
+          admin restore <file> [--force]
+        """;
+
     public static bool IsAdminCommand(string[] args) => args is ["admin", ..];
 
-    public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output)
+    public static async Task<int> RunAsync(IServiceProvider services, string dataDir, string[] args, TextWriter output)
     {
-        if (args is not ["admin", "reset-password", var userName])
+        try
         {
-            await output.WriteLineAsync("Usage: admin reset-password <user name>");
-            return 2;
+            switch (args)
+            {
+                case ["admin", "reset-password", var userName]:
+                    return await ResetPasswordAsync(services, userName, output);
+                case ["admin", "backup", var target, .. var flags] when ParseBackupFlags(flags) is { } parsed:
+                    await Backups(services, dataDir, output).CreateAsync(target, parsed.IncludeBlobs, parsed.Keep, CancellationToken.None);
+                    return 0;
+                case ["admin", "verify-backup", var archive]:
+                    await Backups(services, dataDir, output).VerifyAsync(archive, CancellationToken.None);
+                    return 0;
+                case ["admin", "restore", var archive, .. var flags] when flags is [] or ["--force"]:
+                    var result = await Backups(services, dataDir, output).RestoreAsync(archive, flags is ["--force"], CancellationToken.None);
+                    return result.Problems.Count == 0 ? 0 : 1;
+                default:
+                    await output.WriteLineAsync(Usage);
+                    return 2;
+            }
         }
+        catch (Exception e) when (e is BackupException or DataDirectoryLockedException)
+        {
+            await output.WriteLineAsync(e.Message);
+            return 1;
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            await output.WriteLineAsync($"{e.Message} Tessra runs as user 1654, so that user must be able to read and write the folder (for example `sudo chown 1654 backups`).");
+            return 1;
+        }
+    }
 
+    private static BackupService Backups(IServiceProvider services, string dataDir, TextWriter output) =>
+        new(dataDir, services.GetRequiredService<IStorageProvider>(), services.GetRequiredService<IOptions<TessraOptions>>().Value, output);
+
+    private static (bool IncludeBlobs, int? Keep)? ParseBackupFlags(string[] flags)
+    {
+        var includeBlobs = true;
+        int? keep = null;
+        for (var i = 0; i < flags.Length; i++)
+        {
+            switch (flags[i])
+            {
+                case "--no-blobs":
+                    includeBlobs = false;
+                    break;
+                case "--keep" when i + 1 < flags.Length && int.TryParse(flags[i + 1], out var count) && count > 0:
+                    keep = count;
+                    i++;
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return (includeBlobs, keep);
+    }
+
+    private static async Task<int> ResetPasswordAsync(IServiceProvider services, string userName, TextWriter output)
+    {
         using var scope = services.CreateScope();
+        DatabaseMigrator.Migrate(scope.ServiceProvider.GetRequiredService<TessraDbContext>());
         var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
         var user = await users.FindByNameAsync(userName);
         if (user is null)

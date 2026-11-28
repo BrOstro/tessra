@@ -12,9 +12,15 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Instance;
+using Tessra.Api.Maintenance;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
+
+if (args is ["healthcheck"])
+{
+    return await HealthProbe.RunAsync();
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -118,15 +124,24 @@ builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["rea
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+if (AdminCommands.IsAdminCommand(args))
 {
+    return await AdminCommands.RunAsync(app.Services, dataDir, args, Console.Out);
+}
+
+var dataLock = DataDirectoryLock.Acquire(dataDir, $"Another Tessra process is using the data directory {dataDir}. Only one server can use it at a time, and a restore must finish first.");
+app.Lifetime.ApplicationStopped.Register(dataLock.Dispose);
+try
+{
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
     DatabaseMigrator.Migrate(db);
-    if (AdminCommands.IsAdminCommand(args))
-    {
-        return await AdminCommands.RunAsync(app.Services, args, Console.Out);
-    }
     app.Services.GetRequiredService<Bootstrap>().Initialize(db, dataDir);
+}
+catch
+{
+    dataLock.Dispose();
+    throw;
 }
 
 app.UseExceptionHandler();

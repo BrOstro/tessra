@@ -1,0 +1,59 @@
+# Configuration
+
+Tessra reads its settings from `appsettings.json` in the image, then from environment variables, which win. In environment variables a double underscore separates levels: `Tessra:Storage:Provider` becomes `Tessra__Storage__Provider`. With Compose, put them in `.env` and reference it with `env_file`.
+
+Tessra checks its configuration at startup and refuses to start with a list of what is wrong. Error messages name the setting, never its value.
+
+## Core
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Tessra__BaseUrl` | (required) | Public address, e.g. `https://files.example.com`. Used for every generated link and for the sign-in origin check. Never taken from the request's Host header. |
+| `Tessra__DataDirectory` | `/data` | Where the database, keys, local files and temporary files live. |
+| `Tessra__MaxUploadBytes` | `104857600` (100 MB) | Largest accepted upload. Enforced while streaming, even without a trustworthy `Content-Length`. |
+| `Tessra__MinFreeDiskBytes` | `536870912` (512 MB) | Uploads to local storage are refused when less than this would remain free. The readiness check fails when the disk is full. |
+
+## First-run setup
+
+Without either setting, Tessra generates a secret into `/data/bootstrap-secret`.
+
+| Setting | Meaning |
+| --- | --- |
+| `Tessra__BootstrapSecret` | Your own setup secret, at least 16 characters (`openssl rand -base64 32`). |
+| `Tessra__BootstrapSecretFile` | Path to a file holding it, e.g. a Docker secret at `/run/secrets/tessra_bootstrap`. |
+
+Set at most one. Both are ignored once the administrator exists.
+
+## Storage
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Tessra__Storage__Provider` | `local` | `local` (files under `/data/blobs`) or `s3`. |
+| `Tessra__Storage__S3__ServiceUrl` | | Endpoint, e.g. `https://nyc3.digitaloceanspaces.com` or `https://s3.us-east-1.amazonaws.com`. Must be `https`. |
+| `Tessra__Storage__S3__Region` | `us-east-1` | Signing region. |
+| `Tessra__Storage__S3__Bucket` | | Bucket name. The bucket must already exist and should not be public. |
+| `Tessra__Storage__S3__Prefix` | | Optional key prefix, for sharing a bucket. Lowercase letters, digits, `.`, `_`, `-` and `/`. |
+| `Tessra__Storage__S3__ForcePathStyle` | `true` | Path-style addressing. Set `false` for DigitalOcean Spaces and AWS. |
+| `Tessra__Storage__S3__AccessKey`, `SecretKey` | | Credentials. |
+| `Tessra__Storage__S3__AccessKeyFile`, `SecretKeyFile` | | Or paths to files holding them (Docker secrets). Set one of each pair. |
+| `Tessra__Storage__S3__ConditionalWrites` | `true` | Uses `If-None-Match` so the service itself refuses overwrites. Set `false` for services that reject it (DigitalOcean Spaces). |
+| `Tessra__Storage__S3__AllowInsecureHttp` | `false` | Allows an `http://` endpoint. For private development endpoints only. |
+
+SeaweedFS runs the storage contract tests in CI. The DigitalOcean installer configures Spaces with the settings above. Other services that implement the S3 API should work but are not yet tested; use **Settings › Storage › Test storage** to check yours.
+
+Changing the provider does not move existing files: each file remembers the storage it was written to. To move an installation between local disk and S3, [back it up and restore it](backup-restore.md#moving-between-local-and-s3-storage) with the new provider configured.
+
+## Cleanup
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Tessra__Cleanup__Interval` | `00:15:00` | How often interrupted uploads and failed deletes are cleaned up. `00:00:00` turns the background run off. |
+| `Tessra__Cleanup__PendingUploadGrace` | `1.00:00:00` (one day) | An upload unfinished after this long is treated as abandoned. Must exceed your slowest successful upload. |
+
+## ASP.NET Core settings
+
+| Setting | Meaning |
+| --- | --- |
+| `ASPNETCORE_HTTP_PORTS` | Port inside the container. Default `8080`; the Docker health check follows it. |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` makes Tessra trust `X-Forwarded-For` and `X-Forwarded-Proto` from **any** sender. Enable it only when Tessra is reachable solely through your reverse proxy. Sign-in rate limiting is per client IP, so without it every visitor shares the proxy's limit. |
+| `Logging__LogLevel__Default` | `Information`. Use `Debug` while troubleshooting. Tessra never logs file contents, share tokens or passwords. |
