@@ -26,6 +26,8 @@ export default defineNuxtConfig({
   // Dev only: proxy server routes so cookies, CSRF origin checks and share links behave
   // exactly as in production (one origin: http://localhost:3000).
   nitro: {
+    // '/' and '/index.html' both prerender to index.html in parallel and can interleave.
+    prerender: { ignore: ['/index.html'] },
     devProxy: {
       '/api': { target: `${api}/api`, changeOrigin: false },
       '/s/': { target: `${api}/s/`, changeOrigin: false },
