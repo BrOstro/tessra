@@ -128,7 +128,7 @@ public static class FileEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, bool? download, CancellationToken ct)
+    private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, ILogger<StoredFile> logger, CancellationToken ct)
     {
         var ownerId = OwnerId(ctx.User);
         var file = await db.Files.Include(f => f.Blob)
@@ -137,7 +137,7 @@ public static class FileEndpoints
         {
             return ApiProblems.NotFound();
         }
-        await BlobServing.ServeAsync(ctx, storage, file, publicCache: false, forceDownload: download == true, ct);
+        await BlobServing.ServeAsync(ctx, storage, file, isPublic: false, publicUntil: null, logger, ct);
         return Results.Empty;
     }
 
