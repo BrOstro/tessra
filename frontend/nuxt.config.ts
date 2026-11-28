@@ -5,7 +5,7 @@ const api = process.env.TESSRA_API_URL ?? 'http://localhost:5080'
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   ssr: false,
-  modules: ['@nuxt/ui'],
+  modules: ['@nuxt/ui', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
   devtools: { enabled: false },
   // Dev server is unauthenticated and exposes source; keep it off the network.
@@ -15,6 +15,14 @@ export default defineNuxtConfig({
   // Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
   ui: { fonts: false },
   icon: { provider: 'none', clientBundle: { scan: true } },
+
+  // Share and API routes live on the backend, so locales never appear in URLs.
+  i18n: {
+    strategy: 'no_prefix',
+    defaultLocale: 'en',
+    locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
+    detectBrowserLanguage: { useCookie: true, cookieKey: 'tessra_locale', fallbackLocale: 'en' },
+  },
 
   app: {
     head: {

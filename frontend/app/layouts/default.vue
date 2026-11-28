@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from '@nuxt/ui'
 
+const { t } = useI18n()
 const open = ref(false)
 
 const items = computed<NavigationMenuItem[]>(() => [
-  { label: 'Files', icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
+  { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
   {
-    label: 'Settings',
+    label: t('nav.settings'),
     icon: 'i-lucide-settings',
     to: '/settings',
     type: 'trigger',
     defaultOpen: true,
     children: [
-      { label: 'API tokens', icon: 'i-lucide-key-round', to: '/settings/tokens', onSelect: () => { open.value = false } },
-      { label: 'Storage', icon: 'i-lucide-hard-drive', to: '/settings/storage', onSelect: () => { open.value = false } },
-      { label: 'Password', icon: 'i-lucide-lock', to: '/settings/password', onSelect: () => { open.value = false } },
+      { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens', onSelect: () => { open.value = false } },
+      { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage', onSelect: () => { open.value = false } },
+      { label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password', onSelect: () => { open.value = false } },
     ],
   },
 ])
@@ -41,7 +42,7 @@ const items = computed<NavigationMenuItem[]>(() => [
       </template>
 
       <template #default="{ collapsed }">
-        <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" tooltip popover aria-label="Main" />
+        <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" tooltip popover :aria-label="t('nav.main')" />
       </template>
 
       <template #footer="{ collapsed }">

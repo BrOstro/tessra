@@ -2,24 +2,14 @@
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const { t } = useI18n()
 
-const sortOptions = [
-  { label: 'Newest', value: 'newest' },
-  { label: 'Oldest', value: 'oldest' },
-  { label: 'Name', value: 'name' },
-  { label: 'Largest', value: 'size' },
-]
-const typeOptions = [
-  { label: 'All types', value: 'all' },
-  { label: 'Images', value: 'image' },
-  { label: 'Video', value: 'video' },
-  { label: 'Audio', value: 'audio' },
-  { label: 'Documents', value: 'document' },
-]
+const sortOptions = computed(() => ['newest', 'oldest', 'name', 'size'].map(value => ({ label: t(`files.sort.${value}`), value })))
+const typeOptions = computed(() => ['all', 'image', 'video', 'audio', 'document'].map(value => ({ label: t(`files.type.${value}`), value })))
 
-function queryParam(name: string, allowed: { value: string }[], fallback: string) {
+function queryParam(name: string, allowed: Ref<{ value: string }[]>, fallback: string) {
   return computed({
-    get: () => allowed.some(o => o.value === route.query[name]) ? String(route.query[name]) : fallback,
+    get: () => allowed.value.some(o => o.value === route.query[name]) ? String(route.query[name]) : fallback,
     set: v => router.replace({ query: { ...route.query, [name]: v === fallback ? undefined : v } }),
   })
 }
@@ -96,7 +86,7 @@ async function loadMore() {
     nextCursor.value = page.nextCursor
   }
   catch (e) {
-    toast.add({ title: 'Could not load more files', description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
   finally {
     loadingMore.value = false
@@ -195,31 +185,31 @@ const uploadIcon: Record<UploadStatus, string> = {
     @drop.prevent="onDrop"
   >
     <template #header>
-      <UDashboardNavbar title="Files">
+      <UDashboardNavbar :title="t('files.title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
           <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
           <UButton icon="i-lucide-upload" @click="picker?.click()">
-            Upload
+            {{ t('files.upload') }}
           </UButton>
         </template>
       </UDashboardNavbar>
 
       <UDashboardToolbar>
         <div class="flex flex-wrap items-center gap-2 w-full py-1">
-          <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name" aria-label="Search files" class="flex-1 min-w-48" />
-          <USelect v-model="type" :items="typeOptions" aria-label="File type" class="w-36" />
-          <USelect v-model="sort" :items="sortOptions" aria-label="Sort" class="w-32" />
-          <div class="flex rounded-md border border-default" role="group" aria-label="View">
+          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="flex-1 min-w-48" />
+          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
+          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
+          <div class="flex rounded-md border border-default" role="group" :aria-label="t('files.viewLabel')">
             <UButton
               icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
-              aria-label="Grid view" :aria-pressed="view === 'grid'" @click="view = 'grid'"
+              :aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
             />
             <UButton
               icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
-              aria-label="List view" :aria-pressed="view === 'list'" @click="view = 'list'"
+              :aria-label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
             />
           </div>
         </div>
@@ -227,7 +217,7 @@ const uploadIcon: Record<UploadStatus, string> = {
     </template>
 
     <template #body>
-      <ul v-if="uploads.jobs.value.length" class="space-y-2" aria-label="Uploads" data-testid="upload-queue">
+      <ul v-if="uploads.jobs.value.length" class="space-y-2" :aria-label="t('files.uploadsLabel')" data-testid="upload-queue">
         <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3 text-sm">
           <UIcon
             :name="uploadIcon[job.status]" class="size-4 shrink-0"
@@ -235,33 +225,35 @@ const uploadIcon: Record<UploadStatus, string> = {
           />
           <span class="truncate w-48 shrink-0" :title="job.name">{{ job.name }}</span>
           <span v-if="job.status === 'failed'" class="text-error flex-1 truncate" :title="job.error ?? ''">{{ job.error }}</span>
-          <span v-else-if="job.status === 'canceled'" class="text-muted flex-1">Canceled</span>
-          <UProgress v-else :model-value="Math.round(job.progress * 100)" class="flex-1" :aria-label="`Uploading ${job.name}`" />
+          <span v-else-if="job.status === 'canceled'" class="text-muted flex-1">{{ t('files.uploadCanceled') }}</span>
+          <UProgress v-else :model-value="Math.round(job.progress * 100)" class="flex-1" :aria-label="t('files.uploading', { name: job.name })" />
           <UButton
             v-if="job.status === 'queued' || job.status === 'uploading'" size="xs" color="neutral" variant="outline"
             @click="uploads.cancel(job.id)"
           >
-            Cancel
+            {{ t('common.cancel') }}
           </UButton>
-          <UButton v-else-if="job.status === 'failed'" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Dismiss" @click="uploads.dismiss(job.id)" />
+          <UButton v-else-if="job.status === 'failed'" size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
         </li>
       </ul>
 
-      <UAlert v-if="error" color="error" variant="subtle" title="Could not load files" :description="problemMessage(error)">
+      <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
-            Retry
+            {{ t('common.retry') }}
           </UButton>
         </template>
       </UAlert>
 
       <template v-else-if="files.length === 0 && !loading">
         <p v-if="filtered" class="text-muted text-sm py-16 text-center">
-          No files match.
+          {{ t('files.noMatches') }}
         </p>
-        <div v-else class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
-          No files yet. Drop files here, paste a screenshot, or <NuxtLink to="/settings/tokens" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
-        </div>
+        <i18n-t v-else keypath="files.empty" tag="div" class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
+          <template #link>
+            <NuxtLink to="/settings/tokens" class="text-primary underline">{{ t('files.emptyLink') }}</NuxtLink>
+          </template>
+        </i18n-t>
       </template>
 
       <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
@@ -283,9 +275,9 @@ const uploadIcon: Record<UploadStatus, string> = {
                   {{ formatBytes(f.size) }}
                 </p>
               </div>
-              <UIcon v-if="f.shareUrl" name="i-lucide-link" class="size-4 text-muted" aria-label="Shared" />
+              <UIcon v-if="f.shareUrl" name="i-lucide-link" class="size-4 text-muted" :aria-label="t('files.shared')" />
               <UBadge v-else size="sm" color="neutral" variant="subtle">
-                Private
+                {{ t('files.private') }}
               </UBadge>
             </div>
           </button>
@@ -297,19 +289,19 @@ const uploadIcon: Record<UploadStatus, string> = {
           <thead class="text-muted text-xs text-start">
             <tr class="border-b border-default">
               <th class="text-start font-normal p-2">
-                Name
+                {{ t('files.column.name') }}
               </th>
               <th class="text-start font-normal p-2 hidden sm:table-cell">
-                Type
+                {{ t('files.column.type') }}
               </th>
               <th class="text-end font-normal p-2">
-                Size
+                {{ t('files.column.size') }}
               </th>
               <th class="text-start font-normal p-2 hidden md:table-cell">
-                Uploaded
+                {{ t('files.column.uploaded') }}
               </th>
               <th class="text-start font-normal p-2">
-                Access
+                {{ t('files.column.access') }}
               </th>
             </tr>
           </thead>
@@ -332,7 +324,7 @@ const uploadIcon: Record<UploadStatus, string> = {
               </td>
               <td class="p-2">
                 <UBadge size="sm" :color="f.shareUrl ? 'primary' : 'neutral'" variant="subtle">
-                  {{ f.shareUrl ? 'Shared' : 'Private' }}
+                  {{ f.shareUrl ? t('files.shared') : t('files.private') }}
                 </UBadge>
               </td>
             </tr>
@@ -342,7 +334,7 @@ const uploadIcon: Record<UploadStatus, string> = {
 
       <div v-if="nextCursor && !error" class="flex justify-center">
         <UButton color="neutral" variant="outline" :loading="loadingMore" @click="loadMore">
-          Load more
+          {{ t('files.loadMore') }}
         </UButton>
       </div>
 
@@ -351,11 +343,11 @@ const uploadIcon: Record<UploadStatus, string> = {
         class="fixed inset-0 z-50 grid place-items-center bg-default/80 border-2 border-dashed border-primary pointer-events-none"
       >
         <p class="text-lg font-medium">
-          Drop files to upload
+          {{ t('files.dropToUpload') }}
         </p>
       </div>
 
-      <USlideover v-model:open="detailOpen" title="File details" :ui="{ content: 'max-w-lg' }">
+      <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
         <template #body>
           <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
         </template>
