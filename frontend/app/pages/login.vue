@@ -26,10 +26,11 @@ async function submit() {
 </script>
 
 <template>
-  <main class="min-h-dvh grid place-items-center px-4">
+  <main class="min-h-dvh flex flex-col items-center px-4 py-10 sm:py-16">
+    <AppLogo wordmark class="mb-8" />
     <UCard class="w-full max-w-sm">
       <template #header>
-        <h1 class="text-lg font-semibold">
+        <h1 class="text-section text-highlighted">
           {{ t('login.title') }}
         </h1>
       </template>
@@ -44,9 +45,9 @@ async function submit() {
         <UButton type="submit" block :loading="loading">
           {{ t('login.submit') }}
         </UButton>
-        <i18n-t keypath="login.forgot" tag="p" class="text-xs text-muted">
+        <i18n-t keypath="login.forgot" tag="p" class="text-meta text-muted">
           <template #command>
-            <code>admin reset-password &lt;{{ t('login.resetArgument') }}&gt;</code>
+            <code class="text-code">admin reset-password &lt;{{ t('login.resetArgument') }}&gt;</code>
           </template>
         </i18n-t>
       </form>

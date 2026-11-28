@@ -59,8 +59,19 @@
     "resetArgument": "user name"
   },
   "setup": {
-    "title": "Set up Tessra",
-    "intro": "Create the administrator account. You need the bootstrap secret: the one you configured, or the one Tessra wrote to {file} in its data directory.",
+    "progress": "Step {current} of {total}",
+    "progressLabel": "Setup progress",
+    "steps": {
+      "account": "Administrator",
+      "address": "Public address",
+      "storage": "Storage",
+      "sharex": "ShareX",
+      "finish": "Finish"
+    },
+    "account": {
+      "title": "Create the administrator",
+      "intro": "This account manages Tessra. You need the bootstrap secret: the one you configured, or the one Tessra wrote to {file} in its data directory."
+    },
     "bootstrapSecret": "Bootstrap secret",
     "userName": "User name",
     "password": "Password",
@@ -68,18 +79,40 @@
     "confirmPassword": "Confirm password",
     "passwordMismatch": "The passwords do not match.",
     "submit": "Create administrator",
-    "finishTitle": "Finish setup",
-    "finishIntro": "Your account is ready. Check that links and storage work, then connect ShareX.",
-    "publicAddress": "Public address",
-    "linksStartWith": "Links will start with {url}",
-    "baseUrlHint": "If that is wrong, set {setting} and restart Tessra. Share links always use this address.",
-    "storage": "Storage",
-    "sharex": "ShareX",
-    "sharexIntro": "Create a token that can upload and return share links, and download a ready-made ShareX config for it.",
+    "alreadyDoneTitle": "Setup is already complete",
+    "alreadyDoneBody": "Someone finished setup on this instance, possibly in another tab. Sign in with that account.",
+    "signIn": "Sign in",
+    "address": {
+      "title": "Check the public address",
+      "intro": "This is the address people and ShareX use to reach Tessra.",
+      "linksStartWith": "Every link Tessra creates starts with",
+      "mismatchTitle": "This page is open at a different address",
+      "mismatchBody": "You are visiting {current}. Links you share will use the address above, so make sure it is the one other people can reach.",
+      "proxy": "If Tessra sits behind a reverse proxy such as Caddy or nginx, this should be the proxy's https address, not the internal one. To change it, set {setting} and restart Tessra.",
+      "docs": "Reverse proxy guide"
+    },
+    "storage": {
+      "title": "Check storage",
+      "intro": "Tessra writes, reads and deletes a small test file to confirm uploads will work. Running the test does not change any settings."
+    },
+    "sharex": {
+      "title": "Connect ShareX",
+      "intro": "Create a token that can upload and return share links, then download a ready-made ShareX config. You can skip this and do it later."
+    },
     "createSharexToken": "Create ShareX token",
-    "manageLater": "Change link options or make more tokens later in {link}.",
-    "goToFiles": "Go to files",
-    "manageLaterLink": "ShareX settings"
+    "finish": {
+      "title": "You're all set",
+      "intro": "Tessra is ready to use.",
+      "account": "Administrator {name} created",
+      "address": "Links use {url}",
+      "sharexDone": "ShareX token created. Manage tokens and link options in {link}.",
+      "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}."
+    },
+    "manageLaterLink": "ShareX settings",
+    "back": "Back",
+    "continue": "Continue",
+    "skip": "Skip for now",
+    "goToFiles": "Go to files"
   },
   "files": {
     "title": "Files",
