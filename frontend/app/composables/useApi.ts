@@ -132,14 +132,14 @@ export function problemMessage(error: unknown): string {
  */
 export function uploadFile(file: File, onProgress: (fraction: number) => void) {
   const xhr = new XMLHttpRequest()
-  const result = new Promise<void>((resolve, reject) => {
+  const result = new Promise<UploadResponse>((resolve, reject) => {
     xhr.open('POST', '/api/v1/uploads')
     for (const [name, value] of Object.entries(csrfHeaders)) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total)
     }
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve()
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText) as UploadResponse)
       let detail = i18n().t('errors.uploadFailed', { status: xhr.status })
       try {
         detail = (JSON.parse(xhr.responseText) as Problem).detail ?? detail

@@ -7,6 +7,8 @@ export interface UploadJob {
   progress: number
   status: UploadStatus
   error: string | null
+  fileId: string | null
+  shareUrl: string | null
 }
 
 const concurrency = 2
@@ -19,12 +21,23 @@ export function useUploads(onUploaded: () => void) {
   let nextId = 0
 
   const active = computed(() => jobs.value.filter(j => j.status === 'queued' || j.status === 'uploading').length)
+  const counts = computed(() => {
+    const c: Record<UploadStatus, number> = { queued: 0, uploading: 0, done: 0, failed: 0, canceled: 0 }
+    for (const j of jobs.value) c[j.status]++
+    return c
+  })
+  const progress = computed(() => {
+    const live = jobs.value.filter(j => j.status !== 'canceled' && j.status !== 'failed')
+    const total = live.reduce((sum, j) => sum + j.size, 0)
+    if (total === 0) return null
+    return live.reduce((sum, j) => sum + j.size * (j.status === 'done' ? 1 : j.progress), 0) / total
+  })
 
   function add(list: Iterable<File>) {
     for (const file of list) {
       const id = nextId++
       files.set(id, file)
-      jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, status: 'queued', error: null })
+      jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, status: 'queued', error: null, fileId: null, shareUrl: null })
     }
     pump()
   }
@@ -48,25 +61,32 @@ export function useUploads(onUploaded: () => void) {
     const file = files.get(id)
     if (!job || !file) return
     job.status = 'uploading'
+    job.progress = 0
     const { result, abort } = uploadFile(file, (p) => {
       const j = find(id)
       if (j) j.progress = p
     })
     aborts.set(id, abort)
     try {
-      await result
+      const uploaded = await result
+      const j = find(id)
+      if (j) {
+        j.fileId = uploaded.id
+        j.shareUrl = uploaded.shareUrl
+      }
       setStatus(id, 'done')
+      files.delete(id)
       onUploaded()
     }
     catch (e) {
       const err = e as Error
-      setStatus(id, err.name === 'AbortError' ? 'canceled' : 'failed', err.name === 'AbortError' ? null : err.message)
+      const canceled = err.name === 'AbortError'
+      setStatus(id, canceled ? 'canceled' : 'failed', canceled ? null : err.message)
+      if (canceled) files.delete(id)
     }
     finally {
       aborts.delete(id)
-      files.delete(id)
       pump()
-      if (active.value === 0) setTimeout(clearFinished, 3000)
     }
   }
 
@@ -89,13 +109,32 @@ export function useUploads(onUploaded: () => void) {
     }
   }
 
+  function retry(id: number) {
+    const job = find(id)
+    if (!job || job.status !== 'failed' || !files.has(id)) return
+    job.status = 'queued'
+    job.error = null
+    job.progress = 0
+    pump()
+  }
+
+  function retryFailed() {
+    for (const j of jobs.value) {
+      if (j.status === 'failed') retry(j.id)
+    }
+  }
+
   function dismiss(id: number) {
+    files.delete(id)
     jobs.value = jobs.value.filter(j => j.id !== id)
   }
 
   function clearFinished() {
-    jobs.value = jobs.value.filter(j => j.status !== 'done' && j.status !== 'canceled')
+    for (const j of jobs.value) {
+      if (j.status !== 'queued' && j.status !== 'uploading') files.delete(j.id)
+    }
+    jobs.value = jobs.value.filter(j => j.status === 'queued' || j.status === 'uploading')
   }
 
-  return { jobs, active, add, cancel, dismiss }
+  return { jobs, active, counts, progress, add, cancel, retry, retryFailed, dismiss, clearFinished }
 }
