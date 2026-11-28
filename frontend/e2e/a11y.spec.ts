@@ -1,0 +1,79 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { signIn } from './helpers'
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGNgYPj/n4GBgYmBgYEBAB0EAwFBgnSWAAAAAElFTkSuQmCC',
+  'base64',
+)
+
+async function audit(page: Page, label: string, info: TestInfo) {
+  await page.waitForLoadState('networkidle')
+  await info.attach(label, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze()
+  const summary = violations.map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)
+  expect(summary, `${label} has accessibility violations`).toEqual([])
+}
+
+async function fitsWidth(page: Page, label: string) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow, `${label} scrolls horizontally at ${page.viewportSize()?.width}px`).toBeLessThanOrEqual(0)
+}
+
+test('pages pass axe in light and dark and fit a 390px screen', async ({ page, browser }, info) => {
+  test.setTimeout(120_000)
+  const name = `e2e-${Date.now().toString(36)}-a11y.png`
+  await signIn(page)
+  await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'image/png', buffer: png })
+  await page.getByTestId('file-list').getByText(name).click()
+  const detail = page.getByTestId('file-detail')
+  await detail.getByRole('button', { name: 'New link' }).click()
+  await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
+  await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
+  const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
+  const fileUrl = page.url()
+
+  const routes = [fileUrl, '/shares', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
+
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    for (const route of routes) {
+      await page.goto(route)
+      await audit(page, `${route} (${scheme})`, info)
+    }
+
+    await page.goto(fileUrl)
+    await detail.getByRole('button', { name: 'New link' }).click()
+    await expect(page.getByRole('dialog', { name: 'Create share link' })).toBeVisible()
+    await audit(page, `share dialog (${scheme})`, info)
+    await page.keyboard.press('Escape')
+
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog', { name: 'Search' }).getByRole('textbox').fill('a11y')
+    await expect(page.getByRole('option').filter({ hasText: name })).toBeVisible()
+    await audit(page, `search palette (${scheme})`, info)
+    await page.keyboard.press('Escape')
+  }
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() })
+  const small = await phone.newPage()
+  for (const route of ['/', ...routes]) {
+    await small.goto(route)
+    await small.waitForLoadState('networkidle')
+    await info.attach(`${route} (390px)`, { body: await small.screenshot({ fullPage: true }), contentType: 'image/png' })
+    await fitsWidth(small, route)
+  }
+  await phone.close()
+
+  const guest = await browser.newContext()
+  const login = await guest.newPage()
+  for (const scheme of ['light', 'dark'] as const) {
+    await login.emulateMedia({ colorScheme: scheme })
+    await login.goto('/login')
+    await expect(login.getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await audit(login, `/login (${scheme})`, info)
+  }
+  await guest.close()
+})
