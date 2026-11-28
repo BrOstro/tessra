@@ -167,12 +167,6 @@ function onDeleted(id: string) {
   selectedId.value = null
 }
 
-async function logout() {
-  await api('/api/v1/auth/logout', { method: 'POST' })
-  useState<Me | null>('me').value = null
-  await navigateTo('/login')
-}
-
 const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)
 
 function fileIcon(f: FileItem) {
@@ -193,42 +187,46 @@ const uploadIcon: Record<UploadStatus, string> = {
 </script>
 
 <template>
-  <div
-    class="min-h-dvh"
+  <UDashboardPanel
+    id="files"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent
     @dragleave="onDragLeave"
     @drop.prevent="onDrop"
   >
-    <header class="flex items-center gap-3 border-b border-default px-4 h-14">
-      <span class="font-semibold">Tessra</span>
-      <div class="ms-auto flex items-center gap-2">
-        <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
-        <UButton icon="i-lucide-upload" @click="picker?.click()">
-          Upload
-        </UButton>
-        <UButton to="/settings" icon="i-lucide-settings" color="neutral" variant="ghost" aria-label="Settings" />
-        <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" aria-label="Sign out" @click="logout" />
-      </div>
-    </header>
+    <template #header>
+      <UDashboardNavbar title="Files">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+        <template #right>
+          <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
+          <UButton icon="i-lucide-upload" @click="picker?.click()">
+            Upload
+          </UButton>
+        </template>
+      </UDashboardNavbar>
 
-    <main class="p-4 space-y-4 max-w-6xl mx-auto">
-      <div class="flex flex-wrap items-center gap-2">
-        <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name" aria-label="Search files" class="flex-1 min-w-48" />
-        <USelect v-model="type" :items="typeOptions" aria-label="File type" class="w-36" />
-        <USelect v-model="sort" :items="sortOptions" aria-label="Sort" class="w-32" />
-        <div class="flex rounded-md border border-default" role="group" aria-label="View">
-          <UButton
-            icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
-            aria-label="Grid view" :aria-pressed="view === 'grid'" @click="view = 'grid'"
-          />
-          <UButton
-            icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
-            aria-label="List view" :aria-pressed="view === 'list'" @click="view = 'list'"
-          />
+      <UDashboardToolbar>
+        <div class="flex flex-wrap items-center gap-2 w-full py-1">
+          <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name" aria-label="Search files" class="flex-1 min-w-48" />
+          <USelect v-model="type" :items="typeOptions" aria-label="File type" class="w-36" />
+          <USelect v-model="sort" :items="sortOptions" aria-label="Sort" class="w-32" />
+          <div class="flex rounded-md border border-default" role="group" aria-label="View">
+            <UButton
+              icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
+              aria-label="Grid view" :aria-pressed="view === 'grid'" @click="view = 'grid'"
+            />
+            <UButton
+              icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
+              aria-label="List view" :aria-pressed="view === 'list'" @click="view = 'list'"
+            />
+          </div>
         </div>
-      </div>
+      </UDashboardToolbar>
+    </template>
 
+    <template #body>
       <ul v-if="uploads.jobs.value.length" class="space-y-2" aria-label="Uploads" data-testid="upload-queue">
         <li v-for="job in uploads.jobs.value" :key="job.id" class="flex items-center gap-3 text-sm">
           <UIcon
@@ -262,7 +260,7 @@ const uploadIcon: Record<UploadStatus, string> = {
           No files match.
         </p>
         <div v-else class="text-muted text-sm py-16 text-center border border-dashed border-default rounded-md">
-          No files yet. Drop files here, paste a screenshot, or <NuxtLink to="/settings" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
+          No files yet. Drop files here, paste a screenshot, or <NuxtLink to="/settings/tokens" class="text-primary underline">create an API token</NuxtLink> to connect ShareX.
         </div>
       </template>
 
@@ -347,21 +345,21 @@ const uploadIcon: Record<UploadStatus, string> = {
           Load more
         </UButton>
       </div>
-    </main>
 
-    <div
-      v-if="dragging"
-      class="fixed inset-0 z-50 grid place-items-center bg-default/80 border-2 border-dashed border-primary pointer-events-none"
-    >
-      <p class="text-lg font-medium">
-        Drop files to upload
-      </p>
-    </div>
+      <div
+        v-if="dragging"
+        class="fixed inset-0 z-50 grid place-items-center bg-default/80 border-2 border-dashed border-primary pointer-events-none"
+      >
+        <p class="text-lg font-medium">
+          Drop files to upload
+        </p>
+      </div>
 
-    <USlideover v-model:open="detailOpen" title="File details" :ui="{ content: 'max-w-lg' }">
-      <template #body>
-        <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
-      </template>
-    </USlideover>
-  </div>
+      <USlideover v-model:open="detailOpen" title="File details" :ui="{ content: 'max-w-lg' }">
+        <template #body>
+          <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
+        </template>
+      </USlideover>
+    </template>
+  </UDashboardPanel>
 </template>
