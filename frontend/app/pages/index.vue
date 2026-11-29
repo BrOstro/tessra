@@ -48,6 +48,18 @@ const breadcrumb = computed(() => [
   ...path(folderId.value).map(f => ({ label: f.name, to: { path: '/', query: { folder: f.id } } })),
 ])
 
+const { tags: allTags, byId: tagsById, refresh: refreshTags } = useTags()
+const tagId = computed(() => typeof route.query.tag === 'string' ? route.query.tag : null)
+const currentTag = computed(() => tagId.value ? tagsById.value.get(tagId.value) ?? null : null)
+const tagOptions = computed(() => [
+  { label: t('files.allTags'), value: 'all' },
+  ...allTags.value.map(tag => ({ label: tag.name, value: tag.id })),
+])
+const tagFilter = computed({
+  get: () => tagId.value ?? 'all',
+  set: v => router.replace({ query: { ...route.query, tag: v === 'all' ? undefined : v, folder: undefined } }),
+})
+
 const files = ref<FileItem[]>([])
 const nextCursor = ref<string | null>(null)
 const loading = ref(false)
@@ -60,7 +72,8 @@ function params(cursor?: string) {
     q: q.value || undefined,
     sort: sort.value === 'newest' ? undefined : sort.value,
     type: type.value === 'all' ? undefined : type.value,
-    folder: folderId.value ?? 'root',
+    folder: tagId.value ? undefined : folderId.value ?? 'root',
+    tag: tagId.value ?? undefined,
     cursor,
   }
 }
@@ -102,10 +115,10 @@ async function loadMore() {
   }
 }
 
-watch([q, sort, type, folderId], load)
-await Promise.all([load(), refreshFolders().catch(() => {})])
+watch([q, sort, type, folderId, tagId], load)
+await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
 
-const filtered = computed(() => !!q.value || type.value !== 'all')
+const filtered = computed(() => !!q.value || type.value !== 'all' || !!tagId.value)
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
 const uploads = useUploads(() => load())
@@ -169,6 +182,7 @@ function onChanged(detail: FileDetail) {
   if (!item) return
   item.name = detail.name
   item.revision = detail.revision
+  item.tags = detail.tags
   item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
 }
 
@@ -358,7 +372,7 @@ async function onFolderDrop(e: DragEvent, id: string | null) {
 function clearFilters() {
   search.value = ''
   q.value = ''
-  router.replace({ query: { ...route.query, q: undefined, type: undefined } })
+  router.replace({ query: { ...route.query, q: undefined, type: undefined, tag: undefined } })
 }
 </script>
 
@@ -372,7 +386,7 @@ function clearFilters() {
     @drop.prevent="onDrop"
   >
     <template #header>
-      <UDashboardNavbar :title="currentFolder?.name ?? t('files.title')" :ui="{ title: 'truncate' }">
+      <UDashboardNavbar :title="currentTag ? t('files.taggedTitle', { name: currentTag.name }) : currentFolder?.name ?? t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -391,6 +405,10 @@ function clearFilters() {
         <div class="flex flex-wrap items-center gap-2 w-full py-1">
           <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="flex-1 min-w-48" />
           <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
+          <USelectMenu
+            v-if="allTags.length" v-model="tagFilter" :items="tagOptions" value-key="value" icon="i-lucide-tag"
+            :aria-label="t('files.tagLabel')" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" data-testid="tag-filter"
+          />
           <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
           <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
             <UButton
@@ -532,6 +550,9 @@ function clearFilters() {
               <th class="text-end font-medium px-3 py-2">
                 {{ t('files.column.size') }}
               </th>
+              <th class="text-start font-medium px-3 py-2 hidden lg:table-cell">
+                {{ t('files.column.tags') }}
+              </th>
               <th class="text-start font-medium px-3 py-2 hidden md:table-cell">
                 {{ t('files.column.uploaded') }}
               </th>
@@ -553,6 +574,19 @@ function clearFilters() {
               </td>
               <td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
                 {{ formatBytes(f.size) }}
+              </td>
+              <td class="px-3 py-2 hidden lg:table-cell max-w-56">
+                <div class="flex flex-wrap gap-1">
+                  <NuxtLink
+                    v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { tag: tag.id } }"
+                    class="max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click.stop
+                  >
+                    <UBadge size="sm" color="neutral" variant="outline" class="max-w-full hover:bg-elevated">
+                      <span class="truncate">{{ tag.name }}</span>
+                    </UBadge>
+                  </NuxtLink>
+                  <span v-if="f.tags.length > 3" class="text-meta text-muted">+{{ f.tags.length - 3 }}</span>
+                </div>
               </td>
               <td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
                 {{ formatDate(f.createdAt) }}
