@@ -232,7 +232,7 @@ const showLocation = computed(() => [...locations.value.values()].some(Boolean))
 
 const countLine = computed(() => {
   if (filtered.value) {
-    if (total.value === null) return ''
+    if (!total.value) return ''
     const matches = t('files.matching', { n: total.value }, total.value)
     return recursive.value ? `${matches} · ${t('files.includingSubfolders')}` : matches
   }
