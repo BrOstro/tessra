@@ -159,6 +159,17 @@ onMounted(() => {
 })
 onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
 
+const treeWide = ref(false)
+let treeQuery: MediaQueryList | undefined
+const onTreeWide = () => { treeWide.value = !!treeQuery?.matches }
+onMounted(() => {
+  treeQuery = window.matchMedia('(min-width: 1024px)')
+  onTreeWide()
+  treeQuery.addEventListener('change', onTreeWide)
+})
+onBeforeUnmount(() => treeQuery?.removeEventListener('change', onTreeWide))
+const treeOpen = ref(false)
+
 const detailOpen = computed({
   get: () => !wide.value && !!selectedId.value,
   set: (v) => { if (!v) selectedId.value = null },
@@ -348,6 +359,27 @@ function clearFilters() {
 
 <template>
   <UDashboardPanel
+    v-if="treeWide"
+    id="folder-tree"
+    :default-size="16"
+    :min-size="12"
+    :max-size="28"
+    resizable
+    :ui="{ body: 'p-2 sm:p-2' }"
+  >
+    <template #header>
+      <UDashboardNavbar :title="t('nav.folders')">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+      </UDashboardNavbar>
+    </template>
+    <template #body>
+      <FilesFolderTree />
+    </template>
+  </UDashboardPanel>
+
+  <UDashboardPanel
     id="files"
     :ui="{ body: uploads.jobs.value.length ? 'pb-40 sm:pb-40' : undefined }"
     @dragenter.prevent="onDragEnter"
@@ -358,7 +390,11 @@ function clearFilters() {
     <template #header>
       <UDashboardNavbar :title="currentFolder?.name ?? t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <UDashboardSidebarCollapse v-if="!treeWide" />
+          <UButton
+            v-if="!treeWide" icon="i-lucide-folder-tree" color="neutral" variant="ghost"
+            :aria-label="t('folders.showTree')" @click="treeOpen = true"
+          />
         </template>
         <template #right>
           <UButton icon="i-lucide-folder-plus" color="neutral" variant="outline" :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create' }">
@@ -568,6 +604,12 @@ function clearFilters() {
           {{ t('files.dropToUpload') }}
         </p>
       </div>
+
+      <USlideover v-if="!treeWide" v-model:open="treeOpen" side="left" :title="t('nav.folders')" :ui="{ content: 'max-w-xs', body: 'p-2 sm:p-2' }">
+        <template #body>
+          <FilesFolderTree @navigate="treeOpen = false" />
+        </template>
+      </USlideover>
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
         <template #body>
