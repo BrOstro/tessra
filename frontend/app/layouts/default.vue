@@ -65,6 +65,34 @@ function openFolder(e: { preventDefault: () => void }, item: FolderNode) {
   navigateTo({ path: '/', query: { folder: item.value } })
 }
 
+const drag = useDragMove()
+const treeDropTarget = ref<string | null>(null)
+let expandTimer: ReturnType<typeof setTimeout> | undefined
+
+function onTreeDragOver(e: DragEvent, item: FolderNode, expanded: boolean) {
+  if (!drag.over(e, item.value)) return
+  if (treeDropTarget.value !== item.value) {
+    treeDropTarget.value = item.value
+    clearTimeout(expandTimer)
+    if (item.children?.length && !expanded) {
+      expandTimer = setTimeout(() => { expandedFolders.value = [...expandedFolders.value, item.value] }, 700)
+    }
+  }
+}
+
+function onTreeDragLeave(item: FolderNode) {
+  if (treeDropTarget.value === item.value) {
+    treeDropTarget.value = null
+    clearTimeout(expandTimer)
+  }
+}
+
+function onTreeDrop(e: DragEvent, destination: string | null) {
+  treeDropTarget.value = null
+  clearTimeout(expandTimer)
+  drag.drop(e, destination)
+}
+
 function rootFolderItems(): NavigationMenuItem[] {
   return children(null).map(f => ({
     value: f.id,
@@ -77,7 +105,7 @@ function rootFolderItems(): NavigationMenuItem[] {
 }
 
 const navItems = (collapsed: boolean): NavigationMenuItem[] => [
-  { label: t('nav.files'), icon: 'i-lucide-files', to: '/', active: route.path === '/' && !route.query.folder, onSelect: () => { open.value = false } },
+  { label: t('nav.files'), icon: 'i-lucide-files', to: '/', slot: 'files' as const, active: route.path === '/' && !route.query.folder, onSelect: () => { open.value = false } },
   {
     value: 'folders',
     label: t('nav.folders'),
@@ -135,6 +163,15 @@ const navItems = (collapsed: boolean): NavigationMenuItem[] => [
       <template #default="{ collapsed }">
         <UDashboardSearchButton :collapsed="collapsed" :label="t('search.button')" class="bg-transparent ring-default" />
         <UNavigationMenu :collapsed="collapsed" :items="navItems(collapsed)" orientation="vertical" tooltip popover :aria-label="t('nav.main')">
+          <template #files-label>
+            <span
+              class="block w-full truncate"
+              :class="{ 'text-primary': treeDropTarget === 'root' }"
+              @dragover="drag.over($event, null) && (treeDropTarget = 'root')"
+              @dragleave="treeDropTarget = null"
+              @drop.prevent.stop="onTreeDrop($event, null)"
+            >{{ t('nav.files') }}</span>
+          </template>
           <template #folders-tree>
             <UTree
               v-model:expanded="expandedFolders"
@@ -145,7 +182,27 @@ const navItems = (collapsed: boolean): NavigationMenuItem[] => [
               class="w-full"
               data-testid="folder-tree"
               @select="openFolder"
-            />
+            >
+              <template #item-wrapper="{ item, expanded, selected, ui }">
+                <button
+                  type="button"
+                  draggable="true"
+                  data-slot="link"
+                  :class="[ui.link({ selected }), treeDropTarget === item.value && 'ring-1 ring-inset ring-primary bg-elevated']"
+                  @dragstart="drag.startFolder($event, item.value)"
+                  @dragend="drag.end()"
+                  @dragover="onTreeDragOver($event, item, expanded)"
+                  @dragleave="onTreeDragLeave(item)"
+                  @drop.prevent.stop="onTreeDrop($event, item.value)"
+                >
+                  <UIcon :name="item.icon ?? (expanded ? 'i-lucide-folder-open' : 'i-lucide-folder')" data-slot="linkLeadingIcon" :class="ui.linkLeadingIcon()" />
+                  <span data-slot="linkLabel" :class="ui.linkLabel()">{{ item.label }}</span>
+                  <span v-if="item.children?.length" data-slot="linkTrailing" :class="ui.linkTrailing()">
+                    <UIcon name="i-lucide-chevron-down" data-slot="linkTrailingIcon" :class="ui.linkTrailingIcon()" />
+                  </span>
+                </button>
+              </template>
+            </UTree>
           </template>
           <template #folders-empty>
             <div class="flex w-full items-start gap-2 rounded-md border border-dashed border-default px-2.5 py-2 text-xs font-normal text-muted" data-testid="folders-empty">
