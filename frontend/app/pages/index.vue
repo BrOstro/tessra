@@ -427,7 +427,7 @@ function clearFilters() {
           <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
           <USelectMenu
             v-if="allTags.length" v-model="tagFilter" :items="tagOptions" value-key="value" icon="i-lucide-tag"
-            :aria-label="t('files.tagLabel')" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" data-testid="tag-filter"
+            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" data-testid="tag-filter"
           />
           <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
           <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
@@ -573,7 +573,7 @@ function clearFilters() {
               <th class="text-end font-medium px-3 py-2">
                 {{ t('files.column.size') }}
               </th>
-              <th class="text-start font-medium px-3 py-2 hidden lg:table-cell">
+              <th class="text-start font-medium px-3 py-2 hidden xl:table-cell">
                 {{ t('files.column.tags') }}
               </th>
               <th class="text-start font-medium px-3 py-2 hidden md:table-cell">
@@ -586,7 +586,7 @@ function clearFilters() {
           </thead>
           <tbody class="divide-y divide-default">
             <tr v-for="f in files" :key="f.id" class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
-              <td class="px-3 py-2 max-w-0 w-1/2">
+              <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
                 <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
                   <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
                   <span class="truncate" :title="f.name">{{ f.name }}</span>
@@ -598,7 +598,7 @@ function clearFilters() {
               <td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
                 {{ formatBytes(f.size) }}
               </td>
-              <td class="px-3 py-2 hidden lg:table-cell max-w-56">
+              <td class="px-3 py-2 hidden xl:table-cell max-w-56">
                 <div class="flex flex-wrap gap-1">
                   <NuxtLink
                     v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { tag: tag.id } }"

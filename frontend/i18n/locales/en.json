@@ -214,7 +214,7 @@
     "undo": "Undo",
     "restoreError": "Could not restore file",
     "allTags": "All tags",
-    "tagLabel": "Filter by tag",
+    "tagLabel": "Tag filter: {tag}",
     "searchTags": "Search tags",
     "taggedTitle": "Tagged “{name}”"
   },

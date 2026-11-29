@@ -293,6 +293,7 @@ function shareState(s: Share): LinkState {
 
       <UFormField :label="t('fileDetail.tags')" :ui="{ label: 'text-muted font-normal' }">
         <UInputMenu
+          :key="file.id"
           v-model="tagModel"
           multiple
           create-item

@@ -19,6 +19,16 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
     await expect(detail.getByText(name, { exact: true })).toBeVisible()
   }
 
+  const other = `e2e-${run}-other.txt`
+  await page.getByTestId('file-input').setInputFiles({ name: other, mimeType: 'text/plain', buffer: Buffer.from('other\n') })
+  await list.getByText(other).click()
+  await expect(detail.getByRole('heading', { name: other })).toBeVisible()
+  await expect(detail.getByText(bug, { exact: true })).toBeHidden()
+  await tags.fill(work)
+  await page.getByRole('option', { name: work, exact: true }).click()
+  await expect(detail.getByText(work, { exact: true })).toBeVisible()
+  await expect(detail.getByText(bug, { exact: true })).toBeHidden()
+
   await page.getByRole('button', { name: 'List view' }).click()
   await list.getByRole('link', { name: bug }).click()
   await expect(page.getByRole('heading', { name: `Tagged “${bug}”` }).or(page.getByText(`Tagged “${bug}”`))).toBeVisible()
@@ -42,7 +52,7 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
   await page.getByRole('button', { name: `Actions for ${bug}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   const del = page.getByRole('dialog', { name: `Delete “${bug}”?` })
-  await expect(del.getByText('The tag is removed from 1 file. The file itself is not changed.')).toBeVisible()
+  await expect(del.getByText('The tag is removed from 2 files. The files themselves are not changed.')).toBeVisible()
   await del.getByRole('button', { name: 'Delete tag' }).click()
   await expect(tagList.getByText(bug)).toBeHidden()
 
