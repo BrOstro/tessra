@@ -1,5 +1,7 @@
 {
   "common": {
+    "today": "Today",
+    "yesterday": "Yesterday",
     "cancel": "Cancel",
     "save": "Save",
     "delete": "Delete",

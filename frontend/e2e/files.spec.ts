@@ -20,7 +20,7 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
   await expect(list.getByText(second)).toBeHidden()
   await expect(list.getByText(first)).toBeVisible()
 
-  await list.getByText(first).click()
+  await list.getByRole('button', { name: first }).click()
   const detail = page.getByTestId('file-detail')
   await expect(detail.getByText('hello from playwright')).toBeVisible()
 
@@ -91,7 +91,7 @@ test('shared links page lists links across files and revokes them', async ({ pag
   await signIn(page)
   const name = `e2e-${Date.now().toString(36)}-shared.txt`
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('shared\n') })
-  await page.getByTestId('file-list').getByText(name).click()
+  await page.getByTestId('file-list').getByRole('button', { name: name }).click()
   await page.getByTestId('file-detail').getByRole('button', { name: 'New link' }).click()
   await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
   await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()

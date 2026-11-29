@@ -12,7 +12,7 @@ test('trash, restore with links kept off, delete forever and empty trash', async
     { name: other, mimeType: 'text/plain', buffer: Buffer.from('trash me too\n') },
   ])
   const list = page.getByTestId('file-list')
-  await list.getByText(name).click()
+  await list.getByRole('button', { name: name }).click()
   const detail = page.getByTestId('file-detail')
   await detail.getByRole('button', { name: 'New link' }).click()
   await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
@@ -26,7 +26,7 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   await expect(detail).toBeHidden()
   expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
 
-  await list.getByText(other).click()
+  await list.getByRole('button', { name: other }).click()
   await detail.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
@@ -50,7 +50,7 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   await expect(otherRow).toBeHidden()
 
   await page.goto('/')
-  await list.getByText(name).click()
+  await list.getByRole('button', { name: name }).click()
   await detail.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await page.goto('/trash')

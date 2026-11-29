@@ -124,6 +124,9 @@ const filtered = computed(() => !!q.value || type.value !== 'all' || !!tagId.val
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
 const uploads = useUploads(() => { load(); refreshFolders().catch(() => {}) })
+const processing = computed(() => filtered.value
+  ? []
+  : uploads.jobs.value.filter(j => (j.status === 'queued' || j.status === 'uploading') && uploads.folderOf(j.id) === folderId.value))
 const picker = ref<HTMLInputElement>()
 
 function onPick(event: Event) {
@@ -504,24 +507,24 @@ function clearFilters() {
         </ol>
       </nav>
 
-      <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div class="flex flex-col gap-4">
         <div class="min-w-0">
-          <h2 class="text-section text-highlighted truncate" data-testid="folder-heading">
+          <h2 class="text-2xl font-semibold text-highlighted truncate" data-testid="folder-heading">
             {{ currentTag ? t('files.taggedTitle', { name: currentTag.name }) : currentFolder?.name ?? t('folders.allFiles') }}
           </h2>
-          <p class="text-meta text-muted tabular-nums">
+          <p class="text-meta text-muted tabular-nums mt-0.5">
             {{ [subfolders.length ? t('folders.count', { n: subfolders.length }, subfolders.length) : null, total !== null ? t('files.count', { n: total }, total) : null].filter(Boolean).join(' · ') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-64" />
-          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
+          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-72" :ui="{ base: 'ring-default' }" />
+          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" :ui="{ base: 'ring-default' }" />
           <USelectMenu
             v-if="allTags.length" v-model="tagFilter" :items="tagOptions" value-key="value" icon="i-lucide-tag"
-            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" data-testid="tag-filter"
+            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" :ui="{ base: 'ring-default' }" data-testid="tag-filter"
           />
-          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
-          <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
+          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" :ui="{ base: 'ring-default' }" />
+          <div class="flex rounded-md border border-default p-0.5 gap-0.5 sm:ms-auto" role="group" :aria-label="t('files.viewLabel')">
             <UButton
               icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
               :aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
@@ -534,15 +537,15 @@ function clearFilters() {
         </div>
       </div>
 
-      <h3 v-if="subfolders.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+      <h3 v-if="subfolders.length && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('nav.folders') }}
       </h3>
       <ul v-if="subfolders.length && !error" class="grid gap-2 grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
         <li
           v-for="folder in subfolders"
           :key="folder.id"
-          class="flex items-center rounded-lg border bg-default"
-          :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+          class="flex items-center rounded-lg border bg-muted transition-colors"
+          :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented hover:bg-elevated/60'"
           draggable="true"
           @dragstart="drag.startFolder($event, folder.id)"
           @dragend="drag.end()"
@@ -563,7 +566,7 @@ function clearFilters() {
         </li>
       </ul>
 
-      <h3 v-if="subfolders.length && files.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+      <h3 v-if="subfolders.length && (files.length || processing.length) && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('files.title') }}
       </h3>
       <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
@@ -577,7 +580,7 @@ function clearFilters() {
         </template>
       </UAlert>
 
-      <template v-else-if="files.length === 0 && !loading && subfolders.length === 0">
+      <template v-else-if="files.length === 0 && !loading && subfolders.length === 0 && processing.length === 0">
         <UEmpty
           v-if="filtered"
           icon="i-lucide-search-x"
@@ -606,27 +609,46 @@ function clearFilters() {
         />
       </template>
 
-      <ul v-else-if="view === 'grid' && files.length" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+      <ul v-else-if="view === 'grid' && (files.length || processing.length)" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+        <li v-for="job in processing" :key="`job-${job.id}`" :aria-label="t('files.uploading', { name: job.name })" aria-busy="true" data-testid="file-processing">
+          <div class="rounded-lg border border-dashed border-accented overflow-hidden bg-default">
+            <div class="relative aspect-[4/3] overflow-hidden bg-elevated/60 grid place-items-center">
+              <UIcon name="i-lucide-loader-circle" class="size-8 text-dimmed animate-spin motion-reduce:animate-none" />
+              <UProgress :model-value="Math.round(job.progress * 100)" size="2xs" class="absolute inset-x-0 bottom-0" :ui="{ base: 'rounded-none' }" />
+            </div>
+            <div class="h-14 px-3 flex flex-col justify-center border-t border-default">
+              <p class="truncate text-muted" :title="job.name">
+                {{ job.name }}
+              </p>
+              <p class="text-meta text-dimmed tabular-nums">
+                {{ formatBytes(job.size) }} · {{ t('uploads.status.uploading') }}
+              </p>
+            </div>
+          </div>
+        </li>
         <li v-for="f in files" :key="f.id">
           <button
-            type="button" class="w-full text-start rounded-lg border overflow-hidden bg-default focus-visible:outline-3"
-            :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+            type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
+            :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented hover:shadow-md'"
             :aria-current="selectedId === f.id || undefined"
             draggable="true"
             @dragstart="drag.startFile($event, f)"
             @click="selectedId = f.id"
           >
-            <div class="aspect-[4/3] bg-elevated grid place-items-center">
-              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-contain">
+            <div class="relative aspect-[4/3] overflow-hidden grid place-items-center transition-colors" :class="selectedId === f.id ? 'bg-primary/10' : 'bg-elevated group-hover:bg-accented/40'">
+              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
               <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
+              <span v-if="selectedId === f.id" class="absolute top-2 end-2 grid place-items-center size-5 rounded-full bg-primary text-inverted shadow-sm">
+                <UIcon name="i-lucide-check" class="size-3.5" />
+              </span>
             </div>
-            <div class="px-3 py-2 flex items-center gap-2 border-t border-default">
+            <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-default" :title="f.name">
+                <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selectedId === f.id }" :title="f.name">
                   {{ f.name }}
                 </p>
-                <p class="text-meta text-muted tabular-nums">
-                  {{ formatBytes(f.size) }}
+                <p class="text-meta text-muted tabular-nums truncate">
+                  {{ formatBytes(f.size) }} · {{ formatDay(f.createdAt) }}
                 </p>
               </div>
               <UIcon
