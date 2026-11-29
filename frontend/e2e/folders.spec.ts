@@ -71,30 +71,67 @@ test('folders: create, upload into, move by dialog, trash and restore together',
   await expect(page.getByTestId('file-list').getByText(file)).toBeVisible()
 })
 
-test('the sidebar lists folders', async ({ page }) => {
-  const name = `e2e-${Date.now().toString(36)}-sidebar`
-  await signIn(page)
-  await page.getByRole('button', { name: 'New folder' }).click()
-  await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(name)
-  await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
-  await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
-
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('link', { name }).click()
-  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Storage' })).toBeVisible()
-})
-
-test('folders: sidebar always offers Create folder', async ({ page }) => {
-  const name = `e2e-${Date.now().toString(36)}-sidebar`
+test('folders page: the tree lists folders and creates top-level ones', async ({ page }) => {
+  const name = `e2e-${Date.now().toString(36)}-tree`
   await signIn(page)
 
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('button', { name: 'Create folder' }).click()
+  const panel = page.getByTestId('folder-tree-panel')
+  await panel.getByRole('button', { name: 'Create folder' }).click()
   const create = page.getByRole('dialog', { name: 'New folder' })
   await create.getByLabel('Name').fill(name)
   await create.getByRole('button', { name: 'Create' }).click()
   await expect(create).toBeHidden()
   await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
-  await expect(nav.getByRole('link', { name })).toBeVisible()
+  const tree = panel.getByRole('tree', { name: 'Folders' })
+  await expect(tree.getByRole('treeitem', { name })).toHaveAttribute('aria-selected', 'true')
+
+  await panel.getByRole('button', { name: 'All files' }).click()
+  await expect(page.getByTestId('breadcrumb')).toBeHidden()
+  await tree.getByRole('treeitem', { name }).click()
+  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
+})
+
+test('folders page: drag files and folders onto the tree', async ({ page }) => {
+  const run = Date.now().toString(36)
+  const target = `e2e-${run}-drop`
+  const inner = `e2e-${run}-inner`
+  const file = `e2e-${run}-dragged.txt`
+  await signIn(page)
+
+  for (const name of [target, inner]) {
+    await page.getByRole('button', { name: 'New folder' }).click()
+    await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(name)
+    await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
+    await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
+  }
+  await page.getByTestId('file-input').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('drag me\n') })
+  const list = page.getByTestId('file-list')
+  await expect(list.getByText(file)).toBeVisible()
+
+  const panel = page.getByTestId('folder-tree-panel')
+  const tree = panel.getByRole('tree', { name: 'Folders' })
+  await list.getByText(file).dragTo(tree.getByRole('treeitem', { name: target }))
+  await expect(page.getByText(`Moved to ${target}`, { exact: true })).toBeVisible()
+  await expect(list.getByText(file)).toBeHidden()
+
+  await tree.getByRole('treeitem', { name: inner }).dragTo(tree.getByRole('treeitem', { name: target }))
+  await expect(page.getByTestId('folder-list').getByRole('link', { name: inner })).toBeHidden()
+  await tree.getByRole('treeitem', { name: target }).click()
+  await expect(page.getByTestId('folder-list').getByRole('link', { name: inner })).toBeVisible()
+  await expect(list.getByText(file)).toBeVisible()
+
+  await list.getByText(file).dragTo(panel.getByRole('button', { name: 'All files' }))
+  await expect(page.getByText('Moved to Files', { exact: true })).toBeVisible()
+  await expect(list.getByText(file)).toBeHidden()
+})
+
+test('folders page: the tree opens in a panel on small screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  await expect(page.getByTestId('folder-tree-panel')).toBeHidden()
+  await page.getByRole('button', { name: 'Show folders' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Folders' })
+  await expect(sheet.getByRole('button', { name: 'All files' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'All files' }).click()
+  await expect(sheet).toBeHidden()
 })

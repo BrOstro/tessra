@@ -75,8 +75,6 @@
     "main": "Main",
     "files": "Files",
     "folders": "Folders",
-    "createFolder": "Create folder",
-    "foldersEmpty": "No folders yet. Create one to organize your files.",
     "shares": "Shared links",
     "trash": "Trash",
     "settings": "Settings",
@@ -543,6 +541,10 @@
     "folderRestoredHelp": "Its files are private now. Create new links to share them again."
   },
   "folders": {
+    "allFiles": "All files",
+    "treeEmpty": "No folders yet. Create one to organize your files.",
+    "createTopLevel": "Create folder",
+    "showTree": "Show folders",
     "new": "New folder",
     "newTitle": "New folder",
     "create": "Create",
