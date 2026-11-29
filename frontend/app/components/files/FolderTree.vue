@@ -102,8 +102,8 @@ const rowDrop = 'bg-primary/10 ring-1 ring-inset ring-primary'
       <h2 class="flex-1 text-xs font-medium text-muted">
         {{ t('nav.folders') }}
       </h2>
-      <UTooltip :text="t('folders.new')">
-        <UButton icon="i-lucide-folder-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.new')" @click="emit('create', currentId)" />
+      <UTooltip :text="t('folders.createTopLevel')">
+        <UButton icon="i-lucide-folder-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.createTopLevel')" @click="emit('create', null)" />
       </UTooltip>
     </div>
 
@@ -140,6 +140,7 @@ const rowDrop = 'bg-primary/10 ring-1 ring-inset ring-primary'
             <div
               draggable="true"
               :data-folder-id="item.value"
+              :data-menu="contextFolder?.id === item.value ? 'open' : undefined"
               :class="[row, 'group', isSelected ? rowSelected : rowIdle, dropTarget === item.value && rowDrop]"
               @dragstart="drag.startFolder($event, item.value)"
               @dragend="drag.end()"
@@ -158,8 +159,7 @@ const rowDrop = 'bg-primary/10 ring-1 ring-inset ring-primary'
               <UDropdownMenu v-if="byId.get(item.value)" :items="menu(byId.get(item.value)!)" :content="{ align: 'start' }">
                 <UButton
                   icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" tabindex="-1"
-                  class="size-5 p-0 justify-center shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 data-[state=open]:opacity-100"
-                  :class="{ 'opacity-100': contextFolder?.id === item.value }"
+                  class="size-5 p-0 justify-center shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 pointer-fine:data-[state=open]:opacity-100 pointer-fine:group-data-[menu=open]:opacity-100"
                   :aria-label="t('folders.actionsFor', { name: item.label })"
                   @click.stop @keydown.stop
                 />

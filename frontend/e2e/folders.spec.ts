@@ -77,7 +77,7 @@ test('folders page: the tree lists folders and creates top-level ones', async ({
   await signIn(page)
 
   const panel = page.getByTestId('folder-tree-panel')
-  await panel.getByRole('button', { name: 'New folder' }).click()
+  await panel.getByRole('button', { name: 'New top-level folder' }).click()
   const create = page.getByRole('dialog', { name: 'New folder' })
   await create.getByLabel('Name').fill(name)
   await create.getByRole('button', { name: 'Create' }).click()
@@ -145,7 +145,7 @@ test('folders page: the explorer collapses, resizes and creates subfolders from 
   await signIn(page)
   const panel = page.getByTestId('folder-tree-panel')
 
-  await panel.getByRole('button', { name: 'New folder' }).click()
+  await panel.getByRole('button', { name: 'New top-level folder' }).click()
   await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(parent)
   await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
   const tree = panel.getByRole('tree', { name: 'Folders' })
