@@ -29,9 +29,10 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
   await expect(detail.getByText(work, { exact: true })).toBeVisible()
   await expect(detail.getByText(bug, { exact: true })).toBeHidden()
 
+  await page.getByRole('button', { name: 'Close uploads' }).click()
   await page.getByRole('button', { name: 'List view' }).click()
   await list.getByRole('link', { name: bug }).click()
-  await expect(page.getByRole('heading', { name: `Tagged “${bug}”` }).or(page.getByText(`Tagged “${bug}”`))).toBeVisible()
+  await expect(page.getByTestId('folder-heading')).toHaveText(`Tagged “${bug}”`)
   await expect(list.getByText(file)).toBeVisible()
 
   await page.goto('/settings/tags')
