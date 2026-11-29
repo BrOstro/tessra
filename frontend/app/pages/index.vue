@@ -859,6 +859,9 @@ async function undoTrash(ids: string[]) {
 const bulkMenu = computed(() => [[
   { label: t('bulk.selectLoaded', { n: files.value.length }, files.value.length), icon: 'i-lucide-check-check', onSelect: () => selection.selectAll() },
   { label: t('bulk.clear'), icon: 'i-lucide-x', kbds: ['escape'], onSelect: () => selection.clear() },
+], [
+  { label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
+  { label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
 ]])
 </script>
 
@@ -880,7 +883,7 @@ const bulkMenu = computed(() => [[
           </UTooltip>
         </template>
         <template #right>
-          <div v-if="multi" class="flex items-center gap-1" role="toolbar" :aria-label="t('bulk.toolbar')" data-testid="bulk-bar">
+          <div v-if="selection.size.value" class="flex items-center gap-1" role="toolbar" :aria-label="t('bulk.toolbar')" data-testid="bulk-bar">
             <span class="px-2 text-sm font-medium text-highlighted tabular-nums whitespace-nowrap" data-testid="bulk-count" aria-live="polite">
               {{ t('bulk.selected', { n: selection.size.value }, selection.size.value) }}
             </span>
@@ -906,7 +909,7 @@ const bulkMenu = computed(() => [[
                 </UCommandPalette>
               </template>
             </UPopover>
-            <UButton icon="i-lucide-trash-2" color="error" variant="ghost" :disabled="bulkBusy" :aria-label="t('fileDetail.moveToTrash')" data-testid="bulk-trash" @click="bulkTrashOpen = true">
+            <UButton icon="i-lucide-trash-2" color="error" variant="ghost" :disabled="bulkBusy" :aria-label="t('common.delete')" data-testid="bulk-trash" @click="bulkTrashOpen = true">
               <span class="hidden md:inline">{{ t('common.delete') }}</span>
             </UButton>
             <UDropdownMenu :items="bulkMenu" :content="{ align: 'end' }">
