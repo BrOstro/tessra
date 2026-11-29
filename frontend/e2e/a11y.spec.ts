@@ -91,7 +91,7 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   }
   await phone.close()
 
-  const guest = await browser.newContext()
+  const guest = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   const login = await guest.newPage()
   for (const scheme of ['light', 'dark'] as const) {
     await login.emulateMedia({ colorScheme: scheme })
