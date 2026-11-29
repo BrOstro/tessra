@@ -540,7 +540,7 @@ function clearFilters() {
       <h3 v-if="subfolders.length && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('nav.folders') }}
       </h3>
-      <ul v-if="subfolders.length && !error" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
+      <ul v-if="subfolders.length && !error" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
         <li
           v-for="folder in subfolders"
           :key="folder.id"
@@ -613,7 +613,7 @@ function clearFilters() {
         />
       </template>
 
-      <ul v-else-if="view === 'grid' && (files.length || processing.length)" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]" data-testid="file-list">
+      <ul v-else-if="view === 'grid' && (files.length || processing.length)" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="file-list">
         <li v-for="job in processing" :key="`job-${job.id}`" :aria-label="t('files.uploading', { name: job.name })" aria-busy="true" data-testid="file-processing">
           <div class="rounded-lg border border-dashed border-accented overflow-hidden bg-default">
             <div class="relative aspect-[4/3] overflow-hidden bg-elevated/60 grid place-items-center">
