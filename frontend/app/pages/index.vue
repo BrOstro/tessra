@@ -1175,9 +1175,12 @@ const bulkMenu = computed(() => [[
           <UCheckbox
             :model-value="selection.has(f.id)"
             :aria-label="t('bulk.selectFile', { name: f.name })"
-            class="absolute top-2 start-2 z-10"
+            class="absolute top-1 start-1 z-10"
             :class="selection.has(f.id) || multi ? '' : 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100'"
-            :ui="{ base: 'bg-default shadow-xs' }"
+            :ui="{
+              base: 'relative size-6 ring-0 bg-transparent before:absolute before:inset-1 before:rounded-sm before:bg-default before:shadow-xs before:ring before:ring-inset before:ring-accented',
+              indicator: 'relative size-4 m-1 rounded-sm',
+            }"
             data-testid="file-check"
             @click.capture="checkShift = $event.shiftKey"
             @update:model-value="onCheck(f.id)"
