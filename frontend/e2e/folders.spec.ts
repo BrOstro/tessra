@@ -34,6 +34,7 @@ test('folders: create, upload into, move by dialog, trash and restore together',
 
   await page.getByTestId('breadcrumb').getByRole('link', { name: 'Files' }).click()
   await expect(page.getByTestId('breadcrumb')).toBeHidden()
+  await expect(folders.getByRole('link', { name: parent })).toContainText('1 file')
   await page.getByRole('button', { name: `Actions for ${parent}` }).click()
   await page.getByRole('menuitem', { name: 'Move' }).click()
   const move = page.getByRole('dialog', { name: 'Move to' })
@@ -76,19 +77,20 @@ test('folders page: the tree lists folders and creates top-level ones', async ({
   await signIn(page)
 
   const panel = page.getByTestId('folder-tree-panel')
-  await panel.getByRole('button', { name: 'Create folder' }).click()
+  await panel.getByRole('button', { name: 'New folder' }).click()
   const create = page.getByRole('dialog', { name: 'New folder' })
   await create.getByLabel('Name').fill(name)
   await create.getByRole('button', { name: 'Create' }).click()
   await expect(create).toBeHidden()
-  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
   const tree = panel.getByRole('tree', { name: 'Folders' })
+  await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
+  await tree.getByRole('treeitem', { name }).click()
+  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
   await expect(tree.getByRole('treeitem', { name })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('folder-heading')).toHaveText(name)
 
   await panel.getByRole('button', { name: 'All files' }).click()
   await expect(page.getByTestId('breadcrumb')).toBeHidden()
-  await tree.getByRole('treeitem', { name }).click()
-  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
 })
 
 test('folders page: drag files and folders onto the tree', async ({ page }) => {
@@ -134,4 +136,38 @@ test('folders page: the tree opens in a panel on small screens', async ({ page }
   await expect(sheet.getByRole('button', { name: 'All files' })).toBeVisible()
   await sheet.getByRole('button', { name: 'All files' }).click()
   await expect(sheet).toBeHidden()
+})
+
+test('folders page: the explorer collapses, resizes and creates subfolders from its menu', async ({ page }) => {
+  const run = Date.now().toString(36)
+  const parent = `e2e-${run}-menu`
+  const child = `e2e-${run}-menu-child`
+  await signIn(page)
+  const panel = page.getByTestId('folder-tree-panel')
+
+  await panel.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(parent)
+  await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
+  const tree = panel.getByRole('tree', { name: 'Folders' })
+  await tree.getByRole('treeitem', { name: parent }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'New subfolder' }).click()
+  await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(child)
+  await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
+  await tree.getByRole('treeitem', { name: parent }).click()
+  await expect(page.getByTestId('folder-list').getByRole('link', { name: child })).toBeVisible()
+  await expect(tree.getByRole('treeitem', { name: child })).toBeVisible()
+
+  const handle = page.getByRole('separator', { name: 'Resize folders panel' })
+  const before = (await panel.boundingBox())!.width
+  await handle.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  expect((await panel.boundingBox())!.width).toBeGreaterThan(before)
+
+  await page.getByRole('button', { name: 'Hide folders' }).click()
+  await expect(panel).toBeHidden()
+  await page.reload()
+  await expect(panel).toBeHidden()
+  await page.getByRole('button', { name: 'Show folders' }).click()
+  await expect(panel).toBeVisible()
 })

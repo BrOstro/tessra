@@ -42,7 +42,8 @@ public static class FileEndpoints
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
-    public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor);
+    /// <param name="Total">How many files match the filters; only on the first page.</param>
+    public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
     private static readonly string[] Sorts = ["newest", "oldest", "name", "size"];
     private static readonly string[] Types = ["image", "video", "audio", "document"];
@@ -106,6 +107,7 @@ public static class FileEndpoints
             "document" => query.Where(f => f.MimeType == "application/pdf" || f.MimeType.StartsWith("text/")),
             _ => query,
         };
+        int? total = after is null ? await query.CountAsync(ct) : null;
         query = FileCursor.Apply(query, sort, after);
 
         var now = DateTime.UtcNow;
@@ -137,7 +139,8 @@ public static class FileEndpoints
                 r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId, r.Tags,
                 ContentPath(r.Id),
                 r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}")))],
-            next));
+            next,
+            total));
     }
 
     private static string EscapeLike(string value) =>

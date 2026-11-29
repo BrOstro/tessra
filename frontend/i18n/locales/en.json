@@ -216,7 +216,8 @@
     "allTags": "All tags",
     "tagLabel": "Tag filter: {tag}",
     "searchTags": "Search tags",
-    "taggedTitle": "Tagged “{name}”"
+    "taggedTitle": "Tagged “{name}”",
+    "count": "No files | {n} file | {n} files"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -566,7 +567,11 @@
     "linksOff": "Share links to files inside stop working now and stay off even if you restore the folder.",
     "trashed": "Folder moved to trash",
     "deleted": "Folder deleted",
-    "deleteError": "Could not delete folder"
+    "deleteError": "Could not delete folder",
+    "newSubfolder": "New subfolder",
+    "hideTree": "Hide folders",
+    "resize": "Resize folders panel",
+    "count": "No folders | {n} folder | {n} folders"
   },
   "move": {
     "action": "Move",
