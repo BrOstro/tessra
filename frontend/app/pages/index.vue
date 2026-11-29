@@ -218,6 +218,7 @@ async function patchQuery(patch: QueryPatch) {
 const selection = useFileSelection(() => files.value.map(f => f.id))
 const extras = ref(new Map<string, FileItem>())
 const checkMode = ref(false)
+const inspectorOpen = ref(true)
 const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
 const selectedId = computed({
   get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
@@ -232,9 +233,11 @@ const selectedFiles = computed(() => {
 watch(routeFile, (id) => {
   if (writingQuery) return
   checkMode.value = false
+  inspectorOpen.value = true
   if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
   else if (!id && selection.size.value === 1) selection.clear()
 }, { immediate: true })
+watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
 async function pruneSelection() {
@@ -411,8 +414,8 @@ onMounted(() => {
 onBeforeUnmount(() => gutterObserver?.disconnect())
 
 const detailOpen = computed({
-  get: () => !wide.value && !!selectedId.value && !checkMode.value,
-  set: (v) => { if (!v) selectedId.value = null },
+  get: () => !wide.value && !!selectedId.value && !checkMode.value && inspectorOpen.value,
+  set: (v) => { inspectorOpen.value = v },
 })
 
 function onChanged(detail: FileDetail) {
@@ -471,6 +474,7 @@ function closePreview() {
 }
 function previewDetails(id: string) {
   selection.only(id)
+  inspectorOpen.value = true
   patchQuery({ preview: undefined })
 }
 
@@ -479,6 +483,7 @@ let lastClick: { id: string, at: number } | null = null
 function onItemClick(e: MouseEvent, f: FileItem) {
   if (spaceDown || e.detail > 1) return
   checkMode.value = false
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey) inspectorOpen.value = true
   lastClick = { id: f.id, at: e.timeStamp }
   selection.click(e, f.id)
 }
@@ -555,7 +560,10 @@ function onKeydown(e: KeyboardEvent) {
       next.focus()
       next.scrollIntoView({ block: 'nearest' })
       if (e.shiftKey) selection.range(nextId, mod)
-      else if (!mod) selection.only(nextId)
+      else if (!mod) {
+        selection.only(nextId)
+        inspectorOpen.value = true
+      }
     }
     else {
       return
@@ -804,24 +812,34 @@ async function bulkUntag(tag: Tag) {
 const tagGroups = computed(() => {
   const term = tagSearch.value.trim()
   const exact = allTags.value.some(tag => tag.name.toLocaleLowerCase() === term.toLocaleLowerCase())
+  const states = allTags.value.map(tag => ({ tag, state: tagState(tag.id) }))
+  const pick = (action: () => void) => () => {
+    tagMenuOpen.value = false
+    action()
+  }
   return [
     ...(term && !exact
-      ? [{ id: 'create', ignoreFilter: true, items: [{ label: t('bulk.createTag', { name: term }), icon: 'i-lucide-plus', onSelect: () => { tagMenuOpen.value = false; bulkTag(term) } }] }]
+      ? [{ id: 'create', ignoreFilter: true, items: [{ label: t('bulk.createTag', { name: term }), icon: 'i-lucide-plus', onSelect: pick(() => bulkTag(term)) }] }]
       : []),
     {
-      id: 'tags',
-      items: allTags.value.map((tag) => {
-        const state = tagState(tag.id)
-        return {
-          label: tag.name,
-          icon: state === 'all' ? 'i-lucide-square-check' : state === 'some' ? 'i-lucide-square-minus' : 'i-lucide-square',
-          onSelect: () => {
-            tagMenuOpen.value = false
-            if (state === 'all') bulkUntag(tag)
-            else bulkTag(tag.name)
-          },
-        }
-      }),
+      id: 'add',
+      label: t('bulk.addTag'),
+      items: states.filter(s => s.state !== 'all').map(({ tag, state }) => ({
+        label: tag.name,
+        icon: 'i-lucide-plus',
+        suffix: state === 'some' ? t('bulk.onSome') : undefined,
+        onSelect: pick(() => bulkTag(tag.name)),
+      })),
+    },
+    {
+      id: 'remove',
+      label: t('bulk.removeTag'),
+      items: states.filter(s => s.state !== 'none').map(({ tag, state }) => ({
+        label: tag.name,
+        icon: 'i-lucide-minus',
+        suffix: state === 'all' ? t('bulk.onAll') : t('bulk.onSome'),
+        onSelect: pick(() => bulkUntag(tag)),
+      })),
     },
   ]
 })
@@ -862,6 +880,8 @@ const bulkMenu = computed(() => [[
 ], [
   { label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
   { label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
+], [
+  { label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])
 </script>
 
@@ -891,8 +911,8 @@ const bulkMenu = computed(() => [[
               <span class="hidden md:inline">{{ t('move.action') }}</span>
             </UButton>
             <UPopover v-model:open="tagMenuOpen" :content="{ align: 'end' }">
-              <UButton icon="i-lucide-tag" color="neutral" variant="ghost" :disabled="bulkBusy" :aria-label="t('bulk.tags')" data-testid="bulk-tag">
-                <span class="hidden md:inline">{{ t('bulk.tags') }}</span>
+              <UButton icon="i-lucide-tags" color="neutral" variant="ghost" :disabled="bulkBusy" :aria-label="t('bulk.manageTags')" data-testid="bulk-tag">
+                <span class="hidden md:inline">{{ t('bulk.manageTags') }}</span>
               </UButton>
               <template #content>
                 <UCommandPalette
@@ -909,11 +929,8 @@ const bulkMenu = computed(() => [[
                 </UCommandPalette>
               </template>
             </UPopover>
-            <UButton icon="i-lucide-trash-2" color="error" variant="ghost" :disabled="bulkBusy" :aria-label="t('common.delete')" data-testid="bulk-trash" @click="bulkTrashOpen = true">
-              <span class="hidden md:inline">{{ t('common.delete') }}</span>
-            </UButton>
             <UDropdownMenu :items="bulkMenu" :content="{ align: 'end' }">
-              <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('bulk.moreActions')" />
+              <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('bulk.moreActions')" data-testid="bulk-more" />
             </UDropdownMenu>
             <UTooltip :text="t('bulk.clear')" :kbds="['escape']">
               <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('bulk.clear')" data-testid="bulk-clear" @click="selection.clear()" />
@@ -1304,7 +1321,7 @@ const bulkMenu = computed(() => [[
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
         <template #content>
-          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" @preview="openPreview(selectedId)" />
+          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
         </template>
       </USlideover>
 
@@ -1386,7 +1403,7 @@ const bulkMenu = computed(() => [[
   </UDashboardPanel>
 
   <UDashboardPanel
-    v-if="wide && (selectedId || multi)"
+    v-if="wide && inspectorOpen && (selectedId || multi)"
     id="file-inspector"
     :default-size="22.5"
     :min-size="20"
@@ -1395,8 +1412,8 @@ const bulkMenu = computed(() => [[
     :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0' }"
   >
     <template #body>
-      <FilesSelectionSummary v-if="multi" :files="selectedFiles" :count="selection.size.value" @clear="selection.clear()" />
-      <FileDetail v-else-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" @preview="openPreview(selectedId)" />
+      <FilesSelectionSummary v-if="multi" :files="selectedFiles" :count="selection.size.value" @close="inspectorOpen = false" @remove="selection.toggle($event)" />
+      <FileDetail v-else-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
     </template>
   </UDashboardPanel>
 </template>

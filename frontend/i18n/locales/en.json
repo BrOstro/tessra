@@ -644,7 +644,6 @@
     "dragCount": "{n} file | {n} files",
     "partial": "{ok} done, {failed} couldn't be changed. It may have been moved or deleted elsewhere. | {ok} done, {failed} couldn't be changed. They may have been moved or deleted elsewhere.",
     "error": "Could not update the selection",
-    "tags": "Tags",
     "tagSearch": "Add or remove a tag…",
     "noTags": "No tags yet. Type a name to create one.",
     "createTag": "Create tag “{name}”",
@@ -665,9 +664,17 @@
     "restored": "Restored {n} item | Restored {n} items",
     "deletedForGood": "Deleted {n} item for good | Deleted {n} items for good",
     "trashDeleteBody": "The selected item will be deleted from storage. This can't be undone. | The {n} selected items will be deleted from storage. This can't be undone.",
-    "sharedLabel": "Shared",
-    "sharedCount": "{n} file has an active link | {n} files have active links",
-    "andMore": "and {n} more"
+    "andMore": "and {n} more",
+    "manageTags": "Manage tags",
+    "addTag": "Add to selected files",
+    "removeTag": "Remove from selected files",
+    "onAll": "On all",
+    "onSome": "On some",
+    "summaryTitle": "Selected files",
+    "totalSize": "Total size",
+    "sharing": "Sharing",
+    "sharedOf": "{n} of {total} file shared | {n} of {total} files shared",
+    "deselect": "Remove {name} from the selection"
   },
   "preview": {
     "title": "Preview",
