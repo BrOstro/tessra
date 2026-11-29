@@ -268,7 +268,9 @@
     "addTag": "Add tags…",
     "tagError": "Could not update tags",
     "actions": "File actions",
-    "showRevoked": "Show revoked links ({n})"
+    "showRevoked": "Show revoked links ({n})",
+    "hideRevoked": "Hide revoked links",
+    "openPreview": "Open full-screen preview"
   },
   "tokens": {
     "title": "API tokens",

@@ -85,6 +85,7 @@ function onCreateTag(name: string) {
 const activeShares = computed(() => file.value?.shares.filter(s => s.active) ?? [])
 const shares = computed(() => [...(file.value?.shares ?? [])].reverse())
 const showRevoked = ref(false)
+const viewerOpen = ref(false)
 const revokedCount = computed(() => shares.value.filter(s => s.revokedAt).length)
 const visibleShares = computed(() => showRevoked.value ? shares.value : shares.value.filter(s => !s.revokedAt))
 watch(() => props.id, () => { showRevoked.value = false })
@@ -227,11 +228,6 @@ const actions = computed(() => [
     { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },
   ],
 ])
-
-function shareState(s: Share): LinkState {
-  if (s.revokedAt) return 'revoked'
-  return s.active ? 'active' : 'expired'
-}
 </script>
 
 <template>
@@ -247,9 +243,11 @@ function shareState(s: Share): LinkState {
         </UButton>
       </form>
       <template v-else>
-        <h2 class="flex-1 min-w-0 truncate font-semibold text-highlighted" :title="file?.name" data-testid="file-name">
-          {{ file?.name ?? t('files.detailsTitle') }}
-        </h2>
+        <UTooltip :text="file?.name" :disabled="!file" :content="{ align: 'start' }" class="flex-1 min-w-0">
+          <h2 class="flex-1 min-w-0 truncate font-semibold text-highlighted" data-testid="file-name">
+            {{ file?.name ?? t('files.detailsTitle') }}
+          </h2>
+        </UTooltip>
         <UDropdownMenu v-if="file" :items="actions" :content="{ align: 'end' }">
           <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" :aria-label="t('fileDetail.actions')" />
         </UDropdownMenu>
@@ -270,7 +268,15 @@ function shareState(s: Share): LinkState {
       </UAlert>
 
       <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
-        <img v-if="kind === 'image'" :src="file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
+        <button
+          v-if="kind === 'image'" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          :aria-label="t('fileDetail.openPreview')" @click="viewerOpen = true"
+        >
+          <img :src="file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
+          <span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
+            <UIcon name="i-lucide-maximize-2" class="size-4" />
+          </span>
+        </button>
         <video v-else-if="kind === 'video'" :src="file.contentUrl" controls preload="metadata" class="max-h-[280px] w-full" />
         <audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
         <pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
@@ -285,7 +291,7 @@ function shareState(s: Share): LinkState {
 
       <div class="flex gap-2">
         <UButton
-          v-if="activeShares[0]" icon="i-lucide-link" color="neutral" variant="outline" class="flex-1 justify-center"
+          v-if="activeShares[0]" icon="i-lucide-link" color="neutral" variant="soft" class="flex-1 justify-center"
           @click="copy(activeShares[0].url)"
         >
           {{ t('fileDetail.copyLink') }}
@@ -329,26 +335,24 @@ function shareState(s: Share): LinkState {
             {{ file.originalName }}
           </dd>
         </template>
-        <dt class="text-muted self-center">
-          {{ t('fileDetail.tags') }}
-        </dt>
-        <dd>
-          <UInputMenu
-            :key="file.id"
-            v-model="tagModel"
-            multiple
-            create-item
-            :items="tagItems"
-            :loading="tagBusy"
-            :placeholder="t('fileDetail.addTag')"
-            :aria-label="t('fileDetail.tags')"
-            size="sm"
-            class="w-full"
-            data-testid="file-tags"
-            @create="onCreateTag"
-          />
-        </dd>
+
       </dl>
+
+      <UFormField :label="t('fileDetail.tags')" :ui="{ label: 'text-muted font-normal' }">
+        <UInputMenu
+          :key="file.id"
+          v-model="tagModel"
+          multiple
+          create-item
+          :items="tagItems"
+          :loading="tagBusy"
+          :placeholder="t('fileDetail.addTag')"
+          :aria-label="t('fileDetail.tags')"
+          class="w-full"
+          data-testid="file-tags"
+          @create="onCreateTag"
+        />
+      </UFormField>
 
       <USeparator />
 
@@ -368,19 +372,16 @@ function shareState(s: Share): LinkState {
         <ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
           <li v-for="s in visibleShares" :key="s.id" class="p-2 flex items-center gap-2">
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <UBadge size="sm" variant="subtle" :color="linkStatus[shareState(s)].color" :icon="linkStatus[shareState(s)].icon">
-                  {{ t(`common.status.${shareState(s)}`) }}
-                </UBadge>
-                <code class="text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
-              </div>
-              <p class="text-meta text-muted mt-1 tabular-nums">
-                {{ t('fileDetail.created', { date: formatDate(s.createdAt) }) }}
+              <code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
+              <p class="text-meta text-muted mt-0.5 tabular-nums">
                 <template v-if="s.revokedAt">
-                  · {{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
+                  {{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
                 </template>
                 <template v-else-if="s.expiresAt">
-                  · {{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
+                  {{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
+                </template>
+                <template v-else>
+                  {{ t('fileDetail.expiry.never') }}
                 </template>
               </p>
             </div>
@@ -390,7 +391,13 @@ function shareState(s: Share): LinkState {
             </template>
           </li>
         </ul>
-        <USwitch v-if="revokedCount" v-model="showRevoked" size="sm" :label="t('fileDetail.showRevoked', { n: revokedCount })" />
+        <UButton
+          v-if="revokedCount" color="neutral" variant="link" size="xs" class="self-start px-0"
+          :trailing-icon="showRevoked ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          :aria-expanded="showRevoked" @click="showRevoked = !showRevoked"
+        >
+          {{ showRevoked ? t('fileDetail.hideRevoked') : t('fileDetail.showRevoked', { n: revokedCount }) }}
+        </UButton>
       </section>
     </div>
     <div v-else class="py-10 grid place-items-center">
@@ -398,6 +405,11 @@ function shareState(s: Share): LinkState {
     </div>
 
     <template v-if="file">
+      <UModal v-model:open="viewerOpen" fullscreen :title="file.name" :ui="{ body: 'p-4 sm:p-8 grid place-items-center bg-elevated' }">
+        <template #body>
+          <img :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full object-contain">
+        </template>
+      </UModal>
     <FilesMoveDialog v-model:open="moveOpen" :title="t('move.title')" :description="file.name" :current-id="file.folderId" :busy="moving" @select="moveTo" />
 
     <UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">

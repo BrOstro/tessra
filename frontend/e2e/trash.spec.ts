@@ -44,8 +44,8 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   await page.getByRole('link', { name: 'Open' }).click()
   await expect(detail.getByTestId('file-name')).toHaveText(name)
   await expect(detail.getByTestId('share-list')).toBeHidden()
-  await detail.getByRole('switch', { name: 'Show revoked links (1)' }).click()
-  await expect(detail.getByTestId('share-list').getByText('Revoked', { exact: true })).toBeVisible()
+  await detail.getByRole('button', { name: 'Show revoked links (1)' }).click()
+  await expect(detail.getByTestId('share-list').getByText(/^Revoked /)).toBeVisible()
   expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
 
   await page.goto('/trash')

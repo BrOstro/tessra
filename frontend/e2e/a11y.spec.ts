@@ -70,6 +70,12 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
     await audit(page, `share dialog (${scheme})`, info)
     await page.keyboard.press('Escape')
 
+    await detail.getByRole('button', { name: 'Open full-screen preview' }).click()
+    await expect(page.getByRole('dialog', { name })).toBeVisible()
+    await audit(page, `image preview (${scheme})`, info)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name })).toBeHidden()
+
     await detail.getByRole('button', { name: 'File actions' }).click()
 
     await page.getByRole('menuitem', { name: 'Move' }).click()
