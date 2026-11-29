@@ -80,7 +80,7 @@ test('the sidebar lists folders', async ({ page }) => {
   await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('link', { name }).click()
+  await nav.getByRole('tree', { name: 'Folders' }).getByRole('treeitem', { name }).click()
   await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Storage' })).toBeVisible()
 })
@@ -96,5 +96,5 @@ test('folders: sidebar always offers Create folder', async ({ page }) => {
   await create.getByRole('button', { name: 'Create' }).click()
   await expect(create).toBeHidden()
   await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
-  await expect(nav.getByRole('link', { name })).toBeVisible()
+  await expect(nav.getByRole('treeitem', { name })).toHaveAttribute('aria-selected', 'true')
 })
