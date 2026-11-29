@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { TreeItem } from '@nuxt/ui'
+import type { ContextMenuItem, TreeItem } from '@nuxt/ui'
 
-const emit = defineEmits<{ navigate: [] }>()
+const props = defineProps<{ menu: (folder: Folder) => ContextMenuItem[][] }>()
+const emit = defineEmits<{ navigate: [], create: [parentId: string | null] }>()
 
 const { t } = useI18n()
 const route = useRoute()
-const toast = useToast()
-const { folders, loaded, children, path, create } = useFolders()
+const { folders, loaded, byId, children, path } = useFolders()
 const drag = useDragMove()
 
 type FolderNode = TreeItem & { value: string, children?: FolderNode[] }
@@ -20,7 +20,7 @@ function nodes(parentId: string | null): FolderNode[] {
 
 const tree = computed(() => nodes(null))
 const currentId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
-const atRoot = computed(() => !currentId.value && !route.query.tag)
+const atRoot = computed(() => !currentId.value)
 
 function find(list: FolderNode[], id: string): FolderNode | undefined {
   for (const node of list) {
@@ -44,6 +44,16 @@ function go(folder: string | null) {
 function onSelect(e: { preventDefault: () => void }, item: FolderNode) {
   e.preventDefault()
   go(item.value)
+}
+
+const contextFolder = ref<Folder | null>(null)
+const contextItems = computed(() => contextFolder.value
+  ? props.menu(contextFolder.value)
+  : [[{ label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => emit('create', null) }]])
+
+function onContextMenu(e: MouseEvent) {
+  const id = (e.target as Element | null)?.closest('[data-folder-id]')?.getAttribute('data-folder-id')
+  contextFolder.value = id ? byId.value.get(id) ?? null : null
 }
 
 const dropTarget = ref<string | null>(null)
@@ -72,96 +82,82 @@ function onDrop(e: DragEvent, id: string | null) {
   drag.drop(e, id)
 }
 
-const createOpen = ref(false)
-const createError = ref<string | null>(null)
-const createBusy = ref(false)
-watch(createOpen, () => { createError.value = null })
-
-async function submitCreate(name: string) {
-  createBusy.value = true
-  createError.value = null
-  try {
-    const folder = await create(name, null)
-    toast.add({ title: t('folders.created'), description: folder.name, color: 'success', icon: 'i-lucide-check' })
-    createOpen.value = false
-    go(folder.id)
-  }
-  catch (e) {
-    createError.value = problemMessage(e)
-  }
-  finally {
-    createBusy.value = false
-  }
-}
-
-const rowClass = 'relative w-full flex items-center gap-1.5 px-2.5 py-1.5 text-sm rounded-md select-none focus-visible:outline-2 focus-visible:outline-primary'
+const row = 'relative w-full h-7 flex items-center gap-1.5 px-2 text-[13px] rounded-sm select-none text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
+const rowSelected = 'bg-elevated text-highlighted font-medium shadow-[inset_2px_0_0_0_var(--ui-primary)]'
+const rowIdle = 'text-default hover:bg-elevated/60'
+const rowDrop = 'bg-primary/10 ring-1 ring-inset ring-primary'
 </script>
 
 <template>
-  <div class="space-y-1" data-testid="folder-tree-panel">
-    <button
-      type="button"
-      :class="[rowClass, atRoot ? 'text-primary bg-elevated' : 'text-default hover:bg-elevated/50', dropTarget === 'root' && 'ring-1 ring-inset ring-primary bg-elevated']"
-      :aria-current="atRoot ? 'page' : undefined"
-      data-testid="folder-tree-root"
-      @click="go(null)"
-      @dragover="onDragOver($event, null)"
-      @dragleave="onDragLeave(null)"
-      @drop.prevent.stop="onDrop($event, null)"
-    >
-      <UIcon name="i-lucide-files" class="size-5 shrink-0" />
-      <span class="truncate">{{ t('folders.allFiles') }}</span>
-    </button>
-
-    <UTree
-      v-if="tree.length"
-      v-model:expanded="expanded"
-      :model-value="selected"
-      :items="tree"
-      :get-key="(item: FolderNode) => item.value"
-      :aria-label="t('nav.folders')"
-      class="w-full"
-      data-testid="folder-tree"
-      @select="onSelect"
-    >
-      <template #item-wrapper="{ item, expanded: isExpanded, selected: isSelected, ui }">
-        <button
-          type="button"
-          draggable="true"
-          data-slot="link"
-          :class="[ui.link({ selected: isSelected }), dropTarget === item.value && 'ring-1 ring-inset ring-primary bg-elevated']"
-          @dragstart="drag.startFolder($event, item.value)"
-          @dragend="drag.end()"
-          @dragover="onDragOver($event, item.value, item, isExpanded)"
-          @dragleave="onDragLeave(item.value)"
-          @drop.prevent.stop="onDrop($event, item.value)"
-        >
-          <UIcon :name="isExpanded && item.children?.length ? 'i-lucide-folder-open' : 'i-lucide-folder'" data-slot="linkLeadingIcon" :class="ui.linkLeadingIcon()" />
-          <span data-slot="linkLabel" :class="ui.linkLabel()">{{ item.label }}</span>
-          <span v-if="item.children?.length" data-slot="linkTrailing" :class="ui.linkTrailing()">
-            <UIcon name="i-lucide-chevron-down" data-slot="linkTrailingIcon" :class="ui.linkTrailingIcon()" />
-          </span>
-        </button>
-      </template>
-    </UTree>
-
-    <div v-else-if="loaded" class="flex items-start gap-2 rounded-md border border-dashed border-default px-2.5 py-2 text-xs text-muted" data-testid="folders-empty">
-      <UIcon name="i-lucide-folder-open" class="mt-0.5 size-4 shrink-0 text-dimmed" />
-      <span>{{ t('folders.treeEmpty') }}</span>
+  <div class="flex flex-col h-full min-h-0" data-testid="folder-tree-panel">
+    <div class="flex items-center gap-1 h-9 ps-3 pe-1.5 shrink-0">
+      <h2 class="flex-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+        {{ t('nav.folders') }}
+      </h2>
+      <UTooltip :text="t('folders.new')">
+        <UButton icon="i-lucide-folder-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.new')" @click="emit('create', currentId)" />
+      </UTooltip>
     </div>
 
-    <button type="button" :class="[rowClass, 'text-muted hover:text-highlighted hover:bg-elevated/50']" @click="createOpen = true">
-      <UIcon name="i-lucide-folder-plus" class="size-5 shrink-0" />
-      <span class="truncate">{{ t('folders.createTopLevel') }}</span>
-    </button>
+    <UContextMenu :items="contextItems" class="flex-1 min-h-0">
+      <div class="flex-1 min-h-0 overflow-y-auto px-1.5 pb-2" @contextmenu="onContextMenu">
+        <button
+          type="button"
+          :class="[row, atRoot ? rowSelected : rowIdle, dropTarget === 'root' && rowDrop]"
+          :aria-current="atRoot ? 'page' : undefined"
+          data-testid="folder-tree-root"
+          @click="go(null)"
+          @dragover="onDragOver($event, null)"
+          @dragleave="onDragLeave(null)"
+          @drop.prevent.stop="onDrop($event, null)"
+        >
+          <UIcon name="i-lucide-files" class="size-4 shrink-0 text-muted" />
+          <span class="truncate">{{ t('folders.allFiles') }}</span>
+        </button>
 
-    <FilesFolderNameDialog
-      v-model:open="createOpen"
-      :title="t('folders.newTitle')"
-      :submit-label="t('folders.create')"
-      :error="createError"
-      :busy="createBusy"
-      @submit="submitCreate"
-    />
+        <UTree
+          v-if="tree.length"
+          v-model:expanded="expanded"
+          :model-value="selected"
+          :items="tree"
+          :get-key="(item: FolderNode) => item.value"
+          :aria-label="t('nav.folders')"
+          :ui="{ listWithChildren: 'ms-3.5 border-s border-default', itemWithChildren: 'ps-1 -ms-px' }"
+          class="w-full"
+          data-testid="folder-tree"
+          @select="onSelect"
+        >
+          <template #item-wrapper="{ item, expanded: isExpanded, selected: isSelected }">
+            <button
+              type="button"
+              draggable="true"
+              :data-folder-id="item.value"
+              :class="[row, 'group', isSelected ? rowSelected : rowIdle, dropTarget === item.value && rowDrop]"
+              @dragstart="drag.startFolder($event, item.value)"
+              @dragend="drag.end()"
+              @dragover="onDragOver($event, item.value, item, isExpanded)"
+              @dragleave="onDragLeave(item.value)"
+              @drop.prevent.stop="onDrop($event, item.value)"
+            >
+              <UIcon
+                v-if="item.children?.length" name="i-lucide-chevron-right"
+                class="size-3.5 shrink-0 text-dimmed transition-transform motion-reduce:transition-none" :class="{ 'rotate-90': isExpanded }"
+              />
+              <span v-else class="size-3.5 shrink-0" />
+              <UIcon :name="isExpanded && item.children?.length ? 'i-lucide-folder-open' : 'i-lucide-folder'" class="size-4 shrink-0" :class="isSelected ? 'text-primary' : 'text-muted'" />
+              <span class="truncate">{{ item.label }}</span>
+            </button>
+          </template>
+        </UTree>
+
+        <p v-else-if="loaded" class="px-2 py-3 text-xs text-muted" data-testid="folders-empty">
+          {{ t('folders.treeEmpty') }}
+        </p>
+      </div>
+    </UContextMenu>
+
+    <p v-if="folders.length" class="shrink-0 px-3 h-8 flex items-center border-t border-default text-[11px] text-muted tabular-nums">
+      {{ t('folders.count', { n: folders.length }, folders.length) }}
+    </p>
   </div>
 </template>
