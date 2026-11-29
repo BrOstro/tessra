@@ -80,8 +80,21 @@ test('the sidebar lists folders', async ({ page }) => {
   await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('button', { name: 'Folders' }).click()
   await nav.getByRole('link', { name }).click()
   await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Storage' })).toBeVisible()
+})
+
+test('folders: sidebar always offers Create folder', async ({ page }) => {
+  const name = `e2e-${Date.now().toString(36)}-sidebar`
+  await signIn(page)
+
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('button', { name: 'Create folder' }).click()
+  const create = page.getByRole('dialog', { name: 'New folder' })
+  await create.getByLabel('Name').fill(name)
+  await create.getByRole('button', { name: 'Create' }).click()
+  await expect(create).toBeHidden()
+  await expect(page.getByTestId('breadcrumb').getByText(name)).toBeVisible()
+  await expect(nav.getByRole('link', { name })).toBeVisible()
 })

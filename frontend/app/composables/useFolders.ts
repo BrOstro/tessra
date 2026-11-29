@@ -7,6 +7,12 @@ export function useFolders() {
     loaded.value = true
   }
 
+  async function create(name: string, parentId: string | null) {
+    const folder = await api<Folder>('/api/v1/folders', { method: 'POST', body: { name, parentId } })
+    await refresh()
+    return folder
+  }
+
   const byId = computed(() => new Map(folders.value.map(f => [f.id, f])))
 
   function children(parentId: string | null) {
@@ -40,5 +46,5 @@ export function useFolders() {
     return result
   }
 
-  return { folders, loaded, refresh, byId, children, path, subtree }
+  return { folders, loaded, refresh, create, byId, children, path, subtree }
 }

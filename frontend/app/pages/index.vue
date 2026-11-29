@@ -40,7 +40,7 @@ watch(view, (v) => {
   catch { /* storage unavailable */ }
 })
 
-const { refresh: refreshFolders, children, path, subtree, byId } = useFolders()
+const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
 const breadcrumb = computed(() => [
@@ -223,7 +223,7 @@ async function submitName(name: string) {
   nameError.value = null
   try {
     if (dialog.mode === 'create') {
-      await api('/api/v1/folders', { method: 'POST', body: { name, parentId: folderId.value } })
+      await createFolder(name, folderId.value)
       toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
     }
     else {
