@@ -233,6 +233,21 @@ function onResizeKey(e: KeyboardEvent) {
   e.preventDefault()
 }
 
+const workspace = ref<HTMLElement>()
+const gutter = ref(0)
+let gutterObserver: ResizeObserver | undefined
+onMounted(() => {
+  gutterObserver = new ResizeObserver(() => {
+    const el = workspace.value
+    gutter.value = el ? el.offsetWidth - el.clientWidth : 0
+  })
+  watch(workspace, (el, old) => {
+    if (old) gutterObserver?.unobserve(old)
+    if (el) gutterObserver?.observe(el)
+  }, { immediate: true })
+})
+onBeforeUnmount(() => gutterObserver?.disconnect())
+
 const detailOpen = computed({
   get: () => !wide.value && !!selectedId.value,
   set: (v) => { if (!v) selectedId.value = null },
@@ -437,13 +452,8 @@ function clearFilters() {
       <UDashboardNavbar :title="t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UTooltip :text="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')">
-            <UButton
-              :icon="'i-lucide-list-tree'" color="neutral" variant="ghost"
-              :aria-label="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')"
-              :aria-pressed="treeWide ? explorerOpen : undefined"
-              @click="toggleExplorer"
-            />
+          <UTooltip v-if="!(treeWide && explorerOpen)" :text="t('folders.showTree')">
+            <UButton icon="i-lucide-list-tree" color="neutral" variant="ghost" :aria-label="t('folders.showTree')" @click="toggleExplorer" />
           </UTooltip>
         </template>
         <template #right>
@@ -469,7 +479,7 @@ function clearFilters() {
         :style="{ width: `${explorerWidth}px` }"
         :aria-label="t('nav.folders')"
       >
-        <FilesFolderTree :menu="folderMenu" @create="nameDialog = { mode: 'create', parentId: $event }" />
+        <FilesFolderTree :menu="folderMenu" hideable @hide="explorerOpen = false" @create="nameDialog = { mode: 'create', parentId: $event }" />
       </aside>
       <div
         v-if="treeWide && explorerOpen"
@@ -486,7 +496,7 @@ function clearFilters() {
         @keydown="onResizeKey"
       />
 
-      <div class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }">
+      <div ref="workspace" class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 [--workspace-pad:1rem] sm:[--workspace-pad:1.5rem] flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }" :style="gutter ? { paddingInlineEnd: `max(0px, calc(var(--workspace-pad) - ${gutter}px))` } : undefined">
       <nav v-if="folderId" :aria-label="t('folders.breadcrumb')" class="-mb-1">
         <ol class="flex flex-wrap items-center gap-1 text-sm min-w-0" data-testid="breadcrumb">
           <li v-for="(item, i) in breadcrumb" :key="i" class="flex items-center gap-1 min-w-0">
@@ -633,17 +643,21 @@ function clearFilters() {
         <li v-for="f in files" :key="f.id">
           <button
             type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
-            :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented hover:shadow-md'"
+            :class="selectedId === f.id ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
             :aria-current="selectedId === f.id || undefined"
             draggable="true"
             @dragstart="drag.startFile($event, f)"
             @click="selectedId = f.id"
           >
-            <div class="relative aspect-[4/3] overflow-hidden grid place-items-center transition-colors" :class="selectedId === f.id ? 'bg-primary/10' : 'bg-elevated group-hover:bg-accented/40'">
+            <div class="relative aspect-[4/3] overflow-hidden grid place-items-center bg-elevated">
               <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
               <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
-              <span v-if="selectedId === f.id" class="absolute top-2 end-2 grid place-items-center size-5 rounded-full bg-primary text-inverted shadow-sm">
-                <UIcon name="i-lucide-check" class="size-3.5" />
+              <span
+                aria-hidden="true"
+                class="absolute top-2 start-2 grid place-items-center size-4 rounded-sm border shadow-xs"
+                :class="selectedId === f.id ? 'bg-primary border-primary text-inverted' : 'bg-default border-accented opacity-0 group-hover:opacity-100'"
+              >
+                <UIcon v-if="selectedId === f.id" name="i-lucide-check" class="size-3" />
               </span>
             </div>
             <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
@@ -750,9 +764,9 @@ function clearFilters() {
         </template>
       </USlideover>
 
-      <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
-        <template #body>
-          <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
+      <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
+        <template #content>
+          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
         </template>
       </USlideover>
 
@@ -809,21 +823,14 @@ function clearFilters() {
   <UDashboardPanel
     v-if="wide && selectedId"
     id="file-inspector"
-    :default-size="24"
+    :default-size="22.5"
     :min-size="20"
     :max-size="36"
     resizable
-    :ui="{ body: 'sm:p-5' }"
+    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0' }"
   >
-    <template #header>
-      <UDashboardNavbar :title="t('files.detailsTitle')">
-        <template #right>
-          <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('files.closeDetails')" @click="selectedId = null" />
-        </template>
-      </UDashboardNavbar>
-    </template>
     <template #body>
-      <FileDetail :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
+      <FileDetail :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
     </template>
   </UDashboardPanel>
 </template>

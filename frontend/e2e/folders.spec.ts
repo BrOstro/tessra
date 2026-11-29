@@ -46,7 +46,8 @@ test('folders: create, upload into, move by dialog, trash and restore together',
 
   await folders.getByRole('link', { name: parent }).click()
   await list.getByRole('button', { name: file }).click()
-  await detail.getByRole('button', { name: 'Move' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move' }).click()
   await page.getByRole('dialog', { name: 'Move to' }).getByLabel('Search folders').fill(child)
   await page.getByRole('dialog', { name: 'Move to' }).getByTestId('move-destinations').getByRole('button', { name: new RegExp(`^${child}`) }).click()
   await expect(detail.getByTestId('file-folder')).toHaveText(`${parent} / ${child}`)

@@ -25,7 +25,8 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
   await expect(detail.getByText('hello from playwright')).toBeVisible()
 
   const renamed = `e2e-${run}-renamed.txt`
-  await detail.getByRole('button', { name: 'Rename' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Rename' }).click()
   await detail.getByLabel('File name').fill(renamed)
   await detail.getByRole('button', { name: 'Save' }).click()
   await expect(detail.getByTestId('file-name')).toHaveText(renamed)
@@ -44,10 +45,14 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
 
   await shares.getByRole('button', { name: 'Revoke link' }).click()
   await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
+  await expect(shares).toBeHidden()
+  await detail.getByRole('switch', { name: 'Show revoked links (1)' }).click()
   await expect(shares.getByText('Revoked', { exact: true })).toBeVisible()
   expect((await request.get(`${new URL(shareUrl).pathname}/raw`)).status()).toBe(404)
 
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
   await page.getByLabel('Search files').fill(run)

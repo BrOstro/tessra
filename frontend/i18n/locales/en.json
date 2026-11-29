@@ -233,7 +233,6 @@
     "download": "Download",
     "copyLink": "Copy link",
     "shareLinks": "Share links",
-    "shareLinksHelp": "Anyone with a link can view the file. Revoking a link stops it working, but copies people already downloaded can't be recalled.",
     "expiryLabel": "Link expiry",
     "expiry": {
       "never": "Never expires",
@@ -267,7 +266,9 @@
     "folder": "Folder",
     "tags": "Tags",
     "addTag": "Add tags…",
-    "tagError": "Could not update tags"
+    "tagError": "Could not update tags",
+    "actions": "File actions",
+    "showRevoked": "Show revoked links ({n})"
   },
   "tokens": {
     "title": "API tokens",

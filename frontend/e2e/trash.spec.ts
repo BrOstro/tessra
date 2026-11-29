@@ -19,7 +19,9 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
   const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
 
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   const confirm = page.getByRole('dialog', { name: 'Move to trash?' })
   await expect(confirm.getByText('stays off even if you restore the file')).toBeVisible()
   await confirm.getByRole('button', { name: 'Move to trash' }).click()
@@ -27,7 +29,8 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
 
   await list.getByRole('button', { name: other }).click()
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
 
@@ -40,6 +43,8 @@ test('trash, restore with links kept off, delete forever and empty trash', async
   await expect(row).toBeHidden()
   await page.getByRole('link', { name: 'Open' }).click()
   await expect(detail.getByTestId('file-name')).toHaveText(name)
+  await expect(detail.getByTestId('share-list')).toBeHidden()
+  await detail.getByRole('switch', { name: 'Show revoked links (1)' }).click()
   await expect(detail.getByTestId('share-list').getByText('Revoked', { exact: true })).toBeVisible()
   expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
 
@@ -51,7 +56,8 @@ test('trash, restore with links kept off, delete forever and empty trash', async
 
   await page.goto('/')
   await list.getByRole('button', { name: name }).click()
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await page.goto('/trash')
   await page.getByRole('button', { name: 'Empty trash' }).click()

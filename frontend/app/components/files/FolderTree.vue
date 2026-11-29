@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ContextMenuItem, TreeItem } from '@nuxt/ui'
 
-const props = defineProps<{ menu: (folder: Folder) => ContextMenuItem[][] }>()
-const emit = defineEmits<{ navigate: [], create: [parentId: string | null] }>()
+const props = defineProps<{ menu: (folder: Folder) => ContextMenuItem[][], hideable?: boolean }>()
+const emit = defineEmits<{ navigate: [], create: [parentId: string | null], hide: [] }>()
 
 const { t } = useI18n()
 const route = useRoute()
@@ -104,6 +104,9 @@ const rowDrop = 'bg-primary/10 ring-1 ring-inset ring-primary'
       </h2>
       <UTooltip :text="t('folders.createTopLevel')">
         <UButton icon="i-lucide-folder-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.createTopLevel')" @click="emit('create', null)" />
+      </UTooltip>
+      <UTooltip v-if="hideable" :text="t('folders.hideTree')">
+        <UButton icon="i-lucide-panel-left-close" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.hideTree')" @click="emit('hide')" />
       </UTooltip>
     </div>
 
