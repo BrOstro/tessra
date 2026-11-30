@@ -15,9 +15,10 @@ Workflows are the feature that sets Tessra apart (PROJECT.md §10): sort, tag, s
 - **Values are typed references and logic-free templates.** Nothing user-supplied is evaluated as code.
 - **Each step with effects is its own job** on the existing queue, deduplicated per run and step and fenced by the lease token. Pure steps that follow run in the same job. Steps run one at a time per run, in a fixed order.
 - **Safe to repeat.** Each step gets an idempotency key that is the same on every attempt. Core actions check before acting; external calls send the key. A failed run can be retried from the failed step.
+- **Every user can create workflows** for their own files; some nodes are for administrators only.
 - **Runs act as the workflow's owner,** through a file API scoped to that owner. Workflow-caused events carry an origin; a workflow never starts from its own changes and chains stop at depth 3.
 - **Outbound HTTP goes through one client** that refuses private addresses by default and caps time and size. Secrets are encrypted with Data Protection and never returned or logged.
-- **Staged delivery.** Engine, built-in nodes and a list editor first; then a canvas editor, schedules and webhooks; then OCR, AI and the external worker protocol.
+- **Staged delivery.** Engine, built-in nodes and a list editor first; then a canvas editor (Vue Flow), schedules and webhooks; then OCR, AI and the external worker protocol.
 
 ## Consequences
 

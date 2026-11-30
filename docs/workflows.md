@@ -6,7 +6,7 @@
 
 A workflow is a trigger followed by a graph of steps. When something happens in Tessra (a file is uploaded, a tag is added, a schedule fires, a webhook is called), every enabled workflow whose trigger matches starts a run. Each step is a node supplied by a plugin, built in or community, and each step runs as its own job on the durable queue (ADR 0009), so a step retries on its own, a broken step never blocks uploads, and every run has a step-by-step history.
 
-This document fixes what plugin authors and the editor will depend on: the definition format, the node contract, the data passed between steps, branching, execution, retries and security limits. Open questions are collected at the end.
+This document fixes what plugin authors and the editor will depend on: the definition format, the node contract, the data passed between steps, branching, execution, retries and security limits. Decisions made in review and the remaining open questions are at the end.
 
 ## Goals
 
@@ -452,7 +452,7 @@ API under `/api/v1/workflows`: list, create, get, save (new revision), validate,
 ## Editor
 
 - **Stage 1, list editor.** Steps are a vertical list of cards in Nuxt UI. A condition card holds a "Yes" and a "No" lane, each a nested list; a switch holds one lane per case. Branches can end or continue below the condition, which covers joins of the common "do this only when" shape. The editor writes the same graph JSON as the canvas will. Workflows with a shape the list can't show (a step joining two unrelated branches) open read-only with a note to use the canvas.
-- **Stage 2, canvas.** Drag-and-drop nodes and edges on a canvas, with ports, a minimap, auto-layout and the same settings panel. Nuxt UI has no graph canvas, so this adds a library (Vue Flow, MIT, is the likely choice).
+- **Stage 2, canvas.** Drag-and-drop nodes and edges on a canvas, with ports, a minimap, auto-layout and the same settings panel. Nuxt UI has no graph canvas, so this adds Vue Flow (MIT).
 - **Both:** a settings panel generated from the node schema, a value picker that inserts references and template placeholders, inline validation, and "Test on a file".
 - Node names and descriptions come from the descriptor. Built-in nodes also have keys in `en.json`, which win when present, so built-ins are translatable from day one; community nodes show their own text.
 
@@ -484,13 +484,18 @@ API under `/api/v1/workflows`: list, create, get, save (new revision), validate,
 - The external worker protocol (tier 2), with node descriptors served by workers.
 - Exit: a contributor adds a node in their own plugin using only `docs/plugins.md`.
 
+## Decisions
+
+Settled 2026-11-30:
+
+1. **Branching from schema version 1.** Branching and joins are in the first schema, replacing PROJECT.md's plan of linear workflows until 0.5.
+2. **Who creates workflows.** Every user, for their own files, with administrator-only nodes. Finer-grained permissions can come later.
+3. **Default trigger.** "File ready" is the default for new workflows.
+4. **Canvas library.** Vue Flow for the stage 2 canvas.
+5. **Workflow-caused events.** They may start other workflows up to depth 3, never the same workflow.
+
 ## Open questions
 
-1. **Branching from schema version 1.** PROJECT.md planned linear workflows until 0.5. This design has branching and joins from the start, because the engine is barely more complex and migrating stored definitions later is the harder path. OK to change that decision?
-2. **Who creates workflows.** Proposed: every user, for their own files, with administrator-only nodes. Alternative: administrators only, until there is demand.
-3. **Default trigger.** Proposed: "File ready" (after thumbnails and date taken are read, at most 2 minutes) rather than "File uploaded", so conditions on dimensions and dates work. Fine as the default?
-4. **Canvas library.** Vue Flow for stage 2, since Nuxt UI has nothing for graphs. OK to take that dependency?
-5. **Workflow-caused events.** Proposed: they may start other workflows up to depth 3, never the same one. Or should workflow changes never start any workflow?
-6. **Private networks.** Proposed: outbound HTTP to private addresses is off by default. Turn it on for your setup (for example, a home Discord bot or n8n on the LAN)?
-7. **History retention.** 30 days for succeeded runs and 90 for failed ones?
-8. **Name in the UI.** "Automations" in the sidebar and pages, "workflow" for one automation in the docs and API?
+1. **Private networks.** Proposed: outbound HTTP to private addresses is off by default, with `Tessra:Workflows:AllowPrivateNetworks` and `AllowedHosts` to open it.
+2. **History retention.** Proposed: 30 days for succeeded runs and 90 for failed ones.
+3. **Name in the UI.** Proposed: "Automations" in the sidebar and pages, "workflow" for one automation in the docs and API.
