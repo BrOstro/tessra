@@ -405,10 +405,12 @@ Public links are bearer capabilities, not public search listings. Use at least 1
 The workflow design lives in [docs/workflows.md](docs/workflows.md) (ADR 0012); the job queue in ADR 0009. In short:
 
 - A workflow is a trigger and a graph of steps with branching and joins, stored as versioned JSON in immutable revisions. No cycles, loops or user code; values are typed references and logic-free templates.
+- Intake workflows run between receiving an upload and saving it: they can transform the content (strip metadata, crop, convert) and save any number of files. Library workflows react to saved files, schedules, manual runs and webhooks.
+- Files gain user-defined fields and attachments (such as OCR text), and outside services (AI providers and others) are plugin-defined connections.
 - Every step is a node registered by a plugin through `Tessra.Plugins`. Built-in nodes use the same contract as community nodes.
 - Each step with effects runs as its own job on the durable queue, with per-step retries, idempotency keys and check-before-act core actions. Delivery is at least once.
 - Runs act as the workflow's owner. Workflow-caused events carry an origin so workflows don't retrigger themselves, and chains are depth-limited.
-- Delivery is staged: engine, built-in nodes and a list editor (0.3); a canvas editor, schedules and webhooks (0.4); OCR, AI and external worker nodes after that.
+- Delivery is staged: engine, intake, fields, attachments, connections and a list editor (0.3); a canvas editor, AI nodes, schedules and webhooks (0.4); OCR, file versions and external worker nodes after that.
 
 ## 11. Extension platform
 
