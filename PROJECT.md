@@ -405,10 +405,10 @@ Public links are bearer capabilities, not public search listings. Use at least 1
 The workflow design lives in [docs/workflows.md](docs/workflows.md) (ADR 0012); the job queue in ADR 0009. In short:
 
 - A workflow is a trigger and a DAG of steps with branching and joins. Users edit drafts and publish immutable revisions. No user code; values are literals, typed references and logic-free templates, with missing and null kept distinct.
-- Every step is a plugin node (a serializable descriptor plus an executor) and runs as its own durable job. Internal mutations are idempotent operations; external effects are keyed or declared unsafe.
+- Every step is a plugin node (a serializable descriptor plus an executor) and runs as its own durable job, one active step per run. Every mutation is fenced by the job's lease and recorded as an idempotent operation; unsafe external effects with uncertain outcomes stop for confirmation.
 - Intake workflows run between receiving an upload and saving it, with stable reserved links, working content, Save file, and private quarantine for content that wasn't saved. Library workflows react to saved files and manual runs.
 - Files gain fields and attachments with provenance, private on shares by default. Outside services are plugin-defined connections used through capabilities.
-- Delivery: engine, contracts and a basic canvas; then intake; then fields, attachments, connections, OCR and AI.
+- Delivery: contracts and validation, execution, branching, recovery, drafts and history, a basic canvas, the test workspace, intake, then fields, attachments, connections, OCR and AI.
 
 ## 11. Extension platform
 

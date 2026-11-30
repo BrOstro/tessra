@@ -62,7 +62,7 @@ This document fixes what plugin authors, the editor and the engine depend on: de
 
 Definitions are canonical JSON. The editor is the normal way to change them; import and export use the same JSON. Existing resources (folders, tags, fields, connections, tokens, workflows) are always referenced by **stable id**, never by name. The editor shows their current names.
 
-This intake workflow strips metadata from every ShareX image, trims it, saves the result as the primary file, and on wide screenshots also keeps the cleaned, untrimmed version:
+This intake workflow is assigned to the upload profile of the ShareX token (see [Upload profiles](#upload-profiles)). It strips metadata from every image, trims it, saves the result as the primary file, and on wide screenshots also keeps the cleaned, untrimmed version. Uploads from that token that aren't images fail the trigger's filter and are rejected, because an explicitly assigned workflow fails closed.
 
 ```json
 {
@@ -81,7 +81,7 @@ This intake workflow strips metadata from every ShareX image, trims it, saves th
       "settings": {
         "content": { "ref": "steps.trim.content" },
         "primary": true,
-        "folder": { "id": "0193a1…", "createPath": "{{ trigger.content.receivedAt | date: 'yyyy-MM' }}" },
+        "folder": { "id": "0193a1…", "createPath": { "template": "{{ trigger.content.receivedAt | date: 'yyyy-MM' }}" } },
         "tags": [{ "id": "0193b2…" }]
       }
     },
@@ -103,7 +103,7 @@ This intake workflow strips metadata from every ShareX image, trims it, saves th
     { "from": "save", "to": "is-wide" },
     { "from": "is-wide", "port": "true", "to": "keep-untrimmed" }
   ],
-  "options": { "maxConcurrentRuns": 4, "onFailure": "quarantine", "history": "standard" }
+  "options": { "maxConcurrentRuns": 4, "onFailure": "quarantine", "history": "standard", "fieldWrites": "keep-user-values" }
 }
 ```
 
@@ -111,13 +111,16 @@ This intake workflow strips metadata from every ShareX image, trims it, saves th
 - A step `id` is unique in the workflow, lowercase letters, digits and dashes, and never changes once the step exists. `name` is an optional label.
 - The order of `steps` and `edges` in the JSON has no meaning. Dependencies come only from edges.
 - An edge without `port` uses the step's only port, `next`.
+- `options` hold every per-revision setting (concurrency, `onFailure`, history mode, field write default, time zone). They are stored only in the definition, never copied into other tables. Workflow-level state that isn't part of a revision (name, enabled, intake priority) lives on the workflow.
 - `onError` on a step is `fail` (default), `continue` or `route` (see [Errors](#errors)).
 - Unknown fields are rejected at the top level and by each node's settings schema.
 - The JSON Schema is published at `docs/schemas/workflow-v1.json` when the engine is built. A change that old definitions can't satisfy is a new `schemaVersion` with an explicit upgrade that produces a draft, never a silent rewrite of a revision.
 
 ### Validation
 
-Publishing refuses the draft when any of these fail:
+Validation returns a list of issues, each with `severity` (`error` or `warning`), a stable `code` (such as `reference_not_ancestor`), `stepId` when it concerns a step, `path` (a JSON Pointer into that step's settings, such as `/folder/id`) and a `message`. The editor uses them to highlight the exact node and field. Publishing is refused while any `error` remains; warnings (a conditional ancestor reference with a default, an unsafe node with retries raised) are shown but don't block.
+
+Publishing reports an error when any of these fail:
 
 - Exactly one trigger of the workflow's kind, every step reachable from it, and no cycles.
 - Edges only leave ports the node declares (ports may depend on settings, as with a switch).
@@ -153,8 +156,10 @@ These are different values and the engine never confuses them:
 | `""`, `[]` | An empty string or list | An OCR step that found no text |
 | `false`, `0` | Real values | `width` of 0 is a value, not absence |
 
-- A **required** input that resolves to missing or `null` fails the step with `input_missing`, a permanent error naming the reference. It is never silently defaulted.
-- An **optional** input that resolves to missing uses the node's default. `null` is passed as `null`.
+- Settings schemas mark each input `required` (must be present) and, separately, `nullable` (may be `null`).
+- A **required** input that resolves to missing fails the step with `input_missing`, a permanent error naming the reference. It is never silently defaulted.
+- A required input that resolves to `null` fails with `input_null` unless it is also nullable, in which case `null` is passed.
+- An **optional** input that resolves to missing uses the node's default. `null` is passed as `null` if the input is nullable, and otherwise treated as missing.
 - Conditions have explicit operators: `exists` (not missing), `is null`, `is empty` (`""` or `[]`), alongside comparisons. Comparisons on missing or `null` values are false; the run log notes which.
 - Templates render `null` and missing as an empty string only when the placeholder uses the `default` filter (`{{ steps.ai.topic | default: 'Other' }}`) or the `optional` filter. Otherwise a missing or `null` value in a template fails the step with `input_missing`.
 
@@ -168,13 +173,18 @@ These are different values and the engine never confuses them:
 | `run` | `run.id`, `run.startedAt`, `run.workflowId`, `run.test`. |
 | `owner` | `owner.id`, `owner.username`. Never email addresses or credentials. |
 
-A **file** value has `id`, `name`, `originalName`, `extension`, `mimeType`, `category`, `size`, `createdAt`, `takenAt`, `width`, `height`, `folder` (`id`, `name`, `path`), `tags` (`id`, `name`), `fields` (by field id, with `key` for display), `attachments` (`id`, `name`, `kind`) and `source` (`web`, `sharex`, `api`, plus `tokenId` and `profileId`). Shares are never readable from a file value.
+A **file** value has `id`, `name`, `originalName`, `extension`, `mimeType`, `category`, `size`, `createdAt`, `takenAt`, `width`, `height`, `folder` (`id`, `name`, `path`), `tags` (`id`, `name`), `fields` (by field id, with `key` for display), `attachments` (`id`, `name`, `kind`) and `source` (`web` or `api`, plus `tokenId` and `profileId`; ShareX uploads are `api` uploads from the token it was configured with). Shares are never readable from a file value.
 
 A **content** value has `id`, `name`, `extension`, `mimeType`, `category`, `size`, `sha256`, `width`, `height`, `takenAt`, `receivedAt` and `source`. Its bytes are reachable only by nodes, through the content API.
 
 ### Types
 
-`string`, `number`, `boolean`, `datetime` (UTC), `duration` (ISO 8601), `string[]`, `object` (bounded JSON), and resource types passed as ids: `content`, `attachment` (a working attachment), `file`, `folder`, `tag`, `field`, `connection`. Core loads a resource when a step needs it and checks ownership on every load, so a stale or foreign id never leaks data.
+`string`, `number`, `boolean`, `datetime` (UTC), `duration` (ISO 8601), `string[]`, `object` (bounded JSON), and resource types passed as ids:
+
+- **Library resources:** `file`, `folder`, `tag`, `field`, `connection`, and `attachment` (an attachment stored on a file). Core checks ownership on every load.
+- **Run-scoped resources:** `content` (a working file) and `working-attachment` (staged text or structured output). They exist only inside the run that created them; a reference from any other run, including a retry's test or another workflow, is rejected as `resource_unavailable`. They can't be stored in fields or outputs that outlive the run.
+
+The two attachment types are never interchangeable: a node that reads text accepts either, but persisting always goes through Save file or Add attachment, which turns a working attachment into a stored one.
 
 ### Templates
 
@@ -199,7 +209,8 @@ Upload profiles decide which uploads go through which intake workflow. Profiles 
 | Wait for primary save | 0 to 60 seconds | 0 |
 
 - Every API token has a profile; the web app uses the user's default profile. Until profiles exist, each token and the web app behave as the default profile.
-- An explicitly assigned workflow runs even if its trigger filters don't match; a disabled assigned workflow means the upload commits normally and the run history notes it.
+- **Explicit assignment fails closed.** If the assigned workflow is disabled, deleted, has no valid published revision, needs an update, or its trigger filters reject the upload, the upload is refused with `409 intake_unavailable` (or `415 intake_rejected` for a filter mismatch) and nothing is stored. ShareX shows the error. An explicit assignment is never silently bypassed.
+- `automatic` uses the first enabled intake workflow whose filters match; if none matches, the upload commits as today. That is the only case where an upload with intake configured skips intake.
 - `bypass` commits uploads exactly as today.
 
 ### From upload to run
@@ -209,33 +220,52 @@ Upload profiles decide which uploads go through which intake workflow. Profiles 
 3. In one transaction: reserve the **primary file** (a `Pending` file with its final id, deletion token and, when requested, share token), create the run with the staged upload as its first working file and the reserved file as its subject, and queue the trigger's step job.
 4. Respond. With a profile wait of 0, respond at once. Otherwise wait up to the profile's limit for the primary Save to commit, then respond either way. The response always has the same shape and the same **stable reserved links**; a `state` field says `active` or `pending`.
 
+### Reservation lifecycle
+
+The reserved primary file has its own state, separate from the run's:
+
+| State | Links | Entered from |
+| --- | --- | --- |
+| `pending` | Processing page; raw links wait, then `503` | Upload (reserve), or `quarantined` when a retry starts |
+| `active` | Serve the committed content | `pending` (primary Save), `quarantined` (release) |
+| `quarantined` | `404` | `pending` (run ended without primary save, policy `quarantine`, or canceled) |
+| `discarded` | `404` for good | `pending` (policy `discard`), `quarantined` (user deletes) |
+| `expired` | `404` for good | `quarantined` (quarantine retention ran out) |
+
+- **Every transition is one conditional update** (`UPDATE … WHERE Id = @id AND State = @expected`) in the same transaction as the work it represents: the primary Save's metadata commit, the move into quarantine, the release, the deletion. A transition that finds a different state does nothing and reports the state it found.
+- **Concurrent recovery requests** (retry and release clicked twice, or in two tabs) race on that update: the first wins, the other gets `409 reservation_changed` with the current state.
+- `active`, `discarded` and `expired` are final. A `discarded` or `expired` reservation is kept as a tombstone, so its id, deletion token and share token are never reused.
+- `quarantined` → `pending` happens only when a retry starts; if that retry also ends without a primary save, it returns to `quarantined` with a fresh retention period starting from the original quarantine time (retries don't extend it indefinitely).
+
 ### Pending, saved, quarantined
 
-- **The reserved id and links never change.** Whatever happens, they either serve the content the primary Save committed or answer `404`.
-- While `Pending`: the share page shows "processing" and refreshes; raw and direct links wait up to 20 seconds, then answer `503` with `Retry-After`; the library shows the file with a processing badge linked to the run.
+- **The reserved id and links never change.** Whatever happens, they either serve the content the primary Save (or a release) committed, show processing, or answer `404`.
+- While `Pending`: the share page shows "processing" and refreshes; raw and direct links wait up to 20 seconds, then answer `503` with `Retry-After`. Pending files are not in library listings, search, folder counts or bulk actions. The owner sees them in the web upload queue (when uploaded from the browser) and in Automations, as the run's reserved file.
 - **Never served:** the unprocessed upload, working files and quarantined content are never reachable through file links, share links or the library.
 
 ### Primary save
 
 - A Save step with `primary: true` commits content into the reserved primary file instead of creating a new file.
 - **Several primary Saves may exist on mutually exclusive paths:** different ports of the same condition or switch, with no path from one primary Save to another. Validation rejects a definition where two primary Saves could both run in one run.
-- At runtime the reservation is claimed with a conditional update (`Pending` → `Active`, guarded by run id). Only one primary Save can commit per run; any other gets `primary_already_saved` and fails permanently. This guards against a validation gap, not normal behavior.
+- At runtime the reservation is claimed with the `pending` → `active` update, which also records the committing run and step (`CommittedByStepId`).
+- **A retry of the same primary Save** (the same step, a new attempt or a run retry) finds its own operation record and returns the original result: the same file, the same links. It does not count as a second save.
+- **A different primary Save step** finding the reservation already `active` fails permanently with `primary_already_saved`. Validation prevents this; the runtime check guards against a validation gap.
 
 ### When intake doesn't save the primary file
 
-If an intake run reaches a final state without committing the primary file (a step failed, the run was canceled, a branch had no primary Save), the workflow's `onFailure` applies:
+If an intake run reaches a final state without committing the primary file (a step failed, a branch had no primary Save), the workflow's `onFailure` applies. **Cancellation is different:** a canceled intake run never applies `save-received`; its content goes to quarantine, or is discarded when the policy is `discard`.
 
 | Policy | Effect |
 | --- | --- |
 | `quarantine` (default) | The received content moves to private quarantine. The reserved links answer `404`. The run is recoverable. |
 | `discard` | The received content is deleted. The reserved links answer `404` for good. |
-| `save-received` | The received content is saved unchanged as the primary file. **Must be chosen explicitly**; the editor warns that unprocessed content (EXIF and all) will be stored and served. |
+| `save-received` | The received content is saved unchanged as the primary file. **Must be chosen explicitly**; the editor warns that unprocessed content (EXIF and all) will be stored and served. Never applied on cancellation. |
 
 ### Quarantine
 
 - Quarantined content stays on the server's disk under the data directory, outside the library and storage provider, visible only to its owner under Automations > Quarantine and on the run page.
-- From there the owner can **retry the run** (same revision, from the failed step, reusing working files while they exist), **re-run** it with the current revision, **release** the received content as the primary file (the stable links start working), download it, or **delete** it.
-- Quarantine counts toward the global staging limit and is deleted after the quarantine retention period, at which point the reserved file is released and its links stay `404`.
+- From there the owner can **retry the run** (same revision, see [Retrying a failed run](#retrying-a-failed-run)), **release** the received content as the primary file (the stable links start working), download it, or **delete** it. Each is a reservation transition and races safely with the others.
+- Quarantine counts toward the staging limits and the per-user quarantine cap (see [Storage accounting](#storage-accounting-and-quotas)). When the quarantine retention period ends, the content is deleted and the reservation becomes `expired`; its links stay `404` for good.
 - Backups do not include quarantine; the docs say so.
 
 ### Working files
@@ -243,11 +273,11 @@ If an intake run reaches a final state without committing the primary file (a st
 - A working file is staged bytes plus a name and detected type, under the data directory's temp folder.
 - Content nodes take a `content` value and return a new one; they never change their input, so branches can share a working file.
 - Each new working file's type is detected from its bytes.
-- Per-run limits: at most 10 working files and 4 times the received size in total. A global staging limit covers all runs (see [Limits](#concurrency-and-limits)).
+- Per-run limits: at most 10 working files and 4 times the run's **baseline** in total. The baseline is the received size in an intake run, and in a library run the total size of the content it loaded with Load content, with a floor of 64 MiB in both. A global staging limit covers all runs (see [Limits](#concurrency-and-limits)).
 
 ### Save file
 
-Settings: `content`, `name` (template; extension kept by default), `folder` (an id, optionally with `createPath` to create subfolders under that folder), `tags` (ids, or names with `create: true`), `fields`, `attachments`, `share` (with expiry), `primary`. Outputs: `file`, and `shareUrl` when a link was made.
+Settings: `content`, `name` (literal, reference or template; extension kept by default), `folder` (an id, optionally with `createPath` to create subfolders under that folder), `tags` (ids, or names with `create: true`), `fields` (each with a write mode), `attachments` (each with `onConflict`), `share` (with expiry), `primary`. Outputs: `file`, and `shareUrl` when a link was made.
 
 - Saving uses the upload commit: blob stored, checksum verified, `file.uploaded` written with the run's origin, processors queued.
 - Save is idempotent by operation key (see [Operation idempotency](#operation-idempotency)).
@@ -260,15 +290,15 @@ A library workflow's subject is the file in its trigger event (or the file the u
 
 | Trigger | Kind | Starts a run when | Trigger data |
 | --- | --- | --- | --- |
-| File received | intake | An upload resolves to this workflow (see above) | `content`, `source` |
+| File received | intake | An upload resolves to this workflow (see above); filters on MIME type, size, and in `automatic` mode tokens | `content`, `source` |
 | Manual | library | The user runs it on files from Files, the inspector or Ctrl+K | `file` |
 | File ready | library | A saved file's processing reaches a final state, or 2 minutes pass | `file`, `processing` |
 | File uploaded | library | A file is saved, before processing | `file` |
 | Tag added | library | A tag is added to a file | `file`, `tag` |
 | Field changed | library | A field value is set or changed | `file`, `field`, `previous` |
 | Moved into folder | library | A file is moved into a folder | `file`, `folder`, `previousFolder` |
-| Schedule | library | Later stage (see [Delivery](#delivery)) | |
-| Webhook | library | Later stage | |
+| Schedule | library | Later (see [Delivery](#delivery)) | |
+| Webhook | library | Later | |
 
 - **File ready reports how processing went.** `trigger.processing.status` is `succeeded` (every processor succeeded), `partial` (some failed), `failed` (all failed), `timed_out` (still running after 2 minutes) or `none` (no processor accepted the file), with `processors[]` giving each processor's id, version and status. Workflows that need dimensions should check it. It needs a new `file.processed` event.
 - Trigger filters reference resources by id (folders, tags, fields, tokens).
@@ -283,10 +313,23 @@ A library workflow's subject is the file in its trigger event (or the file the u
 - Values are shown and edited in the inspector, filter the Files page (`field.<id>=…` in the URL), and are readable in workflows as `subject.fields.<id>`.
 - Setting a value writes `file.field-changed`.
 
+**Overwrite policy.** Every field write from a workflow (Set field, Save file's `fields`) has a `mode`:
+
+| Mode | Effect |
+| --- | --- |
+| `keep-user-values` (default, from the workflow's `fieldWrites` option) | Sets the value unless the current value was set by a person (provenance `user`), in which case the step leaves it and logs it |
+| `overwrite` | Always sets the value |
+| `if-empty` | Sets the value only if the field is missing or `null` |
+| `append` | List fields only: adds values not already present |
+| `fail-if-set` | Fails the step with `field_already_set` if the field has a value |
+
+Writing the value a field already has is a no-op and writes no event.
+
 ### Attachments
 
 - Named content on a file: kind `text`, `markdown` or `json`, up to 1 MiB, stored as a blob. Text and Markdown are indexed with SQLite FTS5 for search.
 - Attachments follow the file: same owner checks, trashed, restored and deleted with it, included in backups.
+- **Names are unique per file.** When a step attaches a name that already exists, its `onConflict` decides: `replace` (default; the old content is deleted once the new one is committed), `keep-existing` (the step does nothing and outputs the existing attachment), `rename` (adds " (2)", " (3)" and so on) or `fail` (`attachment_exists`). A retry of the same step finds its operation record instead of conflicting with itself.
 - The inspector lists them with copy and download.
 
 ### Working attachments
@@ -304,10 +347,12 @@ Nodes that produce large text or structured output (OCR of a long page, an AI ex
 A connection is an outside service, set up once and used by any number of workflows.
 
 - **Plugins add connection types.** A type has an id, a serializable descriptor (settings schema with secret fields marked, capabilities provided) and an implementation (the client, and a "Test connection" check).
-- **Nodes ask for a capability, not a type.** `ai.chat` (messages in, text or schema-constrained JSON out, optional images) lets an AI classify node use OpenAI-compatible endpoints (which cover Ollama), Anthropic or a community provider. Capabilities start small (`ai.chat`, `notify`, `http`) and grow as plugins need them.
-- **Secrets** are encrypted with ASP.NET Data Protection keys in the data directory (backed up with it), never shown after saving, decrypted only for the step using them, never stored in run records, and redacted from logs, errors and outputs.
+- **Nodes ask for a capability, not a type.** `ai.chat` (messages in, text or JSON out) lets an AI classify node use OpenAI-compatible endpoints (which cover Ollama), Anthropic or a community provider. Capabilities start small (`ai.chat`, `notify`, `http`) and grow as plugins need them.
+- **Capabilities have features.** A capability defines optional features, such as `image-input` and `structured-output` for `ai.chat`. A connection type declares which features it can provide, and a connection records which it actually provides for its configured model (filled by "Test connection", editable by the user). A node declares the features it requires (`ai.chat` with `image-input` and `structured-output` for image classification). The connection picker only offers connections with every required feature, validation reports `connection_missing_feature`, and the executor gets the feature set at runtime in case the connection changed since publishing.
+- **Secrets** are encrypted with ASP.NET Data Protection, never shown after saving, decrypted only for the step using them, never stored in execution data or history, and redacted from logs, errors and outputs.
+- **What the encryption protects.** By default the key ring lives in the data directory next to the database, so encryption protects secrets from a leaked database file, log or export, but **not** from anyone who has the whole data directory or a full backup. The docs say so plainly. Administrators can protect the key ring with a certificate or key kept outside the data directory (`Tessra:Secrets:KeyProtection`, for example a certificate file mounted read-only or an environment variable). A backup then needs that key to restore connections; without it, restored connections ask for their secrets again and everything else restores normally.
 - **Scope.** Connections belong to a user. Administrators can create shared connections (a house Ollama server) and choose which users may use them; users never see their secrets. A connection can also be limited to specific workflows.
-- **Usage limits** per connection: requests per minute, concurrent requests, and an optional daily cap on requests. AI connections may add a daily token cap. A step that hits a limit waits (state `retrying`) rather than failing, until its run lifetime runs out.
+- **Usage limits** per connection: requests per minute, concurrent requests, and an optional daily cap on requests. AI connections may add a daily token cap. A step that hits a limit waits (state `waiting`, without using an attempt) rather than failing, until its run lifetime runs out.
 - **Dependencies are tracked.** Publishing records which connections each revision uses. Deleting a connection that an enabled workflow's published revision uses is refused with the list of workflows; disabling them first allows it. Runs already in progress fail the affected step with `connection_unavailable`.
 - **Changes apply to future steps.** Each connection has a revision number; step runs record the connection id and revision they used. Editing a connection doesn't affect steps already finished.
 - **What leaves the server is visible.** A connection states its endpoint and whether it is local. Nodes that send file content or text out say so in the editor.
@@ -326,18 +371,28 @@ A connection is an outside service, set up once and used by any number of workfl
 | `action` | Changes Tessra or the outside world | Save file, tag, move, share, webhook |
 | `control` | Changes how the run proceeds | Wait, stop |
 
-Every node also declares:
+Every node also declares these, separately, because they answer different questions:
 
-- **Effects:** `none`, `internal` (changes Tessra through core services) or `external` (talks to the network).
-- **Retry safety:** `safe` (repeating has no further effect: pure nodes and all core actions), `keyed` (an external effect that the receiver can deduplicate with the idempotency key), or `unsafe` (an external effect that may happen twice). Unsafe nodes run with one attempt unless the user raises it, and the editor and run page say "may run twice if retried".
+| Declaration | Values | Used for |
+| --- | --- | --- |
+| Internal mutation | yes or no | Changes Tessra through core services (test workspace, file locks) |
+| External processing | yes or no | Sends work to an outside service to compute something (AI, OCR, a conversion API) |
+| Data transmitted | none, metadata, text, file content | What leaves the server; shown in the editor ("sends the image to …") |
+| External mutation | yes or no | Changes something outside Tessra (posts a message, calls a webhook that acts) |
+| Cost | none, possible | May incur charges with the provider; shown in the editor and test mode |
+| Retry safety | `safe`, `keyed`, `unsafe` | What a repeat can do (below) |
+
+- **Retry safety:** `safe` (repeating has no further effect: pure nodes, core actions, and external processing that changes nothing outside), `keyed` (an external mutation sent with the idempotency key; it is only deduplicated **if the receiving service honors the key**, which Tessra can't verify, so the editor says "safe only if the receiver ignores repeated keys"), or `unsafe` (an external mutation that may happen twice).
+- **Unsafe steps with an uncertain outcome stop.** An unsafe executor calls `step.BeginExternal()` immediately before the call that has the effect; Tessra persists that mark before the request goes out. If an attempt ends after the mark without a recorded result (crash, lease loss, timeout, unexpected exception), the outcome is uncertain: the step enters `needs_confirmation` and the run `needs_attention`. Nothing retries until the owner chooses **Retry** (accepting a possible duplicate), **Mark as done** (supplying no outputs, so downstream optional inputs are missing), or **Fail**. Failures before the mark retry normally.
 - **Resource class:** `light`, `cpu`, `io`, `external` or `ai`, for concurrency limits.
-- **Workflow kinds** it may be used in, whether it is for administrators only, timeout (default 2 minutes, at most 10), and the fields it may write.
+- **Category** for the editor's node picker, from a fixed list by user-facing function: Triggers, Logic, Organize, Content, Data, Share and notify, AI and text, Flow.
+- **Workflow kinds** it may be used in, whether it is for administrators only, timeout (default 2 minutes, at most 10), the fields it may write, and required capability features.
 
 ### Descriptor and executor
 
 A node type is two parts, kept separate:
 
-- **Descriptor:** serializable data. Id, major version, kind, effects, retry safety, resource class, name, description, Lucide icon name, settings schema, outputs with types, ports (fixed, or a rule such as "one per switch case plus `default`"), capabilities required, workflow kinds, limits. Descriptors are served to the editor and validated without creating an executor, and are the same shape an external worker will publish later.
+- **Descriptor:** serializable data. Id, major version, kind, category, the declarations above, resource class, name, description, Lucide icon name, settings schema (with required, nullable and advanced markers), outputs with types, ports (fixed, or a rule such as "one per switch case plus `default`"), required capabilities and features, workflow kinds, limits. Descriptors are served to the editor and validated without creating an executor, and are the same shape an external worker will publish later.
 - **Executor:** the implementation, resolved per step from a fresh dependency injection scope.
 
 ```csharp
@@ -356,7 +411,8 @@ public sealed class RenameDescriptor : NodeDescriptor<RenameDescriptor.Settings>
     public override string Id => "tessra.core.rename";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;
-    public override NodeEffects Effects => NodeEffects.Internal;
+    public override NodeCategory Category => NodeCategory.Organize;
+    public override bool InternalMutation => true;
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override string Name => "Rename";
     public override string Icon => "i-lucide-pencil";
@@ -390,40 +446,41 @@ public sealed class RenameExecutor : INodeExecutor<RenameDescriptor.Settings>
 - `RunId`, `StepId`, `Attempt`, `IdempotencyKey` (`{runId}:{stepId}`, the same on every attempt), `DryRun`, `OwnerId`, `Deadline`, `Settings` (resolved).
 - `Subject`: the run's subject reference.
 - `Content`: opens `content` and `attachment` values as streams; creates working files and working attachments, enforcing limits.
-- `Files`: the library API, scoped to the owner. Reads files, fields and attachments; performs core actions (save, tag, untag, set field, attach, move, create folder path, rename, share, trash). Each action checks ownership and state, is idempotent by operation key, takes the target file's mutation lock, and writes events with the run's origin. In tests it reads and writes the test workspace instead.
+- `Files`: the library API, scoped to the owner. Reads files, fields and attachments; performs core actions (save, tag, untag, set field, attach, move, create folder path, rename, share, trash). Each action checks ownership and state, runs in a transaction fenced by the job's lease and the run's cancellation flag, is idempotent by operation key, takes the target file's mutation lock, and writes events with the run's origin. In tests it reads and writes the test workspace instead.
 - `Connections`: resolves a connection by capability after checking scope and usage limits.
 - `Http()`: an `HttpClient` that enforces the outbound rules.
+- `BeginExternal()`: persists the mark that an external mutation is about to happen (required for unsafe nodes, see above).
 - `Log(message)`: up to 8 KiB per step.
 - `Services`: the job's scope.
 
-Executors return `NodeResult.Next(outputs)`, `NodeResult.Port(name, outputs)`, `NodeResult.Wait(until, outputs)` or `NodeResult.Stop(reason)`. Outputs are checked against the descriptor and limited to 64 KiB; larger results go in working attachments. Failures throw `NodeException(code, message, retryable)`; any other exception is retryable. Content executors must protect themselves against hostile input like file processors do.
+Executors return `NodeResult.Next(outputs)`, `NodeResult.Port(name, outputs)`, `NodeResult.Wait(until, outputs)` or `NodeResult.Stop(reason)`. Outputs are checked against the descriptor and limited to 64 KiB; larger results go in working attachments. Failures throw `NodeException(code, message, retryable)`. An unexpected exception is retryable for `safe` and `keyed` steps, and for `unsafe` steps that hadn't called `BeginExternal()`; after that mark it makes the outcome uncertain (see above). `input_missing`, validation and permission errors are never retryable. Content executors must protect themselves against hostile input like file processors do.
 
 ### Built-in nodes
 
-Core nodes are in a `tessra.core` plugin, image nodes extend `tessra.images`, and Discord, HTTP and AI are separate plugins so they read as community-style examples. Stages refer to [Delivery](#delivery).
+Core nodes are in a `tessra.core` plugin, image nodes extend `tessra.images`, and Discord, HTTP and AI are separate plugins so they read as community-style examples. Delivery steps refer to [Delivery](#delivery).
 
-| Node | Kind | Settings → outputs | Stage |
+| Node | Kind | Settings → outputs | Delivery step |
 | --- | --- | --- | --- |
-| Manual, file ready, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 1 |
-| Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 1 |
-| Switch | condition | Value, ordered cases → one port per case, `default` | 1 |
-| Set values | transform | Named values → those values | 1 |
-| Rename | action | Target, name, keep extension → `name` | 1 |
-| Add tags, remove tags | action | Target, tag ids (or names with create) → `tags` | 1 |
-| Move to folder | action | Target, folder id, optional `createPath` → `folder` | 1 |
-| Create share link | action | Target, expiry → `url`, `expiresAt` | 1 |
-| Move to trash | action | Target | 1 |
-| Wait | control | Duration or until a time | 1 |
-| Stop | control | Reason | 1 |
-| File received | trigger | Filters → `content` | 2 |
-| Save file | action | See [Save file](#save-file) → `file`, `shareUrl` | 2 |
-| Load content | transform | Target → `content` | 2 |
-| Strip metadata, auto-crop, resize, convert, compress (`tessra.images`) | content | Content and options → `content` | 2 |
-| Set field, add attachment | action | Target, field id or attachment name, value → value | 3 |
-| Send webhook (`tessra.http`) | action, keyed | Connection or URL, method, headers, body, include file → `status`, `body` | 3 |
-| Post to Discord (`tessra.discord`) | action, unsafe | Connection, content, attach image → `messageId` | 3 |
-| AI classify, AI extract (`tessra.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 3 |
-| OCR (`tessra.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 3 |
+| Manual, file ready, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 2 |
+| Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 3 |
+| Switch | condition | Value, ordered cases → one port per case, `default` | 3 |
+| Set values | transform | Named values → those values | 2 |
+| Rename | action | Target, name, keep extension → `name` | 2 |
+| Add tags, remove tags | action | Target, tag ids (or names with create) → `tags` | 2 |
+| Move to folder | action | Target, folder id, optional `createPath` → `folder` | 2 |
+| Create share link | action | Target, expiry → `url`, `expiresAt` | 2 |
+| Move to trash | action | Target | 2 |
+| Wait | control | Duration or until a time | 2 |
+| Stop | control | Reason | 2 |
+| File received | trigger | Filters → `content` | 8 |
+| Save file | action | See [Save file](#save-file) → `file`, `shareUrl` | 8 |
+| Load content | transform | Target → `content` | 8 |
+| Strip metadata, auto-crop, resize, convert, compress (`tessra.images`) | content | Content and options → `content` | 8 |
+| Set field, add attachment | action | Target, field id or attachment name, value → value | 9 |
+| Send webhook (`tessra.http`) | action, keyed | Connection or URL, method, headers, body, include file → `status`, `body` | 9 |
+| Post to Discord (`tessra.discord`) | action, unsafe | Connection, content, attach image → `messageId` | 9 |
+| AI classify, AI extract (`tessra.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
+| OCR (`tessra.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
 
 Conditions on types: strings (equals, contains, starts and ends with, glob, regex with the non-backtracking engine and a 50 ms limit), numbers and dates (comparisons, between, older or newer than), lists (contains, any, all), booleans, files and content (MIME type, category, folder, tag, field, attachment), and for all types `exists`, `is null`, `is empty`. String comparisons are case-insensitive unless the rule says otherwise.
 
@@ -433,71 +490,125 @@ Conditions on types: strings (equals, contains, starts and ends with, glob, rege
 - A finished step **activates** the edges leaving the port it chose and **settles** all its outgoing edges.
 - **A step becomes ready when all its incoming edges are settled and at least one is activated.** If all are settled and none is activated, the step is **skipped**, and its outgoing edges are settled without being activated. Skips propagate down the graph this way.
 - **Joins:** a step with several incoming edges runs once, after every incoming branch has either reached it or been skipped.
-- **One step at a time per run.** When several steps are ready, the next is chosen by topological depth, then by step id, so a run's order never depends on timing or JSON layout.
-- A run's steps reach final states when no step is ready, running, retrying or waiting.
+- **One active step per run.** When several steps are ready, the next is chosen by topological depth, then by step id, so a run's order never depends on timing or JSON layout. Only that step is queued (see [One job per step](#one-job-per-step)).
+- A run's steps reach final states when no step is ready, running, retrying, waiting or needing confirmation.
 
 ## Execution
 
 ### From event to run
 
 - **Intake:** inside the upload commit (see [From upload to run](#from-upload-to-run)).
-- **Library:** core writes an outbox event in the same transaction as the change. The dispatcher queues a `workflow.dispatch` job for events that have enabled listeners. That job checks each listening workflow's trigger filter and loop rules, then inserts the run and its trigger's step job in one transaction. A unique index on (workflow, event id) makes a repeated dispatch start nothing.
+- **Library:** core writes an outbox event in the same transaction as the change. The dispatcher queues a `workflow.dispatch` job for events that have enabled listeners. That job checks each listening workflow's trigger filter and loop rules, then inserts the run and queues its first step in one transaction. A unique index on (workflow, event id) makes a repeated dispatch start nothing.
 - Disabled workflows, disabled owners and events about trashed or deleted files start nothing.
 
 ### One job per step
 
-Every step is exactly one `workflow.step` job, payload `{ runId, stepId }`, dedup key `wf:{runId}:{stepId}`. Steps are not batched into shared jobs; that's a possible optimization once the model is proven, and the contract doesn't depend on it. The handler:
+Every step execution is one `workflow.step` job, payload `{ runId, stepId }`. Steps are never batched into a shared job; batching is a possible later optimization that the contract doesn't depend on.
 
-1. Loads the run and revision; stops if the run isn't running.
-2. Resolves settings from ancestor outputs; fails with `input_missing` where required values are absent.
-3. Checks resource-class, per-node and connection limits; if over, reschedules itself without using an attempt.
-4. Runs the executor with the timeout.
-5. In one transaction fenced by the job's lease token (ADR 0009): records the step run, applies edge activation and skips, inserts jobs for newly ready steps, and finalizes the run if nothing remains.
+- **At most one step job per run exists at a time.** Its dedup key is `wf-run:{runId}`, so the queue's unique index enforces it. When a step finishes, the same transaction that records it picks the next ready step deterministically and queues it. Other ready steps stay `ready` in the run's own tables, not in the queue.
+- The handler:
+  1. Loads the run and revision; stops if the run is final or has a cancellation request (see [Cancellation](#cancellation)).
+  2. Resolves settings from ancestor outputs (`input_missing`, `input_null` where required values are absent).
+  3. Checks resource-class, per-node and connection limits and file locks; if any is busy, reschedules the same job without using an attempt.
+  4. Runs the executor with the timeout, a cancellation token, and the job's lease token in its context.
+  5. Records the result in one fenced transaction: the step run, edge activation and skips, the next step's job, or the run's final state.
+
+### Lease fencing
+
+Every transaction a step makes is fenced, not only the final one. The context carries the job id and the lease token it claimed with. Each core action (`Files`, `Content` commits, operation records, step results) runs in a transaction whose first statement is:
+
+```sql
+UPDATE Jobs SET LeaseExpiresAt = LeaseExpiresAt WHERE Id = @job AND LeaseToken = @token AND State = 'Running'
+```
+
+If it changes no row, the worker lost its lease: the transaction rolls back, the action throws `LeaseLostException`, and the executor's cancellation token fires. A worker that lost its lease can't change files, record operations or advance the run. The same statement also checks the run's cancellation request (below).
+
+**Storage operations can't join a SQLite transaction,** so they use the staging and reservation pattern from ADR 0007:
+
+1. Write the object under a new, unique key, outside the transaction.
+2. Commit the metadata (blob row, file row or attachment row, reservation transition, operation record) in one fenced transaction.
+3. If the commit fails or the fence rejects it, delete the object immediately (best effort). The storage reconciler removes any object without a committed blob row, as it does for uploads today.
+
+An object never becomes visible before its metadata commits, and a retried attempt writes a new object rather than reusing one an earlier attempt may have left behind. Deleting objects (replaced attachments, discarded quarantine) happens only after the metadata change commits, through the existing pending-delete path.
 
 ### Wait
 
-`NodeResult.Wait(until)` ends the step's job with the step in `waiting` and a continuation job queued with `DueAt = until`. No worker is held while waiting; the continuation survives restarts like any queued job, and when it runs the step completes and the graph moves on. Connection usage limits use the same mechanism.
+`NodeResult.Wait(until)` records the step as `waiting` with `ResumeAt = until`, and **reschedules the same logical step job**: the job returns to `Queued` with `DueAt = until`, keeps its dedup key and id, and doesn't use an attempt. No worker is held while waiting. After a restart, the job is simply a queued job with a due time. When it is claimed, the handler sees the step `waiting` with `ResumeAt` passed, completes it with the stored outputs, and moves on without calling the executor again. Usage-limit and file-lock waits use the same rescheduling.
+
+### Cancellation
+
+- **Requests are persisted.** Canceling sets `CancelRequestedAt` on the run (and the run shows `canceling`). It is never only an in-memory signal.
+- **Cooperative.** A queued step job that sees the request finishes the run without running. A running step's cancellation token fires within one lease renewal interval (renewal reads the flag). The executor should stop; if it ignores the token, the next fenced transaction rejects its mutations because the fence also checks `CancelRequestedAt IS NULL`.
+- **Races.** A mutation that committed before the request was observed stays committed. Cancellation never rolls back committed effects: saved files, tags, moves, shares and external calls remain, and the run page lists them under "Done before cancel". A step whose mutation committed is recorded as succeeded even if cancellation arrived during it.
+- **Intake.** If the primary file was already saved, cancel stops the remaining steps and the file stays `active`. If it wasn't, the reservation goes to `quarantined` (or `discarded` when the policy is `discard`). Cancel never applies `save-received`, so it never publishes the unprocessed original.
+- A canceled run ends `canceled` once its step job (if any) has stopped.
 
 ### States
 
 | Run state | Meaning |
 | --- | --- |
-| `queued` | Created; no step started yet (or held by the workflow's concurrency limit). |
-| `running` | A step is running or ready. |
-| `retrying` | No step running; at least one step is waiting for its next attempt. |
-| `waiting` | No step running or retrying; at least one step is in a Wait. |
+| `queued` | Created; no step started yet, or held by the workflow's concurrency limit. |
+| `running` | A step job is running or queued to run now. |
+| `retrying` | The active step failed an attempt and is scheduled to try again. |
+| `waiting` | The active step is in a Wait (or waiting on a usage limit). |
+| `needs_attention` | An unsafe step's outcome is uncertain and needs the owner's confirmation. |
+| `canceling` | Cancellation was requested; the active step hasn't stopped yet. |
 | `succeeded` | Every reached step succeeded. |
 | `completed_with_errors` | The run finished, but at least one step failed with `onError: continue` or `route`. |
-| `failed` | A step failed with `onError: fail`, or the run hit its lifetime. Intake runs record their `onFailure` outcome (`quarantined`, `discarded`, `saved_received`). |
-| `canceled` | Canceled by the user, by disabling with cancel, or because the subject was trashed or deleted. |
+| `failed` | A step failed with `onError: fail`, or the run hit its execution lifetime. Intake runs also record their outcome (`quarantined`, `discarded`, `saved_received`). |
+| `canceled` | Canceled by the owner, by disabling with cancel, or because the subject was trashed or deleted. |
 
-Step runs are `pending`, `ready`, `running`, `retrying`, `waiting`, `succeeded`, `failed`, `skipped` or `canceled`.
+Step runs are `pending`, `ready`, `running`, `retrying`, `waiting`, `needs_confirmation`, `succeeded`, `failed`, `skipped` or `canceled`.
 
 ### Concurrency and limits
 
-| Limit | Default | Setting |
-| --- | --- | --- |
-| Runs in progress per workflow | 4 (others stay `queued`) | Per workflow |
-| Runs in progress per user | 20 | `Tessra:Workflows:MaxRunsPerUser` |
-| Steps executed per run | 200 | Fixed |
-| Execution lifetime, intake | 1 hour | `Tessra:Workflows:IntakeExecutionLifetime` |
-| Execution lifetime, library (including waits) | 30 days | `Tessra:Workflows:LibraryExecutionLifetime` |
-| Step timeout | 2 minutes, nodes may declare up to 10 | Per node |
-| Step outputs | 64 KiB | Fixed |
-| Working files per run | 10, and 4 times the received size | `MaxWorkingFiles`, `MaxWorkingBytesFactor` |
-| Global staging (working files, attachments, quarantine, upload sessions) | 10 GiB, and always leave 5% of the disk free | `MaxStagingBytes`, `MinFreeDiskPercent` |
-| Resource classes | `light` 8, `cpu` half the cores (at least 1), `io` 4, `external` 4, `ai` 1 | `Tessra:Workflows:Concurrency:{class}` |
-| Chain depth | 3 | `MaxChainDepth` |
+Runs are counted by what they're doing, so waiting runs don't block active work:
 
-When global staging is full, new uploads are refused with `507 storage_full` as today; intake never silently bypasses a workflow. Intake step jobs are claimed ahead of library step jobs. Resource-class limits and priorities are new in the job queue (ADR 0009 amendment).
+- **Executing:** the run's step job is running.
+- **Queued:** the run's step job is due and waiting for a worker.
+- **Waiting:** in a Wait, a retry backoff, `needs_attention`, or held by a limit.
+
+| Limit | Applies to | Default | Setting |
+| --- | --- | --- | --- |
+| Per workflow | Executing + queued runs | 4 | Per workflow (`maxConcurrentRuns`) |
+| Per user | Executing + queued runs | 20 | `Tessra:Workflows:MaxActiveRunsPerUser` |
+| Per user | Open runs of any kind, including waiting | 1,000 | `MaxOpenRunsPerUser`; beyond it new library runs aren't started and the skipped event is logged |
+| Steps executed per run | | 200 | Fixed |
+| Execution lifetime, intake | From reservation to final state | 1 hour | `IntakeExecutionLifetime` |
+| Execution lifetime, library | From start to final state, including waits | 30 days | `LibraryExecutionLifetime` |
+| Step timeout | | 2 minutes, nodes may declare up to 10 | Per node |
+| Step outputs | | 64 KiB | Fixed |
+| Working files per run | | 10, and 4 times the baseline | `MaxWorkingFiles`, `MaxWorkingBytesFactor` |
+| Global staging | Working items, quarantine, test previews, upload sessions | 10 GiB, and 5% of the disk kept free | `MaxStagingBytes`, `MinFreeDiskPercent` |
+| Staging per user | Same, per owner | 2 GiB | `MaxStagingBytesPerUser` |
+| Resource classes | Executing steps | `light` 8, `cpu` half the cores (at least 1), `io` 4, `external` 4, `ai` 1 | `Concurrency:{class}` |
+| Chain depth | | 3 | `MaxChainDepth` |
+
+- **Fair scheduling.** Intake step jobs are preferred over library step jobs, but not strictly: when both are due, at least one claim in four goes to a library job (`LibraryClaimShare`, default 25%). Sustained intake can't starve library workflows, and library work can't delay uploads by more than that share.
+- When staging (global or per user) is full, new uploads are refused with `507 storage_full` as today; intake never silently bypasses a workflow.
+- Resource-class limits, priorities and the fair share are new in the job queue (ADR 0009 amendment).
+
+### Storage accounting and quotas
+
+Per-user quotas aren't built yet (B07). The categories are defined now so they plug in without changes to the engine:
+
+| Category | Counts toward | When |
+| --- | --- | --- |
+| Pending reservation | User quota (reserved) | Reserved at upload for the received size; converted to committed usage by the primary Save's actual size, released on `discarded` or `expired` |
+| Committed files | User quota | Primary and secondary Saves; a secondary Save that would exceed the quota fails with `quota_exceeded` (permanent) |
+| Stored attachments | User quota | When committed |
+| Working items and test previews | Staging limits only | While they exist |
+| Quarantine | Staging limits, and a per-user quarantine cap (`MaxQuarantineBytesPerUser`, 1 GiB) | Until released, deleted or expired; a full quarantine cap makes the policy fall back to `discard` for that run, recorded on it |
+
+Until quotas ship, only the staging and quarantine limits are enforced.
 
 ### Simultaneous changes to the same file
 
 Several workflows (and the user) may change the same file at once.
 
-- **Mutation lock per file.** Core actions on a file take a short database lease on that file (`FileLocks`, owner = step job, expires with the job's lease). A step that finds the file locked reschedules itself a few seconds later without using an attempt. Reads never wait.
-- **Each action applies to the current state** inside one transaction with the file's `Revision` check, and bumps `Revision`. Additive actions (add tag, set attachment) merge; replacing actions (rename, move, set field) are last-commit-wins, and the event records the previous value so the run log and history show who changed what.
-- A step records the file revision it saw and the revision it produced, so the history can show interleaving.
+- **Mutation lock per file.** Core actions on a file take a short database lease on that file (`FileLocks`, holder = step job, expires with the job's lease). A step that finds the file locked reschedules itself a few seconds later without using an attempt. Reads never wait.
+- **Each action applies to the current state** inside one fenced transaction with the file's `Revision` check, and bumps `Revision`. Additive actions (add tag, append to a list field) merge; replacing actions (rename, move, set field with `overwrite`) are last-commit-wins, and the event records the previous value so history shows who changed what.
+- A step records the file revision it saw and the revision it produced, so history can show interleaving.
 - User edits in the web app use the same revision checks, so a user and a workflow never silently overwrite each other mid-transaction.
 
 ### Loops
@@ -511,22 +622,33 @@ Several workflows (and the user) may change the same file at once.
 ### Changing workflows during runs
 
 - Publishing creates a new revision; running runs keep theirs.
-- Disabling stops new runs; running runs finish unless the user chooses to cancel them. Canceled intake runs apply `onFailure`.
-- Deleting a workflow cancels its runs; history stays until retention removes it.
-- Deleting a user deletes their workflows, drafts, runs, connections, fields, quarantine and working files.
+- Disabling stops new runs; running runs finish unless the owner chooses to cancel them.
+- Deleting a workflow cancels its runs; their history stays until retention removes it.
+- Deleting a user deletes their workflows, drafts, runs, connections, fields, quarantine and working items.
 
 ## Idempotency and retries
 
 ### Operation idempotency
 
-Every internal mutation a step makes is an **operation** with a key: `{runId}:{stepId}:{operation}` (for example `…:save`, `…:share`, `…:folder:Screenshots/2026-11`). Core records each operation and its result in a `WorkflowOperations` table **in the same transaction as the mutation**. A repeated attempt finds the record and returns the original result instead of acting again. This makes Save file, Create share link and folder creation exactly-once in effect, not just "check before acting". Records live as long as the run.
+Every internal mutation a step makes is an **operation** with a key: `{runId}:{stepId}:{operation}` (for example `…:save`, `…:share`, `…:folder:{folderId}/2026-11`). Core records the operation and its result in `WorkflowOperations` **in the same fenced transaction as the mutation**. A repeated attempt, or the same step in a run retry, finds the record and returns the original result instead of acting again. This makes Save file, Create share link and folder creation take effect once, not just "check before acting". Operation records are execution data and live as long as the run's execution data.
 
 ### Retries
 
 - Each step retries on its own with its node's retry policy (attempts and backoff, overridable per step, with jitter from the queue). Steps that succeeded never run again within a run.
-- Timeouts, network failures, `5xx`, `429` and storage errors retry. Invalid settings, `input_missing`, permission failures, missing resources and other `4xx` responses don't.
-- **External side effects.** Keyed nodes send the idempotency key (`Tessra-Delivery: <key>` and `Tessra-Attempt: <n>` on webhooks). If the server dies after an external call succeeded but before the result is recorded, the step runs again: keyed receivers can drop the duplicate; unsafe nodes may duplicate the effect. The docs, editor and run page say so.
-- **Retry a failed run:** reruns the failed step and everything after it on the same revision, using stored outputs and working files while they're retained. **Re-run:** a new run on the latest published revision with the same trigger data.
+- Timeouts, network failures, `5xx`, `429`, storage errors and lost leases retry. Invalid settings, `input_missing`, `input_null`, permission failures, missing resources and other `4xx` responses don't. Unexpected exceptions follow the rule in [What Tessra gives an executor](#what-tessra-gives-an-executor).
+- **External side effects.** Keyed nodes send the idempotency key (`Tessra-Delivery: <key>` and `Tessra-Attempt: <n>` on webhooks); duplicates are dropped only if the receiver honors the key. Unsafe nodes with an uncertain outcome stop for confirmation instead of retrying.
+
+### Retrying a failed run
+
+Initially only runs in the final `failed` state can be retried (not `completed_with_errors` or `canceled`), and only while their execution data is retained.
+
+1. **Requirements:** the run's revision (always kept), trigger data, the outputs of every succeeded step, operation records, and any working items those outputs reference. If a referenced working item has expired, retry is refused with `retry_data_expired`.
+2. **Preserved:** every `succeeded` step keeps its state, outputs, chosen port and operation records. They don't run again.
+3. **Reset:** the failed step and every step that isn't `succeeded` (failed, canceled, skipped, pending) return to `pending`, and all edges are recomputed from scratch: edges from preserved steps are re-settled from their recorded ports, and readiness and skips are evaluated again from there. A step skipped last time may run this time if its inputs now resolve differently (they can't for preserved steps, so in practice only steps downstream of the failed one change).
+4. **Operation identity:** keys are `{runId}:{stepId}:{operation}` with no attempt number, so an operation the failed step committed before failing is found and reused, not repeated.
+5. The run gets a new retry number, returns to `running` (an intake run's reservation goes `quarantined` → `pending`), and queues the first ready step. History keeps each retry's attempts.
+
+**Re-run** is different: a new run on the latest published revision with the same trigger data. It isn't available for intake runs whose received content is gone.
 
 ### Errors
 
@@ -538,42 +660,54 @@ Per step, `onError`:
 
 ## Testing
 
-"Test" runs the current **draft**: on a library file for library workflows, on an uploaded or chosen sample file for intake workflows.
+"Test" runs a **snapshot of the draft**: when a test starts, the draft is validated and copied into an immutable test definition stored with the test run. Editing the draft during a test doesn't affect it, and the test's results always match the definition they ran. Tests run on a library file for library workflows, or an uploaded or chosen sample file for intake workflows.
 
-- **Test workspace.** A test run gets a private, run-scoped overlay of the owner's library. Internal actions write to the overlay instead of the library: a test rename changes the file's name in the overlay, a test Save creates a virtual file there, a test move changes its folder. Later test steps read through the overlay, so they see the simulated results. Nothing is committed, no events are written, no other workflows start, and the overlay is discarded at the end.
-- Content steps run for real on working files, so the editor previews each step's output; working files from tests follow working-file retention.
-- External nodes don't call out by default; they return what they would send. The user can tick "Call outside services" for a test, which runs connections for real (they may cost money or post messages) and is labeled as such.
-- Test runs appear in history marked as tests.
+- **Test workspace.** A test run gets a private, run-scoped overlay of the owner's library. Internal mutations write to the overlay instead of the library: a test rename changes the file's name in the overlay, a test Save creates a virtual file there, a test move changes its folder. Later test steps read through the overlay, so they see the simulated results. Nothing is committed to the library, no events are written, no other workflows start, and the overlay is discarded at the end.
+- **Two separate switches for the outside world,** both off by default:
+  - *Run external processing:* nodes that send data out to compute something (AI, OCR, conversion services) really call their connection, so later steps get real results. The editor shows what data will be sent and whether it may cost money.
+  - *Perform external mutations:* nodes that change something outside (post to Discord, call a webhook) really do it. Otherwise they return what they would have sent.
+- Content steps run for real on working files. Their outputs are kept as **test previews** for 1 hour after the test ends (`TestPreviewRetention`), so the editor can show each step's before and after, then deleted.
+- Test runs appear in history marked as tests and are pruned with succeeded runs.
 
 ## Run history
 
+### Execution data and history are separate
+
+- **Execution data** is what the engine needs to run, recover and retry: trigger data, full step outputs, chosen ports, operation records, working items, `BeginExternal` marks, file revisions. It is never redacted or truncated (secrets aside, which are never stored at all), is not shown to users directly, and is kept until the run is final **and** past its recovery period. It is the only thing retries and crash recovery read.
+- **History** is what people see: a projection written from execution data when each step finishes, with the workflow's history mode and redaction applied. Minimal history, truncation of sensitive outputs and history deletion change only history; they never touch execution data, so they can't break recovery or retries.
+
+### What's shown
+
 - **Automations page:** intake workflows in priority order, then library workflows, each with trigger, enabled switch, draft status, last run and recent failures. Also Quarantine and Connections.
 - **Workflow page:** the canvas and a Runs tab with filters by state.
-- **Run page:** the graph with each step's state, chosen port, attempts, timing, versions (node, plugin release, connection revision), resolved settings, outputs, file revisions seen and produced, and log. Retry, Re-run and Cancel; for quarantined intake runs, Release and Delete.
+- **Run page:** the graph with each step's state, chosen port, attempts, timing, versions (node, plugin release, connection revision), resolved settings, outputs, file revisions seen and produced, and log, as the history mode allows. Retry, Re-run and Cancel; Confirm for steps needing confirmation; Release and Delete for quarantined intake runs.
 - **Inspector:** a file's runs, including the intake run that saved it, and field and attachment provenance.
 - **Operations:** failed workflow steps appear with other failed jobs, linked to their run.
 
 ### Retention
 
-These are separate settings with separate defaults:
+Separate settings with separate defaults:
 
 | What | Default | Setting |
 | --- | --- | --- |
-| Working files and attachments, after a run succeeds or is canceled | Deleted at once | |
-| Working files and attachments, after an intake run fails | Kept for the recovery period | |
-| Failed intake recovery period | 14 days | `Tessra:Workflows:IntakeRecoveryPeriod` |
-| Quarantine | 14 days | `Tessra:Workflows:QuarantineRetention` |
-| Run history, succeeded | 30 days | `SucceededRunRetention` |
-| Run history, failed, canceled or completed with errors | 90 days | `FailedRunRetention` |
+| Working items after a run succeeds, completes with errors or is canceled | Deleted at once (quarantine aside) | |
+| Execution data and working items after a run **fails** (intake or library) | Kept for the recovery period | `Tessra:Workflows:RecoveryPeriod`, 14 days |
+| Execution data after any other final state | 24 hours | `ExecutionDataRetention` |
+| Quarantine | 14 days from first quarantine | `QuarantineRetention` |
+| Test previews | 1 hour | `TestPreviewRetention` |
+| History, succeeded runs and tests | 30 days | `SucceededHistoryRetention` |
+| History, failed, canceled or completed with errors | 90 days | `FailedHistoryRetention` |
+| Execution lifetime | 1 hour intake, 30 days library | See [Limits](#concurrency-and-limits) |
 
-A recurring job enforces all of them. Pruning a run deletes its step outputs, logs and operation records; files, fields and attachments it created are unaffected.
+A recurring job enforces all of them. Files, fields and attachments a run created are never affected by any of these.
 
 ### Redaction and privacy
 
-- Each workflow chooses how much history to keep: `standard` (states, timing, outputs and logs), `minimal` (states, timing and error codes only; no outputs, settings or logs) or `failures` (outputs and logs only for failed steps).
-- Output fields a descriptor marks `Sensitive` (OCR text, AI descriptions, webhook bodies) are stored truncated to 512 characters in history even in `standard`; the full value lives only in working attachments or on the file.
-- Secrets are never stored; known secret values are redacted from logs, errors and outputs.
-- The owner can delete any run's history. Deleting a file removes its file name and previews from run history (ids remain).
+- Each workflow's `history` option chooses how much history to keep: `standard` (states, timing, outputs and logs), `minimal` (states, timing and error codes only; no outputs, settings or logs) or `failures` (outputs and logs only for failed steps).
+- Output fields a descriptor marks `Sensitive` (OCR text, AI descriptions, webhook bodies) are truncated to 512 characters in history even in `standard`. Execution data keeps them in full until it expires.
+- Secrets are never stored; credential-bearing values are redacted (see [Outbound HTTP](#outbound-http)).
+- The owner can delete any run's history; execution data stays until its own retention ends, so a failed run can still be retried (the run page then shows only states).
+- Deleting a file removes its name and previews from history (ids remain).
 - Administrators see failed workflow jobs in Operations with error codes but not other users' outputs or logs.
 
 ## Security
@@ -598,7 +732,9 @@ Plugins are compiled in and run with the server's trust (ADR 0010). Review is th
 
 `NodeContext.Http()` is the only supported route to the network:
 
-- `http` and `https`, redirects at most 3 times with every hop re-checked.
+- `http` and `https`, redirects at most 3 times with every hop re-checked. A redirect from `https` to `http` is refused.
+- **Credentials don't follow redirects across origins.** When a redirect changes scheme, host or port, `Authorization`, `Cookie`, `Proxy-Authorization` and every header a connection supplied are removed before following it, and connection-supplied query parameters are not carried over.
+- **Credential-bearing values are redacted** everywhere they could be recorded (execution data, history, logs, errors): URL user info, connection secrets wherever they appear (including webhook URLs that are themselves secrets, such as Discord's), query parameters marked secret, and the `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and `X-Api-Key` headers.
 - Private, loopback, link-local and metadata addresses are refused after DNS resolution (and on each connect, against DNS rebinding), unless an administrator allows them globally (`AllowPrivateNetworks`), by host (`AllowedHosts`), or on a shared connection.
 - 10 second timeout (AI connections up to 5 minutes), 1 MiB responses, 256 KiB request bodies unless the node explicitly sends file content, fixed `User-Agent`.
 - Sending file content out is an explicit, visible node setting.
@@ -613,72 +749,63 @@ Plugins are compiled in and run with the server's trust (ADR 0010). Review is th
 
 | Table | Columns |
 | --- | --- |
-| `Workflows` | Id, OwnerId, Kind, Name, Enabled, Priority, PublishedRevisionId, OnFailure, HistoryMode, CreatedAt, UpdatedAt |
+| `Workflows` | Id, OwnerId, Kind, Name, Enabled, Priority, PublishedRevisionId, CreatedAt, UpdatedAt |
 | `WorkflowDrafts` | WorkflowId (key), Definition, UpdatedAt |
-| `WorkflowRevisions` | Id, WorkflowId, Number, Definition, PublishedAt |
+| `WorkflowRevisions` | Id, WorkflowId, Number, Definition (including `options`), PublishedAt |
 | `WorkflowTriggers` | RevisionId, EventType |
 | `WorkflowDependencies` | RevisionId, ResourceType, ResourceId (connections, folders, tags, fields, workflows) |
-| `WorkflowRuns` | Id, WorkflowId, RevisionId, OwnerId, EventId, SubjectFileId, State, Outcome, TriggerData, Origin (depth, ancestry), Test, CreatedAt, StartedAt, CompletedAt, ExpiresAt, ErrorCode |
-| `WorkflowStepRuns` | RunId, StepId, NodeType, NodeVersion, PluginId, PluginRelease, ConnectionRevisions, State, Port, Attempts, NextAttemptAt, ResumeAt, Outputs, ErrorCode, ErrorMessage, Log, FileRevisions, StartedAt, CompletedAt |
-| `WorkflowOperations` | Key (unique), RunId, Result, CreatedAt |
-| `WorkingItems` | Id, RunId, StepId, Kind (file or attachment), Path, Name, MimeType, Size, Sha256, Width, Height, CreatedAt |
-| `Quarantine` | Id, RunId, OwnerId, ReservedFileId, Path, Name, MimeType, Size, Sha256, CreatedAt, ExpiresAt |
-| `FileLocks` | FileId (key), Holder, ExpiresAt |
-| `Connections` | Id, OwnerId (null when shared), Type, Name, Settings, Protected, Revision, Limits, AllowPrivateNetwork, CreatedAt, UpdatedAt |
+| `WorkflowRuns` | Id, WorkflowId, RevisionId (or TestDefinition for tests), OwnerId, EventId, SubjectFileId, State, Outcome, RetryNumber, CancelRequestedAt, TriggerData, Origin (depth, ancestry), Test, CreatedAt, StartedAt, CompletedAt, ExecutionExpiresAt, DataExpiresAt, ErrorCode |
+| `WorkflowStepRuns` (execution data) | RunId, StepId, NodeType, NodeVersion, PluginId, PluginRelease, ConnectionRevisions, State, Port, Attempts, ExternalStartedAt, ResumeAt, Outputs, ErrorCode, FileRevisions, StartedAt, CompletedAt |
+| `WorkflowOperations` (execution data) | Key (unique), RunId, Result, CreatedAt |
+| `WorkflowRunHistory`, `WorkflowStepHistory` | Redacted projections of the above for display: states, timing, versions, and outputs, settings, errors and logs as the history mode allows |
+| `WorkingItems` | Id, RunId, StepId, Kind (`content`, `working-attachment` or `test-preview`), Path, Name, MimeType, Size, Sha256, Width, Height, CreatedAt, ExpiresAt |
+| `IntakeReservations` | FileId (key), RunId, OwnerId, State, CommittedByStepId, ReservedBytes, QuarantinePath, QuarantinedAt, ExpiresAt |
+| `FileLocks` | FileId (key), HolderJobId, LeaseToken, ExpiresAt |
+| `Connections` | Id, OwnerId (null when shared), Type, Name, Settings, Protected, Features, Revision, Limits, AllowPrivateNetwork, CreatedAt, UpdatedAt |
 | `ConnectionGrants` | ConnectionId, UserId or WorkflowId |
 | `FieldDefinitions` | Id, OwnerId, Key, Label, Type, Options, ShowOnShares, PluginId, CreatedAt |
 | `FileFields` | FileId, FieldId, typed value columns, Provenance, UpdatedAt |
-| `Attachments` | Id, FileId, Name, Kind, BlobId, Size, Provenance, CreatedAt |
+| `Attachments` | Id, FileId, Name (unique per file), Kind, BlobId, Size, Provenance, CreatedAt |
 
-Reserved files use a new `FileState.Pending`, skipped by the library, search, quotas and backups.
+Reserved files are `StoredFile` rows in a new `FileState.Pending`, skipped by the library, search, folder counts, bulk actions and backups. Their lifecycle is in `IntakeReservations`.
 
-API: `/api/v1/workflows` (list, create, get, draft get and save, validate, publish, enable, disable, reorder, duplicate, delete, export, import, test, run on files), `/api/v1/workflow-runs` (get, retry, rerun, cancel, delete history, release and delete quarantine), `/api/v1/workflow-nodes` and `/api/v1/connection-types` (descriptors), `/api/v1/connections` (with test and dependents), `/api/v1/fields`, `/api/v1/files/{id}/fields`, `/api/v1/files/{id}/attachments`.
+API: `/api/v1/workflows` (list, create, get, draft get and save, validate, publish, enable, disable, reorder, duplicate, delete, export, import, test, run on files), `/api/v1/workflow-runs` (get, retry, rerun, cancel, confirm, delete history, release and delete quarantine), `/api/v1/workflow-nodes` and `/api/v1/connection-types` (descriptors), `/api/v1/connections` (with test and dependents), `/api/v1/fields`, `/api/v1/files/{id}/fields`, `/api/v1/files/{id}/attachments`. Validation and publish return the structured issues described in [Validation](#validation).
 
 ## Editor
 
-- **A canvas from the start,** built on Vue Flow (MIT; Nuxt UI has no graph canvas): nodes, ports and edges, a node picker grouped by kind and plugin, auto-layout, zoom and fit. No temporary list editor. Panels, forms, menus and dialogs around the canvas are Nuxt UI, with semantic tokens and strings in `en.json`. The canvas has a keyboard-accessible outline view of the same graph for screen readers and small screens.
-- **Settings panel** generated from the node's schema.
+The editor ships with the engine as a basic Vue Flow canvas (MIT; Nuxt UI has no graph canvas). Everything around the canvas (panels, forms, menus, dialogs, toasts) uses Nuxt UI components, semantic theme tokens and strings from `en.json`, consistent with the rest of the app.
+
+- **Canvas:** nodes, ports and edges, auto-layout, zoom and fit, delete and duplicate. A keyboard-accessible outline of the same graph serves screen readers and small screens.
+- **Node picker grouped by function,** using each descriptor's category: Triggers, Logic, Organize, Content, Data, Share and notify, AI and text, Flow. The plugin that provides a node is shown as secondary text, not as the grouping. Search covers names and descriptions.
+- **Suggested inputs on insert.** When a node is added after a step, its required inputs are pre-filled with the nearest compatible ancestor value (a content input gets the closest upstream `content`, a target gets `subject`). Suggestions are marked as such in the panel and are ordinary references the user can change or clear; nothing is hidden or locked.
+- **Settings panel** generated from the schema: required settings first, then optional ones, then an **Advanced** section, collapsed by default, for execution settings (retries, timeout, `onError`, target override, field write mode, attachment conflicts).
 - **Value picker** for every bindable input, with three modes:
   - *Literal:* the schema's widget (text, number, switch, enum, folder, tag, field or connection picker).
-  - *Reference:* a tree of the run's values available at that step, limited to ancestors and filtered to compatible types. Conditional ancestors are marked "may be missing".
-  - *Template:* string inputs only; text with placeholders inserted from the same tree, and a live preview against the last test run.
-- **Validation inline** on nodes and edges, **draft status** with Publish and Discard, and **Test** with per-step results and content previews.
+  - *Reference:* a tree of the values available at that step, limited to ancestors and filtered to compatible types. Conditional ancestors are marked "may be missing".
+  - *Template:* string inputs only; text with placeholders from the same tree, and a live preview against the last test run.
+- **Validation from the backend.** The editor validates the draft through the API and uses each issue's `stepId` and `path` to outline the node and the exact field, with the message beside it. Errors and warnings look different, and a summary lists them all with links to each.
+- **Draft status** with Publish and Discard, and **Test** with per-step results, previews, and the two external switches.
 - Node names and descriptions come from descriptors; built-in nodes also have `en.json` keys, which win when present.
 
 ## Delivery
 
-Each stage builds on the same contracts. Later stages add nodes, not new engines.
+Work proceeds in this order. Each step builds on the previous ones and on the same contracts; later steps add nodes and features, not new engines.
 
-### Stage 1: engine, contracts and canvas
+1. **Node contracts and graph validation.** Descriptors and executors in `Tessra.Plugins`, settings schema generation, plugin release versions, definition parsing, dependency and reference rules, value types, structured validation issues.
+2. **Durable sequential execution.** Runs and step runs, one step job per run, dispatch from events and manual runs, value resolution with missing and null semantics, templates, Wait continuations, states, limits and fair scheduling.
+3. **Conditions, branching and joins.** Condition and switch, edge activation, skip propagation, joins, deterministic ordering.
+4. **Recovery, fencing and operation idempotency.** Fenced transactions for every mutation, operation records, file locks, cancellation, uncertain external outcomes, retrying failed runs, loop ancestry.
+5. **Drafts, publishing and run history.** Drafts and revisions, execution data versus history, history modes and redaction, retention.
+6. **Basic visual editor.** The canvas, node picker, settings panel, value picker and backend validation display.
+7. **Isolated test workspace.** Draft snapshots, the overlay, external switches, test previews.
+8. **Intake processing and quarantine.** Upload profile assignment (fail closed), reservations and their lifecycle, working content, Load content and Save file, primary save rules, quarantine and recovery, staging limits and storage accounting, image content nodes.
+9. **Fields, attachments, connections, OCR and AI.** Fields with write modes, attachments with conflicts, working attachments, search, provenance, share privacy, connections with capabilities and features, HTTP, Discord, OCR sidecar and AI nodes.
 
-- Contracts in `Tessra.Plugins`: descriptors and executors, settings attributes, `NodeContext`, results, errors, `AddNode`, plugin release versions.
-- Engine: drafts and revisions, validation, dependency rules, values (missing and null semantics), templates, one job per step, branching, joins, skips, Wait continuations, states, operation idempotency, file locks, loops with ancestry, resource classes and limits, retention and redaction.
-- Events: `file.processed`, `origin` on workflow-caused events.
-- Nodes: library triggers, condition, switch, set values, rename, tags, move, share, trash, wait, stop.
-- UI: Automations page, basic canvas with value picker, test workspace, run history, inspector section, manual run from Files.
-- **Proof:** a manual library workflow that, when a file is an image wider than 1920 px, renames it and tags it, and otherwise moves it to a folder, passes every engine test in [Required tests](#required-tests).
+Library nodes available from step 2 on: manual and file triggers, set values, rename, tags, move, share, trash, wait, stop. **Proof after step 5:** a manual library workflow that renames and tags images wider than 1920 px and moves other files to a folder passes every engine test below. **Proof after step 8:** the ShareX example at the top of this document, including crash and quarantine recovery. **Proof after step 9:** OCR and AI classification sort screenshots into folders by topic, with their text searchable, against a local model.
 
-### Stage 2: intake
+**Later, on the same contracts:** external worker execution (tier 2, serving the same descriptors), schedules and webhooks, human review steps, file versions with Replace content, import and export, and the community plugin index. No distributed workers, extra infrastructure or scripting runtime.
 
-- File received, upload profile intake assignment and wait (minimal profiles if B08 hasn't shipped), pending reservations and stable links, working files, Load content, Save file with primary rules, `onFailure`, quarantine and recovery, global staging limits.
-- Image content nodes: strip metadata, auto-crop, resize, convert, compress.
-- **Proof:** the ShareX example at the top of this document, including crash and quarantine recovery.
-
-### Stage 3: data and outside services
-
-- Fields, attachments, working attachments, FTS5 search, provenance, share privacy.
-- Connections with capabilities, scope, limits and dependency tracking; HTTP, Discord and AI (`ai.chat`: OpenAI-compatible and Anthropic) plugins.
-- OCR as a sidecar-backed node.
-- Import and export, starter templates.
-- **Proof:** OCR and AI classification sort screenshots into folders by topic with their text searchable, against a local model.
-
-### Later, on the same contracts
-
-External worker execution (tier 2, serving the same descriptors), schedules and webhooks, human review steps, file versions with Replace content, and the community plugin index.
-
-### Docs
-
-`docs/automations.md` (user guide), this document kept in step with what's built, and `docs/plugins.md` extended with "Writing a node" and "Writing a connection type".
+**Docs:** `docs/automations.md` (user guide), this document kept in step with what's built, and `docs/plugins.md` extended with "Writing a node" and "Writing a connection type".
 
 ## Required tests
 
@@ -686,22 +813,26 @@ Automated tests, mostly integration tests against SQLite with the job runner dri
 
 | Area | Cases |
 | --- | --- |
-| Dispatch | Duplicate event dispatch starts one run; repeated `workflow.dispatch` jobs are no-ops. |
-| Crashes and leases | Crash between an external call and recording its result (keyed and unsafe nodes); lease expiry mid-step with a second worker taking over and the first unable to record. |
-| Internal effects | Repeated Save file, Create share link and folder creation produce one effect each. |
-| Graph | Branch activation and skip propagation; joins of two and three branches; references to missing upstream outputs (required fails, optional defaults); rejected references to unrelated branches. |
-| Values | Missing vs `null` vs `""` vs `false` vs `0` in conditions, templates and required inputs. |
-| Revisions | Publishing while runs are in progress; a removed node major version fails as `node_version_unavailable` without upgrading. |
-| Connections | Deletion blocked by dependents; modification mid-run records the revision used; usage limits reschedule; unauthorized connection references rejected at publish and execution. |
-| Concurrency | Two workflows and a user changing the same file at once: locks, revisions and last-commit-wins recorded. |
-| Intake | Cancellation before and after the primary save; two primary Saves (rejected at publish, `primary_already_saved` at runtime); failed intake retry and release from quarantine; `discard` and explicit `save-received`; stable reserved links through every outcome; profile wait and bypass. |
-| Staging | Working-file retention and cleanup on success, cancel, failure and expiry; global staging limit refusal. |
-| Access | Quarantine and working files private to the owner; unauthorized file, folder, tag and field references. |
-| Outbound | Private, loopback, link-local and metadata addresses refused, including after redirects and DNS changes; allowlist exceptions. |
-| Testing | Dry runs write only to the overlay, downstream steps see simulated state, nothing is committed and no events are written. |
-| History | `minimal`, `failures` and sensitive-output truncation; secret redaction; retention pruning. |
-| Wait | Restart during a Wait resumes on time without holding a worker. |
+| Dispatch | Duplicate event dispatch starts one run; repeated `workflow.dispatch` jobs are no-ops; at most one step job per run is ever queued. |
+| Crashes and leases | Crash between an external call and recording its result (keyed retries; unsafe stops in `needs_confirmation`); lease expiry mid-step with a second worker taking over and the first unable to commit any mutation, not only its result. |
+| Storage commits | Fence rejection and crash after an object write leave no visible file and the reconciler removes the object. |
+| Internal effects | Repeated Save file, Create share link and folder creation produce one effect each, including across a run retry. |
+| Graph | Branch activation and skip propagation; joins of two and three branches; JSON order has no effect; missing upstream outputs (required fails, optional defaults); rejected references to unrelated branches; structured issue codes and paths. |
+| Values | Missing vs `null` vs `""` vs `false` vs `0` in conditions, templates and required and nullable inputs. |
+| Revisions | Publishing while runs are in progress; tests use their snapshot after the draft changes; a removed node major version fails as `node_version_unavailable` without upgrading. |
+| Retry | Retrying a failed run preserves succeeded steps, re-settles edges, reuses operations, and refuses when working items expired; only `failed` runs can be retried. |
+| Cancellation | Before a step, during a step (cooperative and ignored token), racing a committing mutation; committed effects preserved and listed. |
+| Connections | Deletion blocked by dependents; modification mid-run records the revision used; missing features rejected; usage limits reschedule; unauthorized references rejected at publish and execution. |
+| Concurrency | Two workflows and a user changing the same file at once; executing, queued and waiting counted separately; library jobs keep their share under sustained intake. |
+| Intake | Fail closed for disabled, deleted, invalid and filter-rejected assignments; cancellation before and after the primary save (never `save-received`); same primary Save retried vs a different primary Save; reservation transitions and concurrent retry and release; stable links through every outcome; profile wait and bypass. |
+| Staging and quota | Working-item retention and cleanup on success, cancel, failure, expiry and retry; global and per-user staging limits; quarantine cap fallback; reservation accounting. |
+| Access | Quarantine and working items private to the owner and to their run; unauthorized file, folder, tag, field and attachment references. |
+| Outbound | Private, loopback, link-local and metadata addresses refused, including after redirects and DNS changes; downgrade refused; credentials stripped on cross-origin redirects; allowlist exceptions. |
+| Testing | Overlay isolation, downstream steps see simulated state, nothing committed, no events; external processing and external mutation switches work independently; previews expire. |
+| History | `minimal`, `failures`, truncation and history deletion don't affect retries or recovery; redaction of secrets, credential URLs and headers; retention pruning of each category. |
+| Wait | Restart during a Wait resumes on time without holding a worker and without a second job for the step. |
 | Loops | Direct (A → A) and indirect (A → B → A) loops stopped by ancestry; depth cap. |
+| Data | Field write modes including `keep-user-values`; attachment conflicts; fields and attachments absent from share pages. |
 
 ## Decisions
 
@@ -710,12 +841,12 @@ Settled 2026-11-30:
 1. Branching (a DAG with joins) from schema version 1, replacing PROJECT.md's plan of linear workflows until 0.5.
 2. Every user can create workflows for their own files; administrator-only nodes; finer permissions later.
 3. File ready is the default library trigger, and reports processing outcome.
-4. Vue Flow for the canvas, which ships in the first stage instead of a list editor.
+4. Vue Flow for the canvas, which ships with the engine instead of a list editor.
 5. Workflow-caused events may start other workflows, bounded by ancestry and depth 3.
-6. Intake workflows with working content and Save file; failed intake goes to private quarantine by default, and saving unprocessed content requires an explicit `save-received`.
-7. Uploads respond at once with stable reserved links; upload profiles may set a bounded wait.
+6. Intake workflows with working content and Save file; failed intake goes to private quarantine by default, saving unprocessed content requires an explicit `save-received`, and cancellation never saves it.
+7. Uploads respond at once with stable reserved links; upload profiles may set a bounded wait; explicit intake assignment fails closed.
 8. Fields, attachments and connections as described, private on shares by default and with provenance.
-9. The architecture review's 28 corrections and its delivery order, as reflected throughout this document.
+9. Both architecture reviews' corrections and the delivery order above, as reflected throughout this document.
 
 ## Open questions
 

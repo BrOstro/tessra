@@ -5,7 +5,7 @@
 
 ## Context
 
-Workflows are the feature that sets Tessra apart (PROJECT.md §10). The durable job queue (ADR 0009) and compiled-in plugins (ADR 0010) exist, so workflows build on them. Plugin authors will depend on the node contract and the values passed between steps, and intake processing touches the upload path, so these need to be settled before code is written. An architecture review of the first draft required 28 corrections and a delivery order, all applied. The full design is in [docs/workflows.md](../workflows.md).
+Workflows are the feature that sets Tessra apart (PROJECT.md §10). The durable job queue (ADR 0009) and compiled-in plugins (ADR 0010) exist, so workflows build on them. Plugin authors will depend on the node contract and the values passed between steps, and intake processing touches the upload path, so these need to be settled before code is written. Two architecture reviews required corrections (28, then 20) and set the delivery order; all are applied. The full design is in [docs/workflows.md](../workflows.md).
 
 ## Decision
 
@@ -13,20 +13,26 @@ Workflows are the feature that sets Tessra apart (PROJECT.md §10). The durable 
 - **Dependencies come from edges only.** A step runs when all incoming edges are settled and one was activated; otherwise it is skipped and the skip propagates. References may point only at ancestors. One step runs at a time per run, in an order fixed by topological depth and step id.
 - **Values are literals, typed references or explicit templates,** with missing, `null`, empty, `false` and `0` kept distinct. Required inputs that are missing fail the step. Existing resources are referenced by stable id.
 - **Nodes are a serializable descriptor plus an executor,** registered by plugins. Descriptors declare kind, effects, retry safety, resource class, settings schema, outputs and ports, and are the shape external workers will use later. Step runs record the node version and plugin release that ran.
-- **One durable job per step.** Wait continuations are queued jobs with a due time, holding no worker. Runs and steps have explicit `retrying`, `waiting` and `completed_with_errors` states.
-- **Internal mutations are operations with durable keys,** recorded in the same transaction, so Save file and Create share link take effect once. External effects are keyed or declared unsafe, and possible duplicates are shown.
+- **One durable job per step, and one active step per run.** Only the next deterministically chosen ready step is queued. Wait reschedules the same logical step job with a due time, holding no worker. Runs and steps have explicit `retrying`, `waiting`, `needs_attention`, `canceling` and `completed_with_errors` states.
+- **Every mutation transaction is fenced** by the job's lease token and the run's cancellation flag, not only the final result. Storage writes go to a new key before a fenced metadata commit, and orphans are reconciled (ADR 0007).
+- **Cancellation is persisted and cooperative.** Committed effects are kept and listed; canceling an intake run never saves the unprocessed original.
+- **Execution data and history are separate.** Retries and recovery read only execution data; history modes, truncation and deletion affect only the user-facing projection. Only `failed` runs can be retried at first: succeeded steps and their operations are preserved and edges are re-settled from them.
+- **Internal mutations are operations with durable keys,** recorded in the same transaction, so Save file and Create share link take effect once. Retrying the same primary Save returns its original result; a different primary Save fails with `primary_already_saved`. External effects are keyed (deduplicated only if the receiver honors the key) or unsafe; an unsafe step with an uncertain outcome stops for the owner's confirmation. Nodes declare internal mutation, external processing, data transmitted, external mutation, cost and retry safety separately.
 - **A run's subject is fixed at start.** File-changing nodes take an explicit target that defaults to it. Concurrent changes to one file go through a per-file lock and revision checks.
-- **Intake workflows** run between upload and save. Uploads get stable reserved links at once (upload profiles may add a bounded wait). Only one primary Save can commit per run. A run that doesn't save the primary file sends the received content to private quarantine by default; saving unprocessed content must be chosen explicitly.
+- **Intake workflows** run between upload and save. Explicitly assigned workflows fail closed. Uploads get stable reserved links at once (upload profiles may add a bounded wait). The reservation has its own lifecycle (`pending`, `active`, `quarantined`, `discarded`, `expired`) with atomic transitions. A run that doesn't save the primary file sends the received content to private quarantine by default; saving unprocessed content must be chosen explicitly. Pending uploads reserve quota; staging, quarantine, committed files and attachments are accounted separately.
 - **Loops are stopped by ancestry and depth.**
-- **Files gain fields and attachments,** private on shares by default and with recorded provenance. Large outputs travel as working attachments.
-- **Connections** are plugin-defined, used through capabilities such as `ai.chat`, with encrypted secrets, scoped access, usage limits, revisions and dependency tracking.
+- **Files gain fields and attachments,** private on shares by default and with recorded provenance, with explicit field write modes and attachment conflict handling. Large outputs travel as run-scoped working attachments, distinct from stored attachments.
+- **Connections** are plugin-defined, used through capabilities with features (such as `ai.chat` with `image-input` and `structured-output`), with encrypted secrets, scoped access, usage limits, revisions and dependency tracking. Encryption with keys in the data directory protects against leaked database files, not a stolen data directory; keys can be protected from outside it. Credentials are redacted and never forwarded across origins on redirects.
 - **Retention is split:** working files, failed-intake recovery, quarantine, execution lifetime and run history each have their own setting, and workflows choose how much history to keep.
-- **Testing uses a run-scoped workspace** so simulated changes are visible to later test steps without touching real files.
-- **Delivery:** the engine, contracts and a basic Vue Flow canvas first, proven by a manual library workflow; then intake and quarantine; then fields, attachments, connections, OCR and AI.
+- **Testing runs an immutable draft snapshot in a run-scoped workspace,** so simulated changes are visible to later test steps without touching real files. External processing and external mutations are enabled separately.
+- **Validation returns structured issues** (severity, code, step id, setting path, message), which the editor uses to highlight nodes and fields.
+- **Concurrency limits count executing, queued and waiting runs separately,** and library jobs keep a share of claims under sustained intake.
+- **Delivery order:** node contracts and graph validation; durable sequential execution; branching and joins; recovery, fencing and idempotency; drafts, publishing and history; a basic Vue Flow canvas; the test workspace; intake and quarantine; then fields, attachments, connections, OCR and AI.
 
 ## Consequences
 
-- More engine work up front (operations table, file locks, overlay for tests, quarantine) in exchange for correctness the node catalog can rely on.
+- More engine work up front (fencing, operations, file locks, test overlay, quarantine, split execution data and history) in exchange for correctness the node catalog can rely on.
+- One active step per run means a run never runs two steps at once, even on independent branches.
 - One job per step costs queue round trips for cheap steps. Batching can come later without contract changes.
 - Delivery stays at least once. Unsafe external nodes can repeat after a crash; this is declared, not hidden.
 - Quarantine lives on local disk and is not in backups.

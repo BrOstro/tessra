@@ -28,4 +28,4 @@ Thumbnails, metadata extraction and workflows (PROJECT.md §10) need work that r
 
 ## Amendment (ADR 0012)
 
-Workflows add job priorities (intake steps before library steps), concurrency limits per resource class (`light`, `cpu`, `io`, `external`, `ai`), and rescheduling without using an attempt when a limit or a file lock is busy.
+Workflows add job priorities (intake steps preferred over library steps, with a minimum share of claims for library jobs so they can't starve), concurrency limits per resource class (`light`, `cpu`, `io`, `external`, `ai`), and rescheduling a job to a later due time without using an attempt (busy limits, file locks, Wait). Handlers can fence their own transactions with the job's lease token, which workflow steps do for every mutation.
