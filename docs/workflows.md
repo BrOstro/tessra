@@ -1,6 +1,6 @@
 # Automation workflows
 
-- **Status:** Draft design for 0.3, revised after architecture review. Nothing here is built yet.
+- **Status:** Approved for 0.3. The workflow schema (`schemaVersion: 1`) and the plugin contracts are frozen as **experimental version 1**: they may still change before 1.0, but only for reasons found while implementing (a failing test, a demonstrated limitation), and each change is recorded here.
 - **Date:** 2026-11-30
 - **Decision record:** [ADR 0012](adr/0012-automation-workflows.md)
 
@@ -112,7 +112,7 @@ This intake workflow is assigned to the upload profile of the ShareX token (see 
 - The order of `steps` and `edges` in the JSON has no meaning. Dependencies come only from edges.
 - An edge without `port` uses the step's only port, `next`.
 - `options` hold every per-revision setting (concurrency, `onFailure`, history mode, field write default, time zone). They are stored only in the definition, never copied into other tables. Workflow-level state that isn't part of a revision (name, enabled, intake priority) lives on the workflow.
-- `onError` on a step is `fail` (default), `continue` or `route` (see [Errors](#errors)).
+- `onError` on a step is `fail` (default), `continue` or `route` (see [Errors](#errors)). `continue` is only allowed on steps with exactly one output port (`next`); validation rejects it on conditions, switches and any node with several ports, where it would be unclear which branch to take. Those use `route` or `fail`.
 - Unknown fields are rejected at the top level and by each node's settings schema.
 - The JSON Schema is published at `docs/schemas/workflow-v1.json` when the engine is built. A change that old definitions can't satisfy is a new `schemaVersion` with an explicit upgrade that produces a draft, never a silent rewrite of a revision.
 
@@ -253,7 +253,7 @@ The reserved primary file has its own state, separate from the run's:
 
 ### When intake doesn't save the primary file
 
-If an intake run reaches a final state without committing the primary file (a step failed, a branch had no primary Save), the workflow's `onFailure` applies. **Cancellation is different:** a canceled intake run never applies `save-received`; its content goes to quarantine, or is discarded when the policy is `discard`.
+**An intake run can't succeed without committing its primary reservation.** If every step has finished but the primary file wasn't saved (a branch with no primary Save, a Stop, an `onError: continue` past it), the run is finalized as `failed` with `primary_not_saved`. Whenever an intake run fails without committing the primary file, for that reason or any other, the workflow's `onFailure` applies. **Cancellation is different:** a canceled intake run never applies `save-received`; its content goes to quarantine, or is discarded when the policy is `discard`.
 
 | Policy | Effect |
 | --- | --- |
@@ -264,7 +264,7 @@ If an intake run reaches a final state without committing the primary file (a st
 ### Quarantine
 
 - Quarantined content stays on the server's disk under the data directory, outside the library and storage provider, visible only to its owner under Automations > Quarantine and on the run page.
-- From there the owner can **retry the run** (same revision, see [Retrying a failed run](#retrying-a-failed-run)), **release** the received content as the primary file (the stable links start working), download it, or **delete** it. Each is a reservation transition and races safely with the others.
+- From there the owner can **retry the run** (same revision only, see [Retrying a failed run](#retrying-a-failed-run)), **release** the received content as the primary file (the stable links start working), download it, or **delete** it. Each is a reservation transition and races safely with the others.
 - Quarantine counts toward the staging limits and the per-user quarantine cap (see [Storage accounting](#storage-accounting-and-quotas)). When the quarantine retention period ends, the content is deleted and the reservation becomes `expired`; its links stay `404` for good.
 - Backups do not include quarantine; the docs say so.
 
@@ -301,6 +301,7 @@ A library workflow's subject is the file in its trigger event (or the file the u
 | Webhook | library | Later | |
 
 - **File ready reports how processing went.** `trigger.processing.status` is `succeeded` (every processor succeeded), `partial` (some failed), `failed` (all failed), `timed_out` (still running after 2 minutes) or `none` (no processor accepted the file), with `processors[]` giving each processor's id, version and status. Workflows that need dimensions should check it. It needs a new `file.processed` event.
+- **One File ready per processing generation.** A file's processing generation starts at upload and again whenever processing is re-queued (retry from the inspector, a processor version backfill). Each generation produces exactly one `file.processed` event, deduplicated by `{fileId}:{generation}`: either when every processor reaches a final state or at the 2 minute timeout, whichever comes first. A processor that finishes after the timeout updates the file's facts but produces no second event for that generation. Retrying processing starts a new generation, which can trigger File ready again.
 - Trigger filters reference resources by id (folders, tags, fields, tokens).
 - Events gain `source`, `tokenId` and `profileId` on uploads, and `origin` on every event a workflow causes (see [Loops](#loops)).
 
@@ -334,7 +335,7 @@ Writing the value a field already has is a no-op and writes no event.
 
 ### Working attachments
 
-Nodes that produce large text or structured output (OCR of a long page, an AI extraction) return a **working attachment**: a typed reference (`attachment`, with kind, content type and size) to content staged with the run. Step outputs stay small. Save file or Add attachment persists it onto a file; otherwise it's deleted with the run's working files. A node reads one through the content API.
+Nodes that produce large text or structured output (OCR of a long page, an AI extraction) return a **working attachment**: a typed reference (`working-attachment`, with kind, content type and size) to content staged with the run. Step outputs stay small. Save file or Add attachment persists it onto a file; otherwise it's deleted with the run's working files. A node reads one through the content API.
 
 ### Privacy and provenance
 
@@ -445,7 +446,7 @@ public sealed class RenameExecutor : INodeExecutor<RenameDescriptor.Settings>
 
 - `RunId`, `StepId`, `Attempt`, `IdempotencyKey` (`{runId}:{stepId}`, the same on every attempt), `DryRun`, `OwnerId`, `Deadline`, `Settings` (resolved).
 - `Subject`: the run's subject reference.
-- `Content`: opens `content` and `attachment` values as streams; creates working files and working attachments, enforcing limits.
+- `Content`: opens `content`, `working-attachment` and `attachment` values as streams; creates working files and working attachments, enforcing limits.
 - `Files`: the library API, scoped to the owner. Reads files, fields and attachments; performs core actions (save, tag, untag, set field, attach, move, create folder path, rename, share, trash). Each action checks ownership and state, runs in a transaction fenced by the job's lease and the run's cancellation flag, is idempotent by operation key, takes the target file's mutation lock, and writes events with the run's origin. In tests it reads and writes the test workspace instead.
 - `Connections`: resolves a connection by capability after checking scope and usage limits.
 - `Http()`: an `HttpClient` that enforces the outbound rules.
@@ -477,7 +478,7 @@ Core nodes are in a `tessra.core` plugin, image nodes extend `tessra.images`, an
 | Load content | transform | Target → `content` | 8 |
 | Strip metadata, auto-crop, resize, convert, compress (`tessra.images`) | content | Content and options → `content` | 8 |
 | Set field, add attachment | action | Target, field id or attachment name, value → value | 9 |
-| Send webhook (`tessra.http`) | action, keyed | Connection or URL, method, headers, body, include file → `status`, `body` | 9 |
+| Send webhook (`tessra.http`) | action, unsafe (keyed when the connection says the receiver supports idempotency) | Connection or URL, method, headers, body, include file → `status`, `body` | 9 |
 | Post to Discord (`tessra.discord`) | action, unsafe | Connection, content, attach image → `messageId` | 9 |
 | AI classify, AI extract (`tessra.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`tessra.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
@@ -505,7 +506,8 @@ Conditions on types: strings (equals, contains, starts and ends with, glob, rege
 
 Every step execution is one `workflow.step` job, payload `{ runId, stepId }`. Steps are never batched into a shared job; batching is a possible later optimization that the contract doesn't depend on.
 
-- **At most one step job per run exists at a time.** Its dedup key is `wf-run:{runId}`, so the queue's unique index enforces it. When a step finishes, the same transaction that records it picks the next ready step deterministically and queues it. Other ready steps stay `ready` in the run's own tables, not in the queue.
+- **At most one step job per run exists at a time.** Its dedup key is `wf-run:{runId}`, and the queue's unique index (one queued or running job per key) enforces it.
+- **Handing over the key is atomic.** When a step finishes, one bookkeeping transaction marks the current job `Succeeded` (which takes it out of the unique index), records the step, picks the next ready step deterministically and inserts its job under the same key. If the transaction fails or the fence rejects it, nothing changes and the current job is retried or taken over as usual. Rescheduling (above) keeps the same job row instead of inserting a new one. Other ready steps stay `ready` in the run's own tables, not in the queue.
 - The handler:
   1. Loads the run and revision; stops if the run is final or has a cancellation request (see [Cancellation](#cancellation)).
   2. Resolves settings from ancestor outputs (`input_missing`, `input_null` where required values are absent).
@@ -518,10 +520,16 @@ Every step execution is one `workflow.step` job, payload `{ runId, stepId }`. St
 Every transaction a step makes is fenced, not only the final one. The context carries the job id and the lease token it claimed with. Each core action (`Files`, `Content` commits, operation records, step results) runs in a transaction whose first statement is:
 
 ```sql
-UPDATE Jobs SET LeaseExpiresAt = LeaseExpiresAt WHERE Id = @job AND LeaseToken = @token AND State = 'Running'
+UPDATE Jobs SET LeaseExpiresAt = LeaseExpiresAt
+WHERE Id = @job AND LeaseToken = @token AND State = 'Running' AND LeaseExpiresAt > @now
 ```
 
-If it changes no row, the worker lost its lease: the transaction rolls back, the action throws `LeaseLostException`, and the executor's cancellation token fires. A worker that lost its lease can't change files, record operations or advance the run. The same statement also checks the run's cancellation request (below).
+If it changes no row, the worker lost its lease (another worker may have taken it, or it simply expired): the transaction rolls back, the action throws `LeaseLostException`, and the executor's cancellation token fires. A worker that lost its lease can't change files, record operations or advance the run.
+
+There are two kinds of fenced transaction:
+
+- **Mutation transactions** are the step's effects: core actions, operation records, content commits. They check the lease **and** that the run has no cancellation request (`CancelRequestedAt IS NULL`), so a canceled run can't make new changes.
+- **Bookkeeping transactions** are the engine's own: recording a step's result, settling edges, queueing the next step, finalizing the run, moving intake content to quarantine, and rescheduling. They check the lease but **not** cancellation, so a cancellation request never blocks its own finalization or quarantine handling.
 
 **Storage operations can't join a SQLite transaction,** so they use the staging and reservation pattern from ADR 0007:
 
@@ -533,12 +541,25 @@ An object never becomes visible before its metadata commits, and a retried attem
 
 ### Wait
 
-`NodeResult.Wait(until)` records the step as `waiting` with `ResumeAt = until`, and **reschedules the same logical step job**: the job returns to `Queued` with `DueAt = until`, keeps its dedup key and id, and doesn't use an attempt. No worker is held while waiting. After a restart, the job is simply a queued job with a due time. When it is claimed, the handler sees the step `waiting` with `ResumeAt` passed, completes it with the stored outputs, and moves on without calling the executor again. Usage-limit and file-lock waits use the same rescheduling.
+`NodeResult.Wait(until)` records the step as `waiting` with `ResumeAt = until`, and **reschedules the same logical step job**: the job returns to `Queued` with `DueAt = until`, keeps its dedup key and id, and doesn't use an attempt. No worker is held while waiting. After a restart, the job is simply a queued job with a due time.
+
+Several things reschedule a step job, and each records a **continuation reason** on the step run:
+
+| Reason | Set by | When the job runs again |
+| --- | --- | --- |
+| `wait` | A Wait result from the executor | The step completes with its stored outputs **without calling the executor**. |
+| `retry` | A failed attempt with attempts left | The executor runs again (a new attempt). |
+| `resource` | A resource-class or per-node limit was full | The executor runs (same attempt). |
+| `rate-limit` | A connection usage limit was reached | The executor runs (same attempt). |
+| `file-lock` | The target file was locked | The executor runs (same attempt). |
+
+Only `wait` skips the executor. The reason is cleared when the step next starts.
 
 ### Cancellation
 
 - **Requests are persisted.** Canceling sets `CancelRequestedAt` on the run (and the run shows `canceling`). It is never only an in-memory signal.
-- **Cooperative.** A queued step job that sees the request finishes the run without running. A running step's cancellation token fires within one lease renewal interval (renewal reads the flag). The executor should stop; if it ignores the token, the next fenced transaction rejects its mutations because the fence also checks `CancelRequestedAt IS NULL`.
+- **Prompt for idle runs.** If the run's step job is queued (including runs that are `waiting` or `retrying` with a future due time), the cancel request's own transaction retires that job and finalizes the run as `canceled` right away; it doesn't wait for the due time.
+- **Cooperative for running steps.** A running step's cancellation token fires within one lease renewal interval (renewal reads the flag). The executor should stop; if it ignores the token, its next mutation transaction is rejected. The engine then finalizes the run in a bookkeeping transaction.
 - **Races.** A mutation that committed before the request was observed stays committed. Cancellation never rolls back committed effects: saved files, tags, moves, shares and external calls remain, and the run page lists them under "Done before cancel". A step whose mutation committed is recorded as succeeded even if cancellation arrived during it.
 - **Intake.** If the primary file was already saved, cancel stops the remaining steps and the file stays `active`. If it wasn't, the reservation goes to `quarantined` (or `discarded` when the policy is `discard`). Cancel never applies `save-received`, so it never publishes the unprocessed original.
 - A canceled run ends `canceled` once its step job (if any) has stopped.
@@ -598,7 +619,7 @@ Per-user quotas aren't built yet (B07). The categories are defined now so they p
 | Committed files | User quota | Primary and secondary Saves; a secondary Save that would exceed the quota fails with `quota_exceeded` (permanent) |
 | Stored attachments | User quota | When committed |
 | Working items and test previews | Staging limits only | While they exist |
-| Quarantine | Staging limits, and a per-user quarantine cap (`MaxQuarantineBytesPerUser`, 1 GiB) | Until released, deleted or expired; a full quarantine cap makes the policy fall back to `discard` for that run, recorded on it |
+| Quarantine | Staging limits, and a per-user quarantine cap (`MaxQuarantineBytesPerUser`, 1 GiB) | **Reserved at upload** for workflows whose policy is `quarantine`: the received size is reserved against the quarantine cap and global staging before the run starts. If it can't be reserved, the upload is refused with `507 quarantine_full` and nothing is stored. The reservation is released when the primary file commits or the content is discarded, and becomes real usage if the content is quarantined. Quarantine never silently falls back to `discard`. |
 
 Until quotas ship, only the staging and quarantine limits are enforced.
 
@@ -636,7 +657,7 @@ Every internal mutation a step makes is an **operation** with a key: `{runId}:{s
 
 - Each step retries on its own with its node's retry policy (attempts and backoff, overridable per step, with jitter from the queue). Steps that succeeded never run again within a run.
 - Timeouts, network failures, `5xx`, `429`, storage errors and lost leases retry. Invalid settings, `input_missing`, `input_null`, permission failures, missing resources and other `4xx` responses don't. Unexpected exceptions follow the rule in [What Tessra gives an executor](#what-tessra-gives-an-executor).
-- **External side effects.** Keyed nodes send the idempotency key (`Tessra-Delivery: <key>` and `Tessra-Attempt: <n>` on webhooks); duplicates are dropped only if the receiver honors the key. Unsafe nodes with an uncertain outcome stop for confirmation instead of retrying.
+- **External side effects.** Keyed nodes send the idempotency key (`Tessra-Delivery: <key>` and `Tessra-Attempt: <n>` on webhooks); duplicates are dropped only if the receiver honors the key. A generic webhook is **unsafe by default**; it is treated as keyed only when its connection is explicitly marked "Receiver deduplicates by `Tessra-Delivery`". Unsafe nodes with an uncertain outcome stop for confirmation instead of retrying.
 
 ### Retrying a failed run
 
@@ -647,8 +668,9 @@ Initially only runs in the final `failed` state can be retried (not `completed_w
 3. **Reset:** the failed step and every step that isn't `succeeded` (failed, canceled, skipped, pending) return to `pending`, and all edges are recomputed from scratch: edges from preserved steps are re-settled from their recorded ports, and readiness and skips are evaluated again from there. A step skipped last time may run this time if its inputs now resolve differently (they can't for preserved steps, so in practice only steps downstream of the failed one change).
 4. **Operation identity:** keys are `{runId}:{stepId}:{operation}` with no attempt number, so an operation the failed step committed before failing is found and reused, not repeated.
 5. The run gets a new retry number, returns to `running` (an intake run's reservation goes `quarantined` → `pending`), and queues the first ready step. History keeps each retry's attempts.
+6. **A fresh, bounded deadline.** The retry gets a new execution deadline (the kind's execution lifetime, from the moment of the retry), so a retry of an old run isn't immediately out of time. This doesn't extend quarantine: quarantine retention still counts from the first time the content was quarantined, and an intake retry that is still running when quarantine retention ends is canceled and its content expires.
 
-**Re-run** is different: a new run on the latest published revision with the same trigger data. It isn't available for intake runs whose received content is gone.
+**Re-run** is different: a new run on the latest published revision with the same trigger data. For now it is **library only**. Re-running an intake run against a newer revision would need the reservation and the quarantined content to move to a new run, which the first implementation doesn't support; quarantined content can be retried on its own revision or released. Re-run for intake can come later, once reservation transfer and run-scoped content ownership are implemented.
 
 ### Errors
 
@@ -846,10 +868,8 @@ Settled 2026-11-30:
 6. Intake workflows with working content and Save file; failed intake goes to private quarantine by default, saving unprocessed content requires an explicit `save-received`, and cancellation never saves it.
 7. Uploads respond at once with stable reserved links; upload profiles may set a bounded wait; explicit intake assignment fails closed.
 8. Fields, attachments and connections as described, private on shares by default and with provenance.
-9. Both architecture reviews' corrections and the delivery order above, as reflected throughout this document.
-
-## Open questions
-
-1. **Replacing content in place.** When file versions and Replace content arrive, should existing share links serve the new content? Proposed: yes, with a per-step option to keep links on the old version.
-2. **Private networks.** Proposed: off by default, opened per host or per shared connection.
-3. **Name in the UI.** Proposed: "Automations" in the sidebar and pages, "workflow" in the docs and API.
+9. All three architecture reviews' corrections and the delivery order above, as reflected throughout this document.
+10. **Versioned sharing** will support both floating links (always the current version) and version-pinned links. Details wait for file versioning; until then content is never replaced in place.
+11. **Private networks** are off by default; administrators open them per host or per approved shared connection.
+12. **Names:** "Automations" in navigation and pages; "workflow" for a single definition and in the API, schema and contracts.
+13. **Experimental version 1.** The schema and plugin contracts are frozen as experimental v1. Further changes need a concrete reason from implementation or tests.
