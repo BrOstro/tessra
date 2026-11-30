@@ -25,3 +25,7 @@ Thumbnails, metadata extraction and workflows (PROJECT.md §10) need work that r
 - Delivery is at least once. Handlers must be idempotent or check before acting.
 - Throughput is bounded by SQLite's single writer. That is ample for one instance; PostgreSQL support would revisit this.
 - Per-owner and per-type concurrency limits are not implemented yet; `Tessra:Jobs:Workers` bounds total concurrency.
+
+## Amendment (ADR 0012)
+
+Workflows add job priorities (intake steps before library steps), concurrency limits per resource class (`light`, `cpu`, `io`, `external`, `ai`), and rescheduling without using an attempt when a limit or a file lock is busy.
