@@ -97,7 +97,13 @@ public static class AuthEndpoints
                 return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_bootstrap_secret", "The bootstrap secret is incorrect.");
             }
 
-            var user = new User { UserName = request.UserName?.Trim(), Role = UserRole.Admin, LastSignInAt = DateTime.UtcNow };
+            var name = request.UserName?.Trim() ?? "";
+            if (name.Length > UserEndpoints.MaxUserNameLength)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid",
+                    $"User names must be 1 to {UserEndpoints.MaxUserNameLength} characters.", new { maxLength = UserEndpoints.MaxUserNameLength });
+            }
+            var user = new User { UserName = name, Role = UserRole.Admin, LastSignInAt = DateTime.UtcNow };
             var result = await users.CreateAsync(user, request.Password ?? "");
             if (!result.Succeeded)
             {
