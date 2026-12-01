@@ -92,7 +92,7 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
     public const string DefaultBaseUrl = "https://api.anthropic.com";
 
     public sealed record Settings(
-        [property: Setting("API key", Help = "From the Anthropic Console, under API keys."), Required, Secret, MaxLength(1000)] string ApiKey,
+        [property: Setting("API key", Help = "From the Claude Console, under API keys."), Required, Secret, MaxLength(1000)] string ApiKey,
         [property: Setting("Default model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
         [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
         [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
@@ -105,12 +105,12 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
 
     public override string Id => TypeId;
     public override string Name => "Anthropic";
-    public override string Description => "Models through the Anthropic API.";
+    public override string Description => "Claude models through the Anthropic API.";
     public override IReadOnlyList<ProvidedCapability> Provides =>
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("anthropic", "Anthropic", "Models through the Anthropic API.", "i-lucide-cloud", [], ConnectionHosting.Hosted) { DocsPath = OpenAiCompatibleConnection.Docs("anthropic") }];
+        [new("anthropic", "Anthropic", "Claude models through the Anthropic API.", "i-lucide-cloud", [], ConnectionHosting.Hosted) { DocsPath = OpenAiCompatibleConnection.Docs("anthropic") }];
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 }

@@ -2537,11 +2537,11 @@
         },
         "anthropic": {
           "name": "Anthropic",
-          "description": "Models through the Anthropic API.",
+          "description": "Claude models through the Anthropic API.",
           "settings": {
             "apiKey": {
               "title": "API key",
-              "description": "From the Anthropic Console, under API keys."
+              "description": "From the Claude Console, under API keys."
             },
             "defaultModel": {
               "title": "Default model",
@@ -2563,7 +2563,7 @@
           "presets": {
             "anthropic": {
               "name": "Anthropic",
-              "description": "Models through the Anthropic API."
+              "description": "Claude models through the Anthropic API."
             }
           }
         },
