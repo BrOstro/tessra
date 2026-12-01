@@ -5,9 +5,11 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
+using Tessra.Api.Connections;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
 using Tessra.Plugins;
+using Tessra.Plugins.Connections;
 using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Workflows;
@@ -42,6 +44,8 @@ public sealed class WorkflowStepJob(
     WorkflowEngine engine,
     ResourceGate gate,
     WorkingStorage working,
+    ConnectionRegistry connectionRegistry,
+    OutboundHttp outbound,
     IOptions<TessraOptions> options,
     ILogger<WorkflowStepJob> logger) : IJobHandler
 {
@@ -147,6 +151,8 @@ public sealed class WorkflowStepJob(
                 s.Attempts++;
                 s.StartedAt ??= DateTime.UtcNow;
                 s.ContinuationReason = null;
+                s.ExternalStartedAt = null;
+                s.ExternalKeyed = false;
                 s.PluginId = node.PluginId;
                 s.PluginRelease = node.PluginRelease;
                 r.State = r.CancelRequestedAt is null ? RunState.Running : RunState.Canceling;
@@ -158,7 +164,7 @@ public sealed class WorkflowStepJob(
             {
                 return;
             }
-            await ExecuteAsync(run, revision, step, node, executorType, settings, resolved, ct);
+            await ExecuteAsync(run, revision, step, node, executorType, specs, settings, resolved, ct);
         }
         finally
         {
@@ -166,7 +172,7 @@ public sealed class WorkflowStepJob(
         }
     }
 
-    private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, object settings, JsonObject resolved, CancellationToken ct)
+    private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, IReadOnlyList<SettingSpec> specs, object settings, JsonObject resolved, CancellationToken ct)
     {
         var descriptor = node.Descriptor;
         var log = new StringBuilder();
@@ -198,16 +204,31 @@ public sealed class WorkflowStepJob(
 
         NodeResult? result = null;
         Exception? error = null;
+        var external = new ExternalMark();
+        using var connections = new StepConnections(
+            services.GetRequiredService<ConnectionService>(), connectionRegistry, run.OwnerId, Requirements(specs, resolved), Log);
+        var clients = new List<HttpClient>();
         try
         {
-            if (run.Test && (descriptor.ExternalProcessing || descriptor.ExternalMutation))
+            if (Placeholder(run, descriptor) is { } reason)
             {
-                throw new NodeException("test_external_unavailable", "Steps that reach outside Tessra can't run in tests yet.");
+                Log(reason);
+                result = NodeResult.Next(await PlaceholdersAsync(descriptor.OutputsFor(step.Settings), content, linked.Token));
             }
-            var executor = services.GetRequiredService(executorType);
-            var context = new StepContextData(run.Id, step.Id, attempt, run.OwnerId, DateTime.UtcNow + descriptor.Timeout,
-                run.SubjectFileId is { } s ? new FileRef(s) : null, files, content, Log);
-            result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
+            else
+            {
+                var executor = services.GetRequiredService(executorType);
+                var context = new StepContextData(run.Id, step.Id, attempt, run.OwnerId, DateTime.UtcNow + descriptor.Timeout,
+                    run.SubjectFileId is { } s ? new FileRef(s) : null, files, content, Log, connections,
+                    () =>
+                    {
+                        var client = outbound.Create();
+                        clients.Add(client);
+                        return client;
+                    },
+                    (keyed, token) => BeginExternalAsync(run.Id, step.Id, keyed, external, token));
+                result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
+            }
         }
         catch (Exception e)
         {
@@ -217,9 +238,14 @@ public sealed class WorkflowStepJob(
         {
             await stopWatch.CancelAsync();
             await watcher;
+            foreach (var client in clients)
+            {
+                client.Dispose();
+            }
         }
 
-        var logText = log.Length == 0 ? null : log.ToString();
+        var secrets = connections.Secrets;
+        var logText = log.Length == 0 ? null : Redactor.Redact(log.ToString(), secrets);
         if (error is LeaseLostException || (error is OperationCanceledException && ct.IsCancellationRequested))
         {
             throw error;
@@ -234,14 +260,32 @@ public sealed class WorkflowStepJob(
             await RescheduleAsync(run.Id, step.Id, "file-lock", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, resolved, logText);
             return;
         }
+        if (error is RetryLaterException later)
+        {
+            logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
+            await ThrottledAsync(run.Id, step.Id, later, resolved, logText);
+            return;
+        }
         if (error is not null)
         {
             var failure = error switch
             {
                 NodeException n => n,
                 OperationCanceledException when timeout.IsCancellationRequested => new NodeException("timeout", $"The step took longer than {descriptor.Timeout}.", retryable: true),
+                _ when Outbound.Failure(error, linked.Token) is { } mapped => mapped,
                 _ => new NodeException("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable: descriptor.RetrySafety != RetrySafety.Unsafe, error),
             };
+            if (secrets.Count > 0)
+            {
+                failure = new NodeException(failure.Code, Redactor.Redact(failure.Message, secrets), failure.Retryable) { Uncertain = failure.Uncertain };
+            }
+            var uncertain = failure.Uncertain || failure.Code is "timeout" or "unexpected_error";
+            if (external.Started && !external.Keyed && descriptor.RetrySafety != RetrySafety.Safe && uncertain)
+            {
+                logger.LogInformation("Step {StepId} of run {RunId} needs confirmation after {Code}", step.Id, run.Id, failure.Code);
+                await NeedsConfirmationAsync(run.Id, revision, step.Id, failure, resolved, logText);
+                return;
+            }
             if (failure.Code != "unexpected_error")
             {
                 logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}", step.Id, run.Id, failure.Code);
@@ -262,6 +306,15 @@ public sealed class WorkflowStepJob(
         }
 
         var outputs = result!.Outputs;
+        if (secrets.Count > 0)
+        {
+            var json = outputs.ToJsonString();
+            var redacted = Redactor.Redact(json, secrets);
+            if (redacted != json)
+            {
+                outputs = JsonNode.Parse(redacted)!.AsObject();
+            }
+        }
         var declared = descriptor.OutputsFor(step.Settings);
         if (outputs.Select(o => o.Key).FirstOrDefault(k => declared.All(d => d.Name != k)) is { } undeclared)
         {
@@ -309,11 +362,94 @@ public sealed class WorkflowStepJob(
             Files = data.Files,
             Content = data.Content,
             Log = data.Log,
+            Connections = data.Connections,
+            Http = data.Http,
+            BeginExternal = data.BeginExternal,
         };
         return await ((INodeExecutor<TSettings>)executor).ExecuteAsync(context, ct);
     }
 
-    private sealed record StepContextData(Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, IWorkflowContent Content, Action<string> Log);
+    private sealed record StepContextData(
+        Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, IWorkflowContent Content,
+        Action<string> Log, IWorkflowConnections Connections, Func<HttpClient> Http, Func<bool, CancellationToken, Task> BeginExternal);
+
+    private sealed class ExternalMark
+    {
+        public bool Started { get; set; }
+
+        public bool Keyed { get; set; }
+    }
+
+    /// <summary>Marks the step as having begun an outside change, so an uncertain failure after it asks for confirmation.</summary>
+    private async Task BeginExternalAsync(Guid runId, string stepId, bool keyed, ExternalMark mark, CancellationToken ct)
+    {
+        mark.Keyed = mark.Started ? mark.Keyed && keyed : keyed;
+        mark.Started = true;
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var now = DateTime.UtcNow;
+        var markedKeyed = mark.Keyed;
+        await db.WorkflowStepRuns.Where(s => s.RunId == runId && s.StepId == stepId)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.ExternalStartedAt, now).SetProperty(s => s.ExternalKeyed, markedKeyed), ct);
+    }
+
+    /// <summary>The features each connection setting asks for, by connection id.</summary>
+    private static Dictionary<Guid, IReadOnlyList<string>> Requirements(IReadOnlyList<SettingSpec> specs, JsonObject resolved)
+    {
+        var required = new Dictionary<Guid, IReadOnlyList<string>>();
+        foreach (var spec in specs.Where(s => s.Connection is not null))
+        {
+            if (resolved[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } id)
+            {
+                required[id] = [.. (required.GetValueOrDefault(id) ?? []).Union(spec.Connection!.Features)];
+            }
+        }
+        return required;
+    }
+
+    /// <summary>Why a test step doesn't run, or null when it does.</summary>
+    private static string? Placeholder(WorkflowRun run, NodeDescriptor descriptor)
+    {
+        if (!run.Test)
+        {
+            return null;
+        }
+        if (descriptor.ExternalMutation && !run.TestExternalMutations)
+        {
+            return "Not run: this test doesn't allow outside changes. The outputs are placeholders.";
+        }
+        if (descriptor.ExternalProcessing && !run.TestExternalProcessing)
+        {
+            return "Not run: this test doesn't allow sending content to outside services. The outputs are placeholders.";
+        }
+        return null;
+    }
+
+    /// <summary>A value of each declared output's type, so later steps in a test get inputs of the right shape.</summary>
+    private static async Task<JsonObject> PlaceholdersAsync(IReadOnlyList<NodeOutput> outputs, IWorkflowContent content, CancellationToken ct)
+    {
+        var values = new JsonObject();
+        foreach (var output in outputs)
+        {
+            values[output.Name] = output.Type switch
+            {
+                WorkflowType.String or WorkflowType.Text => $"(placeholder {output.Name})",
+                WorkflowType.Number => 0,
+                WorkflowType.Boolean => false,
+                WorkflowType.DateTime => DateTime.UtcNow.ToString("O"),
+                WorkflowType.Duration => "PT0S",
+                WorkflowType.StringList or WorkflowType.List => new JsonArray(),
+                WorkflowType.Object => new JsonObject(),
+                WorkflowType.WorkingAttachment => JsonSerializer.SerializeToNode(
+                    await content.CreateAttachmentAsync(output.Name, AttachmentKind.Text, $"Placeholder text for {output.Name}.", ct), WorkflowJson.Options),
+                WorkflowType.Content => JsonSerializer.SerializeToNode(
+                    await content.CreateAsync($"{output.Name}.txt", (stream, token) => stream.WriteAsync(Encoding.UTF8.GetBytes("Placeholder content.\n"), token).AsTask(), ct),
+                    WorkflowJson.Options),
+                _ => null,
+            };
+        }
+        return values;
+    }
 
     /// <summary>Whether the intake run's primary file is still unsaved, so its subject is missing rather than gone.</summary>
     private static Task<bool> PrimaryPendingAsync(TessraDbContext db, WorkflowRun run, CancellationToken ct) => run.Test
@@ -414,31 +550,45 @@ public sealed class WorkflowStepJob(
     private Task FailStepAsync(Guid runId, LoadedRevision revision, StepDefinition step, NodeException failure, JsonObject? settings, string? log) =>
         BookkeepAsync(runId, (db, run, steps) =>
         {
-            var s = steps.Single(x => x.StepId == step.Id);
-            s.State = StepState.Failed;
-            s.ErrorCode = failure.Code;
-            s.ErrorMessage = Trim(failure.Message);
-            s.ContinuationReason = null;
-            s.CompletedAt = DateTime.UtcNow;
-            switch (step.OnError)
+            if (engine.FailStep(db, run, revision, steps, step, failure.Code, failure.Message, settings, log))
             {
-                case "continue":
-                    s.Port = NodeDescriptor.NextPort;
-                    s.Outputs = null;
-                    break;
-                case "route":
-                    s.Port = NodeDescriptor.ErrorPort;
-                    s.Outputs = new JsonObject { ["error"] = new JsonObject { ["code"] = failure.Code, ["message"] = s.ErrorMessage } }.ToJsonString();
-                    break;
-            }
-            db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, null, log));
-            if (step.OnError == "fail")
-            {
-                engine.Finish(db, run, revision, steps, RunState.Failed, failure.Code, $"{step.Id}: {failure.Message}");
                 CompleteJob(db);
                 return Task.FromResult(JobState.Succeeded);
             }
             return Task.FromResult(Handover(db, run, revision, steps));
+        });
+
+    /// <summary>The step may have made an outside change before failing. It waits for the owner instead of repeating it.</summary>
+    private Task NeedsConfirmationAsync(Guid runId, LoadedRevision revision, string stepId, NodeException failure, JsonObject? settings, string? log) =>
+        BookkeepAsync(runId, (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == stepId);
+            s.State = StepState.NeedsConfirmation;
+            s.ErrorCode = failure.Code;
+            s.ErrorMessage = Trim(failure.Message);
+            s.ContinuationReason = "confirm";
+            s.ResumeAt = null;
+            db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, null, log));
+            return Task.FromResult(Handover(db, run, revision, steps));
+        });
+
+    /// <summary>A limit or the service asked to wait. The step waits without using an attempt.</summary>
+    private Task ThrottledAsync(Guid runId, string stepId, RetryLaterException later, JsonObject? settings, string? log) =>
+        BookkeepAsync(runId, async (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == stepId);
+            if (s.Attempts > 0)
+            {
+                s.Attempts--;
+            }
+            s.State = StepState.Waiting;
+            s.ContinuationReason = "throttled";
+            s.ResumeAt = later.RetryAt;
+            s.ErrorCode = later.Code;
+            s.ErrorMessage = Trim(later.Message);
+            run.State = RunState.Waiting;
+            await RescheduleJobAsync(db, later.RetryAt, refund: true);
+            return JobState.Queued;
         });
 
     private Task StopAsync(Guid runId, LoadedRevision revision, StepDefinition step, string? reason, JsonObject? settings, string? log, NodeRegistration node) =>

@@ -80,6 +80,8 @@ public enum WorkflowType
     Attachment,
     /// <summary>Text or structured output in progress inside one run, passed by reference.</summary>
     WorkingAttachment,
+    /// <summary>A connection, chosen from the owner's connections that provide a capability.</summary>
+    Connection,
 }
 
 public static class WorkflowKinds
@@ -201,6 +203,22 @@ public sealed class NodeContext<TSettings>
     public required IWorkflowContent Content { get; init; }
 
     public required Action<string> Log { get; init; }
+
+    /// <summary>The owner's connections, by capability. See <see cref="Connections.IWorkflowConnections"/>.</summary>
+    public required Connections.IWorkflowConnections Connections { get; init; }
+
+    /// <summary>A client for addresses that aren't a connection's. It applies the outbound rules; never create your own.</summary>
+    public required Func<HttpClient> Http { get; init; }
+
+    /// <summary>
+    /// Records that an outside change is about to be made. Call it right before the request. For an unsafe node, a
+    /// failure after this mark whose outcome is uncertain stops for confirmation instead of retrying. Pass
+    /// <paramref name="keyed"/> when the request carries <see cref="IdempotencyKey"/> and the receiver deduplicates by it,
+    /// so retrying is safe.
+    /// </summary>
+    public required Func<bool, CancellationToken, Task> BeginExternal { get; init; }
+
+    public Task BeginExternalAsync(CancellationToken ct, bool keyed = false) => BeginExternal(keyed, ct);
 }
 
 public sealed class NodeResult
@@ -256,6 +274,24 @@ public sealed class NodeException(string code, string message, bool retryable = 
     public string Code { get; } = code;
 
     public bool Retryable { get; } = retryable;
+
+    /// <summary>
+    /// The outside change may or may not have happened (a timeout, a dropped connection or a server error after the
+    /// request was sent). After <see cref="NodeContext{TSettings}.BeginExternalAsync"/>, an unsafe step with an
+    /// uncertain failure stops for confirmation instead of retrying.
+    /// </summary>
+    public bool Uncertain { get; init; }
+}
+
+/// <summary>
+/// The step can't go ahead yet, such as a usage limit or a service asking to slow down. It waits until
+/// <paramref name="retryAt"/> without using an attempt, for as long as the run may run.
+/// </summary>
+public sealed class RetryLaterException(string code, string message, DateTime retryAt) : Exception(message)
+{
+    public string Code { get; } = code;
+
+    public DateTime RetryAt { get; } = retryAt;
 }
 
 public sealed record FileRef(Guid Id);

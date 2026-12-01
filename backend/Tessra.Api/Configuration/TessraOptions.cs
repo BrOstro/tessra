@@ -27,6 +27,8 @@ public sealed class TessraOptions
 
     public ResumableUploadOptions ResumableUploads { get; set; } = new();
 
+    public OutboundOptions Outbound { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -234,6 +236,15 @@ public sealed class WorkflowEngineOptions
 
     /// <summary>How long raw links to a file an intake workflow is still processing wait before answering 503.</summary>
     public TimeSpan PendingServeWait { get; set; } = TimeSpan.FromSeconds(20);
+}
+
+public sealed class OutboundOptions
+{
+    /// <summary>Lets every connection and step reach private, loopback and link-local addresses.</summary>
+    public bool AllowPrivateNetworks { get; set; }
+
+    /// <summary>Host names that may resolve to private addresses, such as a service on the same machine.</summary>
+    public List<string> AllowedHosts { get; set; } = [];
 }
 
 public sealed class StorageOptions
