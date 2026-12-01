@@ -107,8 +107,19 @@ public sealed class WorkflowStarter(
             var path = WorkingStorage.WorkingPath(run.Id, item.Id);
             db.WorkingItems.Add(new WorkingItem
             {
-                Id = item.Id, RunId = run.Id, OwnerId = item.OwnerId, Path = path, Name = item.Name, MimeType = item.MimeType, Size = item.Size,
-                Sha256 = item.Sha256, Width = item.Width, Height = item.Height, TakenAt = item.TakenAt, Source = item.Source, Baseline = true,
+                Id = item.Id,
+                RunId = run.Id,
+                OwnerId = item.OwnerId,
+                Path = path,
+                Name = item.Name,
+                MimeType = item.MimeType,
+                Size = item.Size,
+                Sha256 = item.Sha256,
+                Width = item.Width,
+                Height = item.Height,
+                TakenAt = item.TakenAt,
+                Source = item.Source,
+                Baseline = true,
             });
             await db.SaveChangesAsync(ct);
             working.Move(incoming, path);

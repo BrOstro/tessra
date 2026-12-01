@@ -46,7 +46,7 @@ public sealed class LoadContentNode : NodeDescriptor<LoadContentNode.Settings>
 
     public override string Id => "tessra.core.load-content";
     public override int Version => 1;
-    public override NodeKind Kind => NodeKind.Transform;
+    public override NodeKind Kind => NodeKind.Content;
     public override NodeCategory Category => NodeCategory.Content;
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override string Name => "Load content";

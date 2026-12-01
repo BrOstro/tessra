@@ -137,7 +137,7 @@ public static class WorkflowEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_name_invalid", "Workflow names are 1 to 100 characters.");
         }
-        var kind = body.Kind ?? WorkflowKinds.Library;
+        var kind = body.Kind ?? (body.Definition?["kind"] is JsonValue k && k.TryGetValue<string>(out var dk) ? dk : WorkflowKinds.Library);
         if (kind is not (WorkflowKinds.Library or WorkflowKinds.Intake))
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_kind_invalid", "Workflows are library or intake workflows.");
