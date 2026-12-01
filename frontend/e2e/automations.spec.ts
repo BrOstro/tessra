@@ -63,7 +63,19 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   await page.getByTestId('add-step').click()
   await addStep(page, 'condition')
   await expect(page.getByTestId('node-condition')).toBeVisible()
+  await expect(page.getByTestId('node-condition').getByTestId('node-not-configured')).toBeVisible()
+  await expect(page.getByTestId('setting-/rules/0/operator')).not.toHaveAttribute('data-issue', 'error')
+  await page.getByTestId('workflow-publish').click()
   await expect(page.getByTestId('setting-/rules/0/operator')).toHaveAttribute('data-issue', 'error')
+  await expect(page.getByTestId('draft-status')).toHaveText('Not published')
+  const problems = page.getByTestId('problem-list')
+  await expect(problems).toBeVisible()
+  await page.getByTestId('workflow-canvas').click({ position: { x: 400, y: 40 } })
+  await expect(page.getByTestId('inspector-empty')).toBeVisible()
+  await problems.getByTestId('problem').filter({ hasText: 'Condition' }).first().click()
+  await expect(page.getByTestId('step-title')).toHaveText('Condition')
+  await page.getByTestId('problems-toggle').click()
+  await expect(problems).toHaveCount(0)
 
   const rule = page.getByTestId('row-/rules-0')
   await rule.getByTestId('value-ref').click()
@@ -136,6 +148,11 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   }
   await page.emulateMedia({ colorScheme: 'light' })
   await page.getByTestId('view-canvas').click()
+  await page.keyboard.press('Escape')
+
+  await page.getByTestId('workflow-settings').click()
+  await expect(page.getByTestId('settings-name')).toHaveValue(name)
+  await expect(page.getByTestId('settings-enabled')).toBeDisabled()
   await page.keyboard.press('Escape')
 
   await page.getByTestId('workflow-publish').click()
