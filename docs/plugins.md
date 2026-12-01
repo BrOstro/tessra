@@ -116,6 +116,76 @@ public sealed class UpperExecutor : INodeExecutor<UpperNode.Settings>
 - **Content nodes** (`NodeKind.Content`) take a `ContentRef` setting (bindable) and return a new one. Read with `step.Content.OpenReadAsync` and write with `step.Content.CreateAsync(name, write)`; never change the input, and return the input's reference when there is nothing to do. Tessra detects the new file's type and enforces the run's working limits. `backend/plugins/Tessra.Plugins.Images/ImageNodes.cs` has examples.
 - Return `NodeResult.Next(outputs)`, `NodeResult.ToPort(port, outputs)` for nodes with several ports (override `PortsFor`), `NodeResult.Wait(until)` or `NodeResult.Stop(reason)`. Outputs must be declared and are at most 64 KiB.
 
+## Connections
+
+A connection is an outside service a user sets up once (a webhook, a Discord channel, an AI provider). Nodes never take a URL or a key; they take a connection and ask it for a **capability**, an interface such as `INotifyClient`. Connection types implement capabilities, so a new notification service is one connection type and every notify node can use it. The design is in [workflows.md](workflows.md#connections); `backend/plugins/Tessra.Plugins.Discord` and `Tessra.Plugins.Http` are complete examples. The contract is experimental (version 1) until 1.0.
+
+### Capabilities
+
+A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Core defines `notify@1` and `http@1` (feature `deduplicates`) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
+
+- A breaking change to the client interface is a new version, registered next to the old one. Nodes and connection types move over independently.
+- Registration fails at startup when two capabilities share an id and version, two capabilities share a client interface, a feature id repeats, or a connection type provides a capability or feature that isn't registered.
+
+### Connection types
+
+```csharp
+public void Configure(ITessraPluginBuilder plugin) => plugin.AddConnectionType<PagerConnection, PagerConnectionType>();
+
+public sealed class PagerConnection : ConnectionTypeDescriptor<PagerConnection.Settings>
+{
+    public sealed record Settings(
+        [property: Setting("Token"), Required, Secret, MaxLength(200)] string Token);
+
+    public override string Id => "example.pager.webhook";
+    public override string Name => "Pager";
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, 1)];
+
+    protected override Uri? EndpointOf(Settings settings) => new("https://pager.example.com");
+}
+
+public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settings>
+{
+    public object CreateClient(ConnectionContext<PagerConnection.Settings> connection, Capability capability) => new Client(connection);
+
+    public async Task<ConnectionTestResult> TestAsync(ConnectionContext<PagerConnection.Settings> connection, CancellationToken ct)
+    {
+        using var response = await connection.Http.GetAsync("https://pager.example.com/me", ct);
+        return new ConnectionTestResult([new(ConnectionChecks.Auth, "Token", response.IsSuccessStatusCode ? CheckStatus.Passed : CheckStatus.Failed)]);
+    }
+
+    private sealed class Client(ConnectionContext<PagerConnection.Settings> connection) : INotifyClient
+    {
+        public async Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://pager.example.com/send") { Content = JsonContent.Create(new { text = notification.Text }) };
+            request.Headers.Authorization = new("Bearer", connection.Settings.Token);
+            using var response = await connection.Http.SendAsync(request, ct);
+            await Outbound.EnsureSuccessAsync(response, ct);
+            return new NotifyResult(null);
+        }
+    }
+}
+```
+
+- **Settings work like node settings**, plus `[Secret]`: secret values are encrypted at rest, never sent back to the browser, and redacted from test results, step errors and outputs. `EndpointOf` is shown to the user as where data goes; never put a secret in it.
+- **Use only `connection.Http`.** It is the guarded outbound client: public addresses only (unless an admin allowed private networks for the connection), no proxies, at most 3 redirects, 256 KiB requests, 1 MiB responses, the type's `Timeout` (default 10 s, at most 5 minutes), and the connection's usage limits. It counts every request, retries and tests included. AI clients report tokens with `connection.Usage.ReportTokens`, passing `null` for counts the provider doesn't give.
+- **Map failures with `Outbound`.** `Outbound.EnsureSuccessAsync` turns a response into the standard codes (`provider_throttled` waits, `connection_auth_failed`, `provider_rejected`, `provider_error`), and the engine maps network exceptions the same way. Use them so every connection fails alike.
+- **`TestAsync` must not change anything outside.** Report each part separately with the `ConnectionChecks` ids (`reachable`, `auth`, `model`, `feature:<id>`), using `Skipped` for what can't be checked. Return `DetectedFeatures` for features the test found; they are merged into the connection.
+- Override `FeaturesOf` when the settings decide which features a connection has, as the webhook's *receiver deduplicates* switch does.
+
+### Nodes that use connections
+
+```csharp
+[property: Setting("Connection"), Required, Connection(Notify.CapabilityId)] ConnectionRef Connection
+```
+
+`[Connection(capability, version) { Features = [...] }]` filters the editor's picker and makes validation report `connection_unavailable`, `connection_wrong_capability` and `connection_missing_feature`. In the executor, `await step.Connections.GetAsync<INotifyClient>(s.Connection, ct)` returns the client after checking the owner, capability and features again.
+
+Nodes that change something outside declare `ExternalMutation = true`, and nodes that send content out for processing declare a `DataTransmitted` other than `None`. Tests skip such nodes and return typed placeholders unless the user turns on the matching switch.
+
+**Call `step.BeginExternalAsync(ct)` right before the request that changes something.** From then on, a failure that leaves the outcome unclear (`connection_timeout`, `provider_error`, a broken connection, or a `NodeException` with `Uncertain = true`) is not retried for an unsafe node: the step waits for the user to confirm. Pass `keyed: true` when the receiver drops repeats of `step.IdempotencyKey`; the step is then retried as usual.
+
 ## Testing
 
 Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes.
