@@ -17,17 +17,20 @@ public static class ConnectionEndpoints
     public const int MaxConnectionsPerUser = 50;
     public const int MaxNameLength = 100;
 
-    public sealed record CapabilityItem(string Id, int Version, string Name, IReadOnlyList<CapabilityFeature> Features);
+    public sealed record CapabilityItem(string Key, string Id, int Version, string Name, IReadOnlyList<CapabilityFeature> Features, bool CanSendTest);
 
-    public sealed record ProvidedItem(string Id, int Version, string Name, IReadOnlyList<string> Features);
+    public sealed record ProvidedItem(string Key, string Id, int Version, string Name, IReadOnlyList<string> Features);
 
-    public sealed record TypeItem(string Id, string Name, string Description, string Icon, string PluginId, string PluginRelease, int TimeoutSeconds, IReadOnlyList<ProvidedItem> Provides, JsonObject Settings);
+    public sealed record TypeItem(
+        string Id, string Name, string Description, string Icon, string PluginId, string PluginRelease, int TimeoutSeconds, int SettingsVersion,
+        bool CanSendTest, IReadOnlyList<ProvidedItem> Provides, JsonObject Settings);
 
-    public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent);
+    public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
-    public sealed record TestItem(DateTime At, bool Passed, JsonNode? Checks);
+    /// <param name="Status"><c>passed</c>, <c>warning</c>, <c>failed</c> or <c>unverified</c>.</param>
+    public sealed record TestItem(DateTime At, string Status, bool Passed, JsonNode? Checks);
 
-    public sealed record UsageItem(string Day, int Requests, long InputTokens, long OutputTokens, int UnknownTokenRequests);
+    public sealed record UsageItem(string Day, int Requests, long InputTokens, long OutputTokens, long ChargedTokens, int UnknownTokenRequests);
 
     public sealed record UsedByItem(Guid WorkflowId, string Name);
 
@@ -50,6 +53,7 @@ public static class ConnectionEndpoints
         connections.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery();
         connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery();
         connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery();
+        connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery();
         connections.MapGet("/{id:guid}/usage", UsageAsync);
     }
 
@@ -57,9 +61,10 @@ public static class ConnectionEndpoints
     {
         items = registry.Types.Select(t => new TypeItem(
             t.Descriptor.Id, t.Descriptor.Name, t.Descriptor.Description, t.Descriptor.Icon, t.PluginId, t.PluginRelease,
-            (int)t.Descriptor.Timeout.TotalSeconds, Provided(registry, t.Descriptor, t.Descriptor.Provides.ToDictionary(p => p.Id, p => p.Features ?? [])),
+            (int)t.Descriptor.Timeout.TotalSeconds, t.Descriptor.SettingsVersion, CanSendTest(registry, t.Descriptor),
+            Provided(registry, t.Descriptor, t.Descriptor.Provides.ToDictionary(p => p.Key, p => p.Features ?? [])),
             SettingsSchema.ToJsonSchema(registry.Settings(t)))).ToList(),
-        capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features)).ToList(),
+        capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
     }, WorkflowJson.Options);
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, TessraDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
@@ -152,7 +157,7 @@ public static class ConnectionEndpoints
                 return SettingsInvalid(issues);
             }
             connection.LastTestedAt = null;
-            connection.LastTestPassed = null;
+            connection.LastTestStatus = null;
             connection.LastTest = null;
         }
         connection.Revision++;
@@ -195,12 +200,44 @@ public static class ConnectionEndpoints
         }
         if (await service.ResolveAsync(connection, ct) is not { } resolved)
         {
-            return TypeMissing();
+            return Unusable(registry, connection);
         }
         await service.TestAsync(connection, resolved, ct);
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
     }
+
+    /// <summary>Sends one test message or delivery, because the user asked. Testing a connection never does this.</summary>
+    private static async Task<IResult> SendTestAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is not { } connection)
+        {
+            return NotFound();
+        }
+        if (await service.ResolveAsync(connection, ct) is not { } resolved)
+        {
+            return Unusable(registry, connection);
+        }
+        try
+        {
+            return Results.Json(new { message = await service.SendTestAsync(resolved, ct) }, WorkflowJson.Options);
+        }
+        catch (NodeException e)
+        {
+            var status = e.Code == "connection_test_message_unsupported" ? StatusCodes.Status400BadRequest
+                : e.Code == "connection_limit_reached" ? StatusCodes.Status429TooManyRequests
+                : StatusCodes.Status502BadGateway;
+            return ApiProblems.Result(status, e.Code, e.Message);
+        }
+    }
+
+    private static bool CanSendTest(ConnectionRegistry registry, ConnectionTypeDescriptor type) =>
+        type.Provides.Any(p => registry.Capability(p.Key)?.CanSendTest == true);
+
+    private static IResult Unusable(ConnectionRegistry registry, Connection connection) =>
+        registry.Type(connection.TypeId) is null
+            ? TypeMissing()
+            : ApiProblems.Result(StatusCodes.Status409Conflict, "connection_needs_setup", "This connection's settings can't be used any more. Enter them again.");
 
     private static async Task<IResult> UsageAsync(Guid id, int? days, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
     {
@@ -243,17 +280,17 @@ public static class ConnectionEndpoints
         return new ConnectionItem(
             c.Id, c.TypeId, type is not null, c.Name, service.PublicSettings(c, type), features,
             type is null ? [] : Provided(registry, type.Descriptor, features), endpoint, c.AllowPrivateNetwork,
-            new LimitsItem(c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent),
-            c.LastTestedAt is { } at ? new TestItem(at, c.LastTestPassed ?? false, c.LastTest is null ? null : JsonNode.Parse(c.LastTest)) : null,
+            new LimitsItem(c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay),
+            c.LastTestedAt is { } at ? new TestItem(at, c.LastTestStatus ?? "unverified", c.LastTestStatus is "passed" or "warning", c.LastTest is null ? null : JsonNode.Parse(c.LastTest)) : null,
             usage is null ? null : Usage(usage), await UsedByAsync(db, c.Id, ct), c.Revision, c.CreatedAt, c.UpdatedAt);
     }
 
     private static List<ProvidedItem> Provided(ConnectionRegistry registry, ConnectionTypeDescriptor type, IReadOnlyDictionary<string, IReadOnlyList<string>> features) =>
         [.. type.Provides
-            .Where(p => features.ContainsKey(p.Id))
-            .Select(p => new ProvidedItem(p.Id, p.Version, registry.Capability(p.Id, p.Version)?.Name ?? p.Id, features[p.Id]))];
+            .Where(p => features.ContainsKey(p.Key))
+            .Select(p => new ProvidedItem(p.Key, p.Id, p.Version, registry.Capability(p.Key)?.Name ?? p.Id, features[p.Key]))];
 
-    private static UsageItem Usage(ConnectionUsage u) => new(u.Day.ToString("yyyy-MM-dd"), u.Requests, u.InputTokens, u.OutputTokens, u.UnknownTokenRequests);
+    private static UsageItem Usage(ConnectionUsage u) => new(u.Day.ToString("yyyy-MM-dd"), u.Requests, u.InputTokens, u.OutputTokens, u.ChargedTokens, u.UnknownTokenRequests);
 
     private static IResult? CheckName(string? name)
     {
@@ -264,8 +301,8 @@ public static class ConnectionEndpoints
     }
 
     private static IResult? CheckLimits(LimitsItem? limits) =>
-        limits is not null && (limits.PerMinute is < 1 or > 10_000 || limits.PerDay is < 1 or > 1_000_000 || limits.Concurrent is < 1 or > 16)
-            ? ApiProblems.Result(StatusCodes.Status400BadRequest, "connection_limits_invalid", "Limits must be whole numbers above zero: at most 10,000 a minute, 1,000,000 a day and 16 at once.")
+        limits is not null && (limits.PerMinute is < 1 or > 10_000 || limits.PerDay is < 1 or > 1_000_000 || limits.Concurrent is < 1 or > 16 || limits.TokensPerDay is < 1 or > 1_000_000_000)
+            ? ApiProblems.Result(StatusCodes.Status400BadRequest, "connection_limits_invalid", "Limits must be whole numbers above zero: at most 10,000 a minute, 1,000,000 a day, 16 at once and 1,000,000,000 tokens a day.")
             : null;
 
     private static void SetLimits(Connection connection, LimitsItem? limits)
@@ -273,6 +310,7 @@ public static class ConnectionEndpoints
         connection.MaxRequestsPerMinute = limits?.PerMinute;
         connection.MaxRequestsPerDay = limits?.PerDay;
         connection.MaxConcurrent = limits?.Concurrent;
+        connection.MaxTokensPerDay = limits?.TokensPerDay;
     }
 
     private static Task<Connection?> FindAsync(TessraDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)

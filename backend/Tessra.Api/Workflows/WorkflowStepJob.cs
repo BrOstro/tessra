@@ -46,6 +46,7 @@ public sealed class WorkflowStepJob(
     WorkingStorage working,
     ConnectionRegistry connectionRegistry,
     OutboundHttp outbound,
+    TimeProvider time,
     IOptions<TessraOptions> options,
     ILogger<WorkflowStepJob> logger) : IJobHandler
 {
@@ -205,8 +206,11 @@ public sealed class WorkflowStepJob(
         NodeResult? result = null;
         Exception? error = null;
         var external = new ExternalMark();
-        using var connections = new StepConnections(
-            services.GetRequiredService<ConnectionService>(), connectionRegistry, run.OwnerId, Requirements(specs, resolved), Log);
+        Func<CancellationToken, Task>? beforeSend = descriptor.ExternalMutation
+            ? token => external.Started ? Task.CompletedTask : BeginExternalAsync(run.Id, step.Id, false, external, token)
+            : null;
+        await using var connections = new StepConnections(
+            services.GetRequiredService<ConnectionService>(), connectionRegistry, run.OwnerId, Requirements(descriptor, specs, resolved), Log, beforeSend);
         var clients = new List<HttpClient>();
         try
         {
@@ -222,7 +226,7 @@ public sealed class WorkflowStepJob(
                     run.SubjectFileId is { } s ? new FileRef(s) : null, files, content, Log, connections,
                     () =>
                     {
-                        var client = outbound.Create();
+                        var client = outbound.Create(new OutboundPolicy(false, OutboundHttp.DefaultTimeout, BeforeSend: beforeSend));
                         clients.Add(client);
                         return client;
                     },
@@ -263,7 +267,7 @@ public sealed class WorkflowStepJob(
         if (error is RetryLaterException later)
         {
             logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
-            await ThrottledAsync(run.Id, step.Id, later, resolved, logText);
+            await ThrottledAsync(run.Id, step.Id, later.Code, later.Message, Later(later.RetryAt), resolved, logText);
             return;
         }
         if (error is not null)
@@ -277,14 +281,31 @@ public sealed class WorkflowStepJob(
             };
             if (secrets.Count > 0)
             {
-                failure = new NodeException(failure.Code, Redactor.Redact(failure.Message, secrets), failure.Retryable) { Uncertain = failure.Uncertain };
+                failure = new NodeException(failure.Code, Redactor.Redact(failure.Message, secrets), failure.Retryable)
+                {
+                    Outcome = failure.Outcome,
+                    RetryAfter = failure.RetryAfter,
+                };
             }
-            var uncertain = failure.Uncertain || failure.Code is "timeout" or "unexpected_error";
-            if (external.Started && !external.Keyed && descriptor.RetrySafety != RetrySafety.Safe && uncertain)
+            var workflows = options.Value.Workflows;
+            var (next, at) = StepRetry.Decide(
+                new StepFailure(failure, attempt, external.Started, external.Keyed),
+                descriptor,
+                descriptor.Retry.BaseDelay ?? options.Value.Jobs.RetryDelay,
+                workflows.MinRetryDelay,
+                workflows.MaxRetryAfter,
+                time.GetUtcNow().UtcDateTime,
+                0.8 + (Random.Shared.NextDouble() * 0.4));
+            switch (next)
             {
-                logger.LogInformation("Step {StepId} of run {RunId} needs confirmation after {Code}", step.Id, run.Id, failure.Code);
-                await NeedsConfirmationAsync(run.Id, revision, step.Id, failure, resolved, logText);
-                return;
+                case StepNext.Confirm:
+                    logger.LogInformation("Step {StepId} of run {RunId} needs confirmation after {Code}", step.Id, run.Id, failure.Code);
+                    await NeedsConfirmationAsync(run.Id, revision, step.Id, failure, resolved, logText);
+                    return;
+                case StepNext.Wait:
+                    logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, at, failure.Code);
+                    await ThrottledAsync(run.Id, step.Id, failure.Code, failure.Message, at!.Value, resolved, logText);
+                    return;
             }
             if (failure.Code != "unexpected_error")
             {
@@ -294,11 +315,9 @@ public sealed class WorkflowStepJob(
             {
                 logger.LogWarning(error, "Step {StepId} of run {RunId} threw", step.Id, run.Id);
             }
-            if (failure.Retryable && attempt < descriptor.Retry.MaxAttempts)
+            if (next == StepNext.Retry)
             {
-                var baseDelay = descriptor.Retry.BaseDelay ?? options.Value.Jobs.RetryDelay;
-                var delay = baseDelay * Math.Pow(2, attempt - 1) * (0.8 + (Random.Shared.NextDouble() * 0.4));
-                await RescheduleAsync(run.Id, step.Id, "retry", DateTime.UtcNow + delay, refund: false, resolved, logText, failure);
+                await RescheduleAsync(run.Id, step.Id, "retry", at!.Value, refund: false, resolved, logText, failure);
                 return;
             }
             await FailStepAsync(run.Id, revision, step, failure, resolved, logText);
@@ -393,15 +412,16 @@ public sealed class WorkflowStepJob(
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.ExternalStartedAt, now).SetProperty(s => s.ExternalKeyed, markedKeyed), ct);
     }
 
-    /// <summary>The features each connection setting asks for, by connection id.</summary>
-    private static Dictionary<Guid, IReadOnlyList<string>> Requirements(IReadOnlyList<SettingSpec> specs, JsonObject resolved)
+    /// <summary>What each connection setting asks for, by connection id.</summary>
+    private static Dictionary<Guid, IReadOnlyList<ConnectionRequirement>> Requirements(NodeDescriptor descriptor, IReadOnlyList<SettingSpec> specs, JsonObject resolved)
     {
-        var required = new Dictionary<Guid, IReadOnlyList<string>>();
+        var required = new Dictionary<Guid, IReadOnlyList<ConnectionRequirement>>();
         foreach (var spec in specs.Where(s => s.Connection is not null))
         {
             if (resolved[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } id)
             {
-                required[id] = [.. (required.GetValueOrDefault(id) ?? []).Union(spec.Connection!.Features)];
+                var features = spec.Connection!.Features.Union(descriptor.ConnectionFeaturesFor(spec.Name, resolved)).ToList();
+                required[id] = [.. required.GetValueOrDefault(id) ?? [], new ConnectionRequirement(spec.Connection.Key, features)];
             }
         }
         return required;
@@ -573,7 +593,15 @@ public sealed class WorkflowStepJob(
         });
 
     /// <summary>A limit or the service asked to wait. The step waits without using an attempt.</summary>
-    private Task ThrottledAsync(Guid runId, string stepId, RetryLaterException later, JsonObject? settings, string? log) =>
+    /// <summary>A time the service or a limit asked for, no sooner than the shortest retry delay.</summary>
+    private DateTime Later(DateTime retryAt)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var earliest = now + options.Value.Workflows.MinRetryDelay;
+        return retryAt < earliest ? earliest : retryAt;
+    }
+
+    private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
             var s = steps.Single(x => x.StepId == stepId);
@@ -583,11 +611,11 @@ public sealed class WorkflowStepJob(
             }
             s.State = StepState.Waiting;
             s.ContinuationReason = "throttled";
-            s.ResumeAt = later.RetryAt;
-            s.ErrorCode = later.Code;
-            s.ErrorMessage = Trim(later.Message);
+            s.ResumeAt = retryAt;
+            s.ErrorCode = code;
+            s.ErrorMessage = Trim(message);
             run.State = RunState.Waiting;
-            await RescheduleJobAsync(db, later.RetryAt, refund: true);
+            await RescheduleJobAsync(db, retryAt, refund: true);
             return JobState.Queued;
         });
 

@@ -111,7 +111,8 @@ const destination = computed(() => {
 const externalNote = computed(() => {
   const node = props.node
   if (!node || !destination.value) return ''
-  const data = t(`automations.inspector.data.${node.dataTransmitted}`)
+  const sendsContent = Object.entries(node.settings.properties ?? {}).some(([key, schema]) => schema['x-type'] === 'content' && props.step.settings[key] != null)
+  const data = t(`automations.inspector.data.${sendsContent ? 'file-content' : node.dataTransmitted}`)
   const where = destination.value.connection
     ? (destination.value.host ? t('automations.inspector.toHost', { name: destination.value.connection.name, host: destination.value.host }) : destination.value.connection.name)
     : t('automations.inspector.toService')

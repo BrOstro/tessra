@@ -76,7 +76,7 @@ public sealed class IntakeTests : IDisposable
     {
         var all = new Dictionary<string, string>
         {
-            ["Tessra:Jobs:RetryDelay"] = "00:00:00",
+            ["Tessra:Jobs:RetryDelay"] = "00:00:00", ["Tessra:Workflows:MinRetryDelay"] = "00:00:00",
             ["Tessra:Workflows:PendingServeWait"] = "00:00:00",
         };
         foreach (var (k, v) in settings ?? [])

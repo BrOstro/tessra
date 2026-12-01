@@ -179,8 +179,7 @@ var dataLock = DataDirectoryLock.Acquire(dataDir, $"Another Tessra process is us
 app.Lifetime.ApplicationStopped.Register(dataLock.Dispose);
 try
 {
-    app.Services.GetRequiredService<NodeRegistry>();
-    app.Services.GetRequiredService<ConnectionRegistry>();
+    app.Services.GetRequiredService<ConnectionRegistry>().CheckNodes(app.Services.GetRequiredService<NodeRegistry>());
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
     DatabaseMigrator.Migrate(db);

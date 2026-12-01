@@ -48,14 +48,16 @@ namespace Tessra.Api.Data.Migrations
                     Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     Settings = table.Column<string>(type: "TEXT", nullable: false),
                     Secrets = table.Column<string>(type: "TEXT", nullable: true),
+                    SettingsVersion = table.Column<int>(type: "INTEGER", nullable: false),
                     Features = table.Column<string>(type: "TEXT", nullable: false),
                     Revision = table.Column<int>(type: "INTEGER", nullable: false),
                     AllowPrivateNetwork = table.Column<bool>(type: "INTEGER", nullable: false),
                     MaxRequestsPerMinute = table.Column<int>(type: "INTEGER", nullable: true),
                     MaxRequestsPerDay = table.Column<int>(type: "INTEGER", nullable: true),
                     MaxConcurrent = table.Column<int>(type: "INTEGER", nullable: true),
+                    MaxTokensPerDay = table.Column<long>(type: "INTEGER", nullable: true),
                     LastTestedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    LastTestPassed = table.Column<bool>(type: "INTEGER", nullable: true),
+                    LastTestStatus = table.Column<string>(type: "TEXT", maxLength: 20, nullable: true),
                     LastTest = table.Column<string>(type: "TEXT", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
@@ -80,6 +82,7 @@ namespace Tessra.Api.Data.Migrations
                     Requests = table.Column<int>(type: "INTEGER", nullable: false),
                     InputTokens = table.Column<long>(type: "INTEGER", nullable: false),
                     OutputTokens = table.Column<long>(type: "INTEGER", nullable: false),
+                    ChargedTokens = table.Column<long>(type: "INTEGER", nullable: false),
                     UnknownTokenRequests = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>

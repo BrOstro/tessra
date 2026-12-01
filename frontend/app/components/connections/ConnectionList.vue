@@ -3,7 +3,14 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const toast = useToast()
-const { connections, refresh, upsert, remove, typeName, type } = useConnections()
+const { connections, refresh, upsert, remove, typeName, type, canSendTest } = useConnections()
+
+const statusStyles: Record<TestStatus, { icon: string, class: string }> = {
+  passed: { icon: 'i-lucide-circle-check', class: 'text-success' },
+  warning: { icon: 'i-lucide-triangle-alert', class: 'text-warning' },
+  failed: { icon: 'i-lucide-circle-x', class: 'text-error' },
+  unverified: { icon: 'i-lucide-circle-help', class: 'text-muted' },
+}
 
 const loading = ref(false)
 const error = ref<unknown>(null)
@@ -43,15 +50,31 @@ async function test(item: ConnectionItem) {
   try {
     const tested = await api<ConnectionItem>(`/api/v1/connections/${item.id}/test`, { method: 'POST' })
     upsert(tested)
+    const status = tested.lastTest?.status ?? 'unverified'
     toast.add({
-      title: tested.lastTest?.passed ? t('connections.testPassedFor', { name: tested.name }) : t('connections.testFailedFor', { name: tested.name }),
-      color: tested.lastTest?.passed ? 'success' : 'error',
-      icon: tested.lastTest?.passed ? 'i-lucide-circle-check' : 'i-lucide-circle-x',
+      title: t(`connections.testResultFor.${status}`, { name: tested.name }),
+      color: tested.lastTest?.passed ? 'success' : status === 'failed' ? 'error' : 'warning',
+      icon: statusStyles[status].icon,
     })
     if (!tested.lastTest?.passed) openEdit(tested)
   }
   catch (e) {
     toast.add({ title: t('connections.testError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    busy.value = null
+  }
+}
+
+async function sendTest(item: ConnectionItem) {
+  busy.value = item.id
+  try {
+    await api<{ message: string }>(`/api/v1/connections/${item.id}/send-test`, { method: 'POST' })
+    toast.add({ title: t('connections.sendTestDone', { name: item.name }), color: 'success', icon: 'i-lucide-send' })
+    await refresh().catch(() => {})
+  }
+  catch (e) {
+    toast.add({ title: t('connections.sendTestError', { name: item.name }), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
   finally {
     busy.value = null
@@ -78,6 +101,7 @@ async function confirmDelete() {
 function actions(item: ConnectionItem): DropdownMenuItem[][] {
   return [[
     { label: t('connections.test'), icon: 'i-lucide-plug-zap', disabled: !item.installed, onSelect: () => test(item) },
+    ...(canSendTest(item) ? [{ label: t('connections.sendTest'), icon: 'i-lucide-send', disabled: !item.installed, onSelect: () => sendTest(item) }] : []),
     { label: t('connections.edit'), icon: 'i-lucide-pencil', disabled: !item.installed, onSelect: () => openEdit(item) },
   ], [
     { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleting.value = item } },
@@ -162,8 +186,8 @@ function host(endpoint: string | null) {
             </td>
             <td class="px-3 py-2 hidden md:table-cell whitespace-nowrap" data-testid="connection-status">
               <span v-if="item.lastTest" class="inline-flex items-center gap-1.5" :title="formatDate(item.lastTest.at)">
-                <UIcon :name="item.lastTest.passed ? 'i-lucide-circle-check' : 'i-lucide-circle-x'" class="size-4" :class="item.lastTest.passed ? 'text-success' : 'text-error'" />
-                {{ item.lastTest.passed ? t('connections.statusPassed') : t('connections.statusFailed') }}
+                <UIcon :name="statusStyles[item.lastTest.status].icon" class="size-4" :class="statusStyles[item.lastTest.status].class" />
+                {{ t(`connections.status.${item.lastTest.status}`) }}
               </span>
               <span v-else class="text-muted">{{ t('connections.notTested') }}</span>
             </td>

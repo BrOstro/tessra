@@ -16,13 +16,19 @@ public enum WebhookMethod
     Get,
 }
 
+public sealed record WebhookHeader(
+    [property: Setting("Name"), Required, RegularExpression(@"^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$"), MaxLength(100)] string Name,
+    [property: Setting("Value"), Bindable, Required, MaxLength(1000)] string Value);
+
 public sealed class SendWebhookNode : NodeDescriptor<SendWebhookNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Connection", Help = "A webhook connection. Its address and headers stay secret."), Required, Connection(HttpEndpoint.CapabilityId)] ConnectionRef Connection,
+        [property: Setting("Connection", Help = "A webhook connection. Its address and headers stay secret."), Required, Connection(HttpEndpoint.CapabilityId, HttpEndpoint.CapabilityVersion)] ConnectionRef Connection,
         [property: Setting("Body", Help = "Sent as JSON. Use values from the trigger and earlier steps."), Bindable] JsonElement Body = default,
+        [property: Setting("File", Help = "Sends this content as the body instead, with its own type, such as an image."), Bindable, Advanced] ContentRef? File = null,
         [property: Setting("Method"), Advanced] WebhookMethod Method = WebhookMethod.Post,
-        [property: Setting("Path", Help = "Added to the connection's address, such as /files."), Bindable, Advanced, MaxLength(500)] string? Path = null);
+        [property: Setting("Path", Help = "Added to the connection's address, such as /files."), Bindable, Advanced, MaxLength(500)] string? Path = null,
+        [property: Setting("Headers", Help = "Extra headers for this step. The connection's own headers can't be replaced."), Advanced, MaxLength(10)] IReadOnlyList<WebhookHeader>? Headers = null);
 
     public override string Id => "tessra.core.send-webhook";
     public override int Version => 1;
@@ -34,7 +40,7 @@ public sealed class SendWebhookNode : NodeDescriptor<SendWebhookNode.Settings>
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
     public override string Name => "Send webhook";
-    public override string Description => "Sends JSON to an address you set up as a connection, such as a home automation hub.";
+    public override string Description => "Sends JSON or a file to an address you set up as a connection, such as a home automation hub.";
     public override string Icon => "i-lucide-webhook";
     public override IReadOnlyList<NodeOutput> Outputs => [new("status", WorkflowType.Number), new("response", WorkflowType.Any), new("deliveryId", WorkflowType.String)];
 }
@@ -44,7 +50,6 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
     public async Task<NodeResult> ExecuteAsync(NodeContext<SendWebhookNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
-        var client = await step.Connections.GetAsync<IHttpEndpointClient>(s.Connection, ct);
         var method = s.Method switch
         {
             WebhookMethod.Put => HttpMethod.Put,
@@ -53,13 +58,32 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
             WebhookMethod.Get => HttpMethod.Get,
             _ => HttpMethod.Post,
         };
-        if (method != HttpMethod.Get)
+        if (method == HttpMethod.Get && s.File is not null)
         {
-            var features = await step.Connections.FeaturesAsync(s.Connection, HttpEndpoint.CapabilityId, ct);
-            await step.BeginExternalAsync(ct, keyed: features.Contains(HttpEndpoint.Deduplicates));
+            throw new NodeException("settings_invalid", "A GET request can't send a file.");
         }
-        var body = s.Body.ValueKind is JsonValueKind.Undefined || method == HttpMethod.Get ? null : Body(s.Body);
-        var response = await client.SendAsync(new EndpointRequest(method, s.Path, body, step.IdempotencyKey, step.Attempt), ct);
+        EndpointBody? body = null;
+        if (s.File is { } file)
+        {
+            var content = await step.Content.GetAsync(file, ct);
+            body = new EndpointBody.File(new OutboundFile(content.Name, content.MimeType, content.Size, token => step.Content.OpenReadAsync(file, token)));
+        }
+        else if (method != HttpMethod.Get && s.Body.ValueKind is not JsonValueKind.Undefined)
+        {
+            body = new EndpointBody.Json(Json(s.Body) ?? JsonValue.Create((string?)null)!);
+        }
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var header in s.Headers ?? [])
+        {
+            if (!headers.TryAdd(header.Name, header.Value))
+            {
+                throw new NodeException("settings_invalid", $"The header {header.Name} is set twice.");
+            }
+        }
+        var client = await step.Connections.GetAsync<IHttpEndpointClient>(s.Connection, ct);
+        var features = await step.Connections.FeaturesAsync<IHttpEndpointClient>(s.Connection, ct);
+        await step.BeginExternalAsync(ct, keyed: features.Contains(HttpEndpoint.Deduplicates));
+        var response = await client.SendAsync(new EndpointRequest(method, s.Path, body, step.IdempotencyKey, step.Attempt) { Headers = headers }, ct);
         return NodeResult.Next(new JsonObject
         {
             ["status"] = response.Status,
@@ -69,7 +93,7 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
     }
 
     /// <summary>Text that is a JSON object or array, such as a rendered template, is sent as that JSON.</summary>
-    private static JsonNode? Body(JsonElement value)
+    private static JsonNode? Json(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.String && value.GetString()!.TrimStart() is ['{' or '[', ..] text)
         {
@@ -88,10 +112,11 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
 public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Connection", Help = "Where the message goes, such as a Discord channel."), Required, Connection(Notify.CapabilityId)] ConnectionRef Connection,
-        [property: Setting("Message", Help = "Text or a template, such as “Uploaded {{subject.name}}”."), Bindable, Required, Multiline, MaxLength(2000)] TextInput Text,
+        [property: Setting("Connection", Help = "Where the message goes, such as a Discord channel."), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection,
+        [property: Setting("Message", Help = "Text or a template, such as “Uploaded {{subject.name}}”. Long messages may be shortened to fit the service."), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
         [property: Setting("Title"), Bindable, Advanced, MaxLength(256)] string? Title = null,
-        [property: Setting("Link", Help = "An http or https address the title links to, such as a share link."), Bindable, Advanced, MaxLength(2000)] string? Link = null);
+        [property: Setting("Link", Help = "An http or https address the title links to, such as a share link."), Bindable, Advanced, MaxLength(2000)] string? Link = null,
+        [property: Setting("Attachment", Help = "A file to attach, for connections that take attachments."), Bindable, Advanced] ContentRef? Attachment = null);
 
     public override string Id => "tessra.core.notify";
     public override int Version => 1;
@@ -106,11 +131,14 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
     public override string Description => "Posts a short message through a connection, such as a Discord webhook.";
     public override string Icon => "i-lucide-bell";
     public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String)];
+
+    public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>
+        setting == "connection" && settings["attachment"] is not null ? [Notify.Attachments] : [];
 }
 
 public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
 {
-    public const int MaxText = 2000;
+    public const int MaxText = 4000;
 
     public async Task<NodeResult> ExecuteAsync(NodeContext<NotifyNode.Settings> step, CancellationToken ct)
     {
@@ -125,9 +153,15 @@ public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
         {
             throw new NodeException("input_invalid", "The link must be an http or https address.");
         }
+        List<OutboundFile> attachments = [];
+        if (s.Attachment is { } attachment)
+        {
+            var content = await step.Content.GetAsync(attachment, ct);
+            attachments.Add(new OutboundFile(content.Name, content.MimeType, content.Size, token => step.Content.OpenReadAsync(attachment, token)));
+        }
         var client = await step.Connections.GetAsync<INotifyClient>(s.Connection, ct);
         await step.BeginExternalAsync(ct);
-        var result = await client.SendAsync(new Notification(text, string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim(), link), ct);
+        var result = await client.SendAsync(new Notification(text, string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim(), link) { Attachments = attachments }, ct);
         return NodeResult.Next(new { messageId = result.MessageId });
     }
 }

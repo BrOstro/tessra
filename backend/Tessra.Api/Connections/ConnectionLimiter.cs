@@ -6,20 +6,21 @@ using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Connections;
 
-public sealed record ConnectionLimits(Guid ConnectionId, int Revision, int? PerMinute, int? PerDay, int? Concurrent);
+public sealed record ConnectionLimits(Guid ConnectionId, int Revision, int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
 /// <summary>
 /// Applies a connection's usage limits and counts its usage. The per-minute window and concurrent slots live in this
-/// process; the daily count is reserved in the database before each request, so it holds across restarts.
+/// process. Daily requests and tokens are reserved in the database with one conditional statement before each
+/// request, so concurrent steps can't overshoot them and they hold across restarts.
 /// </summary>
-public sealed class ConnectionLimiter(IServiceScopeFactory scopes)
+public sealed class ConnectionLimiter(IServiceScopeFactory scopes, TimeProvider time)
 {
     private readonly ConcurrentDictionary<Guid, State> _states = new();
 
     public async Task<IDisposable> EnterAsync(ConnectionLimits limits, CancellationToken ct)
     {
         var state = _states.AddOrUpdate(limits.ConnectionId, _ => new State(limits), (_, s) => s.Limits == limits ? s : new State(limits));
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         if (limits.PerMinute is { } perMinute)
         {
             lock (state.Minute)
@@ -41,7 +42,7 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes)
         }
         try
         {
-            if (!await CountAsync(limits.ConnectionId, limits.PerDay, ct))
+            if (!await ReserveAsync(limits.ConnectionId, "Requests", 1, limits.PerDay, ct))
             {
                 throw new RetryLaterException("connection_limit_reached", $"The connection allows {limits.PerDay} requests a day.", now.Date.AddDays(1));
             }
@@ -54,44 +55,63 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes)
         return new Slot(state.Slots);
     }
 
-    public void ReportTokens(Guid connectionId, int? input, int? output)
+    /// <summary>Charges <paramref name="estimate"/> tokens now, or refuses when the day's budget can't take them.</summary>
+    public async Task<ITokenReservation> ReserveTokensAsync(Guid connectionId, long? budget, int estimate, CancellationToken ct)
     {
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
-        var day = Day(DateTime.UtcNow);
-        long i = input ?? 0, o = output ?? 0;
-        var unknown = input is null || output is null ? 1 : 0;
-        db.Database.ExecuteSql($"""
-            INSERT INTO "ConnectionUsage" ("ConnectionId", "Day", "Requests", "InputTokens", "OutputTokens", "UnknownTokenRequests")
-            VALUES ({Key(connectionId)}, {day}, 0, {i}, {o}, {unknown})
-            ON CONFLICT ("ConnectionId", "Day") DO UPDATE SET
-                "InputTokens" = "InputTokens" + excluded."InputTokens",
-                "OutputTokens" = "OutputTokens" + excluded."OutputTokens",
-                "UnknownTokenRequests" = "UnknownTokenRequests" + excluded."UnknownTokenRequests"
-            """);
+        ArgumentOutOfRangeException.ThrowIfNegative(estimate);
+        if (!await ReserveAsync(connectionId, "ChargedTokens", estimate, budget, ct))
+        {
+            throw new RetryLaterException("connection_limit_reached", $"The connection's budget of {budget} tokens a day is used up.", time.GetUtcNow().UtcDateTime.Date.AddDays(1));
+        }
+        return new TokenReservation(this, connectionId, Day(), estimate);
     }
 
-    private async Task<bool> CountAsync(Guid connectionId, int? perDay, CancellationToken ct)
+    private async Task SettleAsync(Guid connectionId, string day, int estimate, int? input, int? output, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
-        var day = Day(DateTime.UtcNow);
-        var cap = perDay ?? int.MaxValue;
-        if (cap <= 0)
+        long i = input ?? 0, o = output ?? 0;
+        var known = input is not null && output is not null;
+        var correction = known ? i + o - estimate : 0;
+        var unknown = known ? 0 : 1;
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE "ConnectionUsage" SET
+                "InputTokens" = "InputTokens" + {i},
+                "OutputTokens" = "OutputTokens" + {o},
+                "ChargedTokens" = MAX(0, "ChargedTokens" + {correction}),
+                "UnknownTokenRequests" = "UnknownTokenRequests" + {unknown}
+            WHERE "ConnectionId" = {Key(connectionId)} AND "Day" = {day}
+            """, ct);
+    }
+
+    private async Task<bool> ReserveAsync(Guid connectionId, string column, long amount, long? cap, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var limit = cap ?? long.MaxValue;
+        if (amount > limit)
         {
             return false;
         }
-        var changed = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "ConnectionUsage" ("ConnectionId", "Day", "Requests", "InputTokens", "OutputTokens", "UnknownTokenRequests")
-            VALUES ({Key(connectionId)}, {day}, 1, 0, 0, 0)
-            ON CONFLICT ("ConnectionId", "Day") DO UPDATE SET "Requests" = "Requests" + 1 WHERE "Requests" < {cap}
-            """, ct);
+        var requests = column == "Requests" ? amount : 0;
+        var tokens = column == "ChargedTokens" ? amount : 0;
+        var changed = column == "Requests"
+            ? await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "ConnectionUsage" ("ConnectionId", "Day", "Requests", "InputTokens", "OutputTokens", "ChargedTokens", "UnknownTokenRequests")
+                VALUES ({Key(connectionId)}, {Day()}, {requests}, 0, 0, 0, 0)
+                ON CONFLICT ("ConnectionId", "Day") DO UPDATE SET "Requests" = "Requests" + {requests} WHERE "Requests" + {requests} <= {limit}
+                """, ct)
+            : await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "ConnectionUsage" ("ConnectionId", "Day", "Requests", "InputTokens", "OutputTokens", "ChargedTokens", "UnknownTokenRequests")
+                VALUES ({Key(connectionId)}, {Day()}, 0, 0, 0, {tokens}, 0)
+                ON CONFLICT ("ConnectionId", "Day") DO UPDATE SET "ChargedTokens" = "ChargedTokens" + {tokens} WHERE "ChargedTokens" + {tokens} <= {limit}
+                """, ct);
         return changed > 0;
     }
 
     private static string Key(Guid id) => id.ToString().ToUpperInvariant();
 
-    private static string Day(DateTime now) => DateOnly.FromDateTime(now).ToString("yyyy-MM-dd");
+    private string Day() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime).ToString("yyyy-MM-dd");
 
     private sealed class State(ConnectionLimits limits)
     {
@@ -112,6 +132,15 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes)
             }
         }
     }
+
+    /// <summary>Settles once, on the day it was reserved. Until then, the estimate stays charged.</summary>
+    private sealed class TokenReservation(ConnectionLimiter limiter, Guid connectionId, string day, int estimate) : ITokenReservation
+    {
+        private int _settled;
+
+        public Task SettleAsync(int? input, int? output, CancellationToken ct) =>
+            Interlocked.Exchange(ref _settled, 1) == 0 ? limiter.SettleAsync(connectionId, day, estimate, input, output, ct) : Task.CompletedTask;
+    }
 }
 
 /// <summary>Counts and limits a connection's requests.</summary>
@@ -124,7 +153,7 @@ public sealed class UsageHandler(ConnectionLimiter limiter, ConnectionLimits lim
     }
 }
 
-public sealed class ConnectionUsageReporter(ConnectionLimiter limiter, Guid connectionId) : IConnectionUsage
+public sealed class ConnectionUsageReporter(ConnectionLimiter limiter, Guid connectionId, long? tokenBudget) : IConnectionUsage
 {
-    public void ReportTokens(int? input, int? output) => limiter.ReportTokens(connectionId, input, output);
+    public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => limiter.ReserveTokensAsync(connectionId, tokenBudget, estimate, ct);
 }

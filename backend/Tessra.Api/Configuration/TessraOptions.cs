@@ -205,6 +205,12 @@ public sealed class WorkflowEngineOptions
 
     public TimeSpan FailedHistoryRetention { get; set; } = TimeSpan.FromDays(90);
 
+    /// <summary>The shortest wait before a step tries again or resumes after a service asked it to wait.</summary>
+    public TimeSpan MinRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The longest wait a service's Retry-After can ask for. A longer one waits this long.</summary>
+    public TimeSpan MaxRetryAfter { get; set; } = TimeSpan.FromHours(1);
+
     /// <summary>How long a step waits before trying again when its file is locked or its resource class is full.</summary>
     public TimeSpan BusyDelay { get; set; } = TimeSpan.FromSeconds(3);
 

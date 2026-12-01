@@ -2,7 +2,7 @@
 defineProps<{ checks: ConnectionCheck[] }>()
 
 const { t, te } = useI18n()
-const { capabilities } = useConnections()
+const { featureName } = useConnections()
 
 const styles: Record<CheckStatus, StatusStyle> = {
   passed: { color: 'success', icon: 'i-lucide-circle-check' },
@@ -13,10 +13,8 @@ const styles: Record<CheckStatus, StatusStyle> = {
 
 function name(check: ConnectionCheck) {
   if (check.id.startsWith('feature:')) {
-    const feature = check.id.slice('feature:'.length)
-    const capability = capabilities.value.find(c => c.features.some(f => f.id === feature))
-    const key = `connections.features.${capability?.id}.${feature}`
-    return t('connections.checks.feature', { name: capability && te(key) ? t(key) : check.name })
+    const [capability = '', feature = ''] = check.id.slice('feature:'.length).split('/')
+    return t('connections.checks.feature', { name: featureName(capability, feature) })
   }
   const key = `connections.checks.${check.id}`
   return te(key) ? t(key) : check.name
@@ -30,6 +28,7 @@ function name(check: ConnectionCheck) {
       <div class="min-w-0">
         <span class="text-highlighted">{{ name(check) }}</span>
         <span class="text-muted"> · {{ t(`connections.checkStatus.${check.status}`) }}</span>
+        <span v-if="check.optional" class="text-muted"> · {{ t('connections.checkOptional') }}</span>
         <p v-if="check.message" class="text-muted break-words">
           {{ check.message }}
         </p>

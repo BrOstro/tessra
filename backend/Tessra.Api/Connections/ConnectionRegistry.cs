@@ -28,6 +28,14 @@ public static class ConnectionServiceCollectionExtensions
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' may declare a timeout of at most 5 minutes.");
         }
+        if (descriptor.MaxRequestBytes <= 0 || descriptor.MaxRequestBytes > ConnectionRegistry.MaxRequestBytesLimit)
+        {
+            throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow requests of at most 32 MiB.");
+        }
+        if (descriptor.SettingsVersion < 1)
+        {
+            throw new InvalidOperationException($"Connection type '{descriptor.Id}' must declare a settings version of 1 or more.");
+        }
         services.TryAddScoped(registration.ImplementationType);
         services.AddSingleton(registration);
         return services;
@@ -35,6 +43,7 @@ public static class ConnectionServiceCollectionExtensions
 
     public static IServiceCollection AddTessraConnections(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddCapability(new CapabilityRegistration(null, new Notify()));
         services.AddCapability(new CapabilityRegistration(null, new HttpEndpoint()));
         services.AddSingleton<ConnectionRegistry>();
@@ -48,6 +57,9 @@ public static class ConnectionServiceCollectionExtensions
 /// <summary>Every registered capability, by id and version, and every connection type with its settings schema.</summary>
 public sealed class ConnectionRegistry
 {
+    public const int MaxRequestBytesLimit = 32 * 1024 * 1024;
+    private static readonly System.Text.RegularExpressions.Regex IdPattern = new(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$");
+
     private readonly Dictionary<string, CapabilityRegistration> _capabilities = [];
     private readonly Dictionary<Type, Capability> _byClient = [];
     private readonly Dictionary<string, ConnectionTypeRegistration> _types = [];
@@ -58,6 +70,14 @@ public sealed class ConnectionRegistry
         foreach (var c in capabilities)
         {
             var capability = c.Capability;
+            if (!IdPattern.IsMatch(capability.Id) || capability.Version < 1)
+            {
+                throw new InvalidOperationException($"Capability '{capability.Key}' needs a lowercase, dot-separated id and a version of 1 or more.");
+            }
+            if (!capability.ClientType.IsInterface)
+            {
+                throw new InvalidOperationException($"Capability '{capability.Key}' must use an interface as its client type, not {capability.ClientType.Name}.");
+            }
             if (!_capabilities.TryAdd(capability.Key, c))
             {
                 throw new InvalidOperationException($"Two capabilities are registered as '{capability.Key}'.");
@@ -65,6 +85,10 @@ public sealed class ConnectionRegistry
             if (!_byClient.TryAdd(capability.ClientType, capability))
             {
                 throw new InvalidOperationException($"Capabilities '{_byClient[capability.ClientType].Key}' and '{capability.Key}' use the same client interface {capability.ClientType.Name}.");
+            }
+            if (capability.Features.FirstOrDefault(f => !IdPattern.IsMatch(f.Id)) is { } badFeature)
+            {
+                throw new InvalidOperationException($"Capability '{capability.Key}' declares feature '{badFeature.Id}', which isn't a lowercase id.");
             }
             if (capability.Features.GroupBy(f => f.Id).FirstOrDefault(g => g.Count() > 1) is { } feature)
             {
@@ -82,11 +106,15 @@ public sealed class ConnectionRegistry
             {
                 throw new InvalidOperationException($"Connection type '{d.Id}' provides no capability.");
             }
+            if (d.Provides.GroupBy(p => p.Key).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            {
+                throw new InvalidOperationException($"Connection type '{d.Id}' provides '{twice.Key}' twice.");
+            }
             foreach (var provided in d.Provides)
             {
-                if (Capability(provided.Id, provided.Version) is not { } capability)
+                if (Capability(provided.Key) is not { } capability)
                 {
-                    throw new InvalidOperationException($"Connection type '{d.Id}' provides '{provided.Id}@{provided.Version}', which isn't registered.");
+                    throw new InvalidOperationException($"Connection type '{d.Id}' provides '{provided.Key}', which isn't registered.");
                 }
                 if (provided.Features?.FirstOrDefault(f => capability.Features.All(x => x.Id != f)) is { } unknown)
                 {
@@ -106,7 +134,9 @@ public sealed class ConnectionRegistry
 
     public IEnumerable<ConnectionTypeRegistration> Types => _types.Values.OrderBy(t => t.Descriptor.Name, StringComparer.Ordinal);
 
-    public Capability? Capability(string id, int version) => _capabilities.GetValueOrDefault($"{id}@{version}")?.Capability;
+    public Capability? Capability(string key) => _capabilities.GetValueOrDefault(key)?.Capability;
+
+    public Capability? Capability(string id, int version) => Capability(Tessra.Plugins.Connections.Capability.KeyOf(id, version));
 
     public Capability? CapabilityFor(Type client) => _byClient.GetValueOrDefault(client);
 
@@ -114,6 +144,25 @@ public sealed class ConnectionRegistry
 
     public IReadOnlyList<SettingSpec> Settings(ConnectionTypeRegistration type) => _settings[type.Descriptor.Id];
 
-    public static bool Provides(ConnectionTypeDescriptor type, string capability, int version) =>
-        type.Provides.Any(p => p.Id == capability && p.Version == version);
+    public static bool Provides(ConnectionTypeDescriptor type, string capabilityKey) => type.Provides.Any(p => p.Key == capabilityKey);
+
+    /// <summary>Fails at startup when a node's connection setting asks for a capability or feature nobody registered.</summary>
+    public void CheckNodes(NodeRegistry nodes)
+    {
+        foreach (var node in nodes.All)
+        {
+            foreach (var spec in nodes.Settings(node).Where(s => s.Connection is not null))
+            {
+                var requirement = spec.Connection!;
+                if (Capability(requirement.Key) is not { } capability)
+                {
+                    throw new InvalidOperationException($"Setting '{spec.Name}' of node '{node.TypeKey}' asks for capability '{requirement.Key}', which isn't registered.");
+                }
+                if (requirement.Features.FirstOrDefault(f => capability.Features.All(x => x.Id != f)) is { } unknown)
+                {
+                    throw new InvalidOperationException($"Setting '{spec.Name}' of node '{node.TypeKey}' asks for feature '{unknown}', which '{capability.Key}' doesn't declare.");
+                }
+            }
+        }
+    }
 }

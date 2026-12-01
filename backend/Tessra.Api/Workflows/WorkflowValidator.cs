@@ -94,7 +94,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
-        var connectionUses = new List<(SettingSpec Spec, Guid Id, string StepId, string Path)>();
+        var connectionUses = new List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)>();
         foreach (var step in definition.Steps.Prepend(definition.Trigger))
         {
             if (!nodes.TryGetValue(step.Id, out var node))
@@ -119,7 +119,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
             {
                 if (step.Settings[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } connectionId)
                 {
-                    connectionUses.Add((spec, connectionId, step.Id, $"/{spec.Name}/id"));
+                    connectionUses.Add((spec, [.. spec.Connection!.Features.Union(node.Descriptor.ConnectionFeaturesFor(spec.Name, step.Settings))], connectionId, step.Id, $"/{spec.Name}/id"));
                 }
             }
         }
@@ -437,11 +437,11 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
         }
     }
 
-    private async Task CheckConnectionsAsync(List<(SettingSpec Spec, Guid Id, string StepId, string Path)> uses, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
+    private async Task CheckConnectionsAsync(List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)> uses, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
     {
         var ids = uses.Select(u => u.Id).Distinct().ToList();
         var found = await db.Set<Connections.Connection>().AsNoTracking().Where(c => ids.Contains(c.Id) && c.OwnerId == ownerId).ToDictionaryAsync(c => c.Id, ct);
-        foreach (var (spec, id, stepId, path) in uses)
+        foreach (var (spec, features, id, stepId, path) in uses)
         {
             var requirement = spec.Connection!;
             if (!found.TryGetValue(id, out var connection) || connections.Type(connection.TypeId) is not { } type)
@@ -450,13 +450,13 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
                 continue;
             }
             var capability = connections.Capability(requirement.Capability, requirement.Version);
-            if (capability is null || !Connections.ConnectionRegistry.Provides(type.Descriptor, requirement.Capability, requirement.Version))
+            if (capability is null || !Connections.ConnectionRegistry.Provides(type.Descriptor, requirement.Key))
             {
                 issues.Add(ValidationIssue.Error("connection_wrong_capability", $"“{connection.Name}” can't be used here. Choose a connection that provides {capability?.Name ?? requirement.Capability}.", stepId, path));
                 continue;
             }
-            var offered = Connections.ConnectionService.FeaturesOf(connection).GetValueOrDefault(requirement.Capability) ?? [];
-            if (requirement.Features.FirstOrDefault(f => !offered.Contains(f)) is { } missing)
+            var offered = Connections.ConnectionService.FeaturesOf(connection).GetValueOrDefault(requirement.Key) ?? [];
+            if (features.FirstOrDefault(f => !offered.Contains(f)) is { } missing)
             {
                 var feature = capability.Features.FirstOrDefault(f => f.Id == missing)?.Name ?? missing;
                 issues.Add(ValidationIssue.Error("connection_missing_feature", $"“{connection.Name}” doesn't offer “{feature}”, which this step needs.", stepId, path));

@@ -206,7 +206,7 @@ async function save() {
 
         <div v-if="result?.lastTest?.checks" class="border-t border-default pt-3 space-y-2" data-testid="connection-test-result">
           <p class="text-sm font-medium text-highlighted">
-            {{ result.lastTest.passed ? t('connections.testPassed') : t('connections.testFailed') }}
+            {{ t(`connections.testResult.${result.lastTest.status}`) }}
           </p>
           <ConnectionsConnectionChecks :checks="result.lastTest.checks" />
         </div>

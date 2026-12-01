@@ -27,7 +27,8 @@ public sealed class DiscordWebhookConnection : ConnectionTypeDescriptor<DiscordW
     public override string Name => "Discord webhook";
     public override string Description => "Posts messages to a Discord channel.";
     public override string Icon => "i-lucide-message-square";
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, 1)];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, Notify.CapabilityVersion, [Notify.Attachments])];
+    public override int MaxRequestBytes => DiscordWebhookConnectionType.MaxUploadBytes;
 
     protected override Uri? EndpointOf(Settings settings) => new(new Uri(settings.WebhookUrl).GetLeftPart(UriPartial.Authority));
 }
@@ -35,6 +36,8 @@ public sealed class DiscordWebhookConnection : ConnectionTypeDescriptor<DiscordW
 public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhookConnection.Settings>
 {
     public const int MaxContent = 2000;
+    public const int MaxEmbedDescription = 4096;
+    public const int MaxUploadBytes = 10 * 1024 * 1024;
 
     public object CreateClient(ConnectionContext<DiscordWebhookConnection.Settings> connection, Capability capability) => new Client(connection);
 
@@ -52,8 +55,8 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
         {
             return new ConnectionTestResult([new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Failed, $"Discord answered with {(int)response.StatusCode}.")]);
         }
-        var body = await Outbound.ReadBodyAsync(response, 16 * 1024, ct);
-        var channel = body?["name"]?.GetValue<string>();
+        var body = await Outbound.ReadJsonAsync(response, 16 * 1024, ct);
+        var channel = body?["name"] is JsonValue name && name.TryGetValue<string>(out var n) ? n : null;
         return new ConnectionTestResult([reachable, new ConnectionCheck(ConnectionChecks.Auth, "Webhook", CheckStatus.Passed, channel is null ? null : $"Posts as “{channel}”.")]);
     }
 
@@ -66,27 +69,67 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             {
                 payload["username"] = connection.Settings.Username;
             }
-            if (notification.Title is { } title)
+            var text = notification.Link is { } link && notification.Title is null ? $"{notification.Text}\n{link}" : notification.Text;
+            if (notification.Title is { } title || text.Length > MaxContent)
             {
-                var embed = new JsonObject { ["title"] = Cut(title, 256), ["description"] = Cut(notification.Text, 4096) };
-                if (notification.Link is { } link)
+                var embed = new JsonObject { ["description"] = Cut(text, MaxEmbedDescription) };
+                if (notification.Title is { } heading)
                 {
-                    embed["url"] = link;
+                    embed["title"] = Cut(heading, 256);
+                    if (notification.Link is { } titleLink)
+                    {
+                        embed["url"] = titleLink;
+                    }
                 }
                 payload["embeds"] = new JsonArray(embed);
             }
             else
             {
-                payload["content"] = Cut(notification.Link is { } link ? $"{notification.Text}\n{link}" : notification.Text, MaxContent);
+                payload["content"] = text;
+            }
+            var total = notification.Attachments.Sum(a => a.Length);
+            if (total > MaxUploadBytes - 64 * 1024)
+            {
+                throw new NodeException("input_invalid", $"Discord takes attachments of up to {MaxUploadBytes / (1024 * 1024)} MiB in all.");
             }
             var url = connection.Settings.WebhookUrl.TrimEnd('/') + "?wait=true";
-            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            var opened = new List<Stream>();
+            try
             {
-                Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-            };
-            using var response = await Outbound.SendAsync(connection.Http, request, ct);
-            var body = await Outbound.ReadBodyAsync(response, 16 * 1024, ct);
-            return new NotifyResult(body is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var messageId) ? messageId : null);
+                if (notification.Attachments.Count == 0)
+                {
+                    request.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+                }
+                else
+                {
+                    var form = new MultipartFormDataContent();
+                    var files = new JsonArray();
+                    for (var i = 0; i < notification.Attachments.Count; i++)
+                    {
+                        var file = notification.Attachments[i];
+                        files.Add(new JsonObject { ["id"] = i, ["filename"] = file.Name });
+                        var stream = await file.OpenAsync(ct);
+                        opened.Add(stream);
+                        var part = new StreamContent(stream);
+                        part.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(file.MediaType, out var type) ? type : new("application/octet-stream");
+                        form.Add(part, $"files[{i}]", file.Name);
+                    }
+                    payload["attachments"] = files;
+                    form.Add(new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"), "payload_json");
+                    request.Content = form;
+                }
+                using var response = await Outbound.SendAsync(connection.Http, request, ct);
+                var body = await Outbound.ReadJsonAsync(response, 64 * 1024, ct);
+                return new NotifyResult(body is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var messageId) ? messageId : null);
+            }
+            finally
+            {
+                foreach (var stream in opened)
+                {
+                    await stream.DisposeAsync();
+                }
+            }
         }
 
         private static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";

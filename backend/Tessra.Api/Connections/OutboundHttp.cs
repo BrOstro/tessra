@@ -9,8 +9,17 @@ using Tessra.Plugins.Connections;
 namespace Tessra.Api.Connections;
 
 /// <param name="AllowPrivate">The request may reach private, loopback and link-local addresses.</param>
+/// <param name="Timeout">For the whole request, reading the response included.</param>
+/// <param name="Origins">The only origins requests and redirects may go to, or empty for any the rules allow.</param>
 /// <param name="Usage">Counts and limits the requests, for a connection's client.</param>
-public sealed record OutboundPolicy(bool AllowPrivate, TimeSpan Timeout, DelegatingHandler? Usage = null);
+/// <param name="BeforeSend">Runs right before each request goes out, after the checks and usage limits.</param>
+public sealed record OutboundPolicy(
+    bool AllowPrivate,
+    TimeSpan Timeout,
+    int MaxRequestBytes = OutboundHttp.MaxRequestBytes,
+    IReadOnlyList<Uri>? Origins = null,
+    DelegatingHandler? Usage = null,
+    Func<CancellationToken, Task>? BeforeSend = null);
 
 /// <summary>
 /// The only way Tessra sends requests to addresses users choose: nodes, connection tests and worker manifests all use
@@ -30,25 +39,61 @@ public sealed class OutboundHttp
     private readonly SocketsHttpHandler _public;
     private readonly SocketsHttpHandler _private;
     private readonly bool _allowPrivate;
+    private readonly HashSet<string> _allowedHosts;
 
     public OutboundHttp(IOptions<TessraOptions> options)
     {
         var outbound = options.Value.Outbound;
         var allowed = new HashSet<string>(outbound.AllowedHosts.Select(h => h.Trim().TrimEnd('.')), StringComparer.OrdinalIgnoreCase);
         _allowPrivate = outbound.AllowPrivateNetworks;
+        _allowedHosts = allowed;
         _public = Primary(false, allowed);
         _private = Primary(true, allowed);
     }
 
     public HttpClient Create(OutboundPolicy policy)
     {
-        HttpMessageHandler handler = new GuardHandler { InnerHandler = policy.AllowPrivate || _allowPrivate ? _private : _public };
+        HttpMessageHandler inner = new Shared(policy.AllowPrivate || _allowPrivate ? _private : _public);
+        if (policy.BeforeSend is { } before)
+        {
+            inner = new BeforeSendHandler(before) { InnerHandler = inner };
+        }
         if (policy.Usage is { } usage)
         {
-            usage.InnerHandler = handler;
-            handler = usage;
+            usage.InnerHandler = inner;
+            inner = usage;
         }
-        return new HttpClient(handler, disposeHandler: false) { Timeout = policy.Timeout, MaxResponseContentBufferSize = MaxResponseBytes };
+        var guard = new GuardHandler(policy) { InnerHandler = inner };
+        return new HttpClient(guard, disposeHandler: true) { Timeout = policy.Timeout, MaxResponseContentBufferSize = MaxResponseBytes };
+    }
+
+    /// <summary>
+    /// Opens a connection to the address under the same rules, with TLS for https, and closes it without sending
+    /// anything. For connection tests where any request could make a receiver act.
+    /// </summary>
+    public async Task ReachAsync(OutboundPolicy policy, Uri address, CancellationToken ct)
+    {
+        GuardHandler.Check(address, policy.Origins);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(policy.Timeout);
+        try
+        {
+            var allowPrivate = policy.AllowPrivate || _allowPrivate;
+            await using var stream = await ConnectAsync(address.IdnHost, address.Port, allowPrivate, _allowedHosts, limit.Token);
+            if (address.Scheme == Uri.UriSchemeHttps)
+            {
+                await using var tls = new System.Net.Security.SslStream(stream);
+                await tls.AuthenticateAsClientAsync(new System.Net.Security.SslClientAuthenticationOptions { TargetHost = address.IdnHost }, limit.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException();
+        }
+        catch (Exception e) when (e is SocketException or System.Security.Authentication.AuthenticationException or IOException)
+        {
+            throw new HttpRequestException(HttpRequestError.ConnectionError, e.Message, e);
+        }
     }
 
     /// <summary>A client for addresses that aren't a connection's, with the default timeout.</summary>
@@ -62,61 +107,76 @@ public sealed class OutboundHttp
         AutomaticDecompression = DecompressionMethods.All,
         ConnectTimeout = TimeSpan.FromSeconds(10),
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-        ConnectCallback = async (context, ct) =>
-        {
-            var host = context.DnsEndPoint.Host.TrimEnd('.');
-            var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct);
-            var listed = allowedHosts.Contains(host);
-            var permitted = addresses.Where(a => listed || (allowPrivate ? !AddressRules.IsMetadata(a) : AddressRules.IsPublic(a))).ToList();
-            if (permitted.Count == 0)
-            {
-                throw new OutboundBlockedException($"Tessra doesn't send requests to {host} because it's a private, local or reserved address.");
-            }
-            Exception? last = null;
-            foreach (var address in permitted)
-            {
-                var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try
-                {
-                    await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
-                    return new NetworkStream(socket, ownsSocket: true);
-                }
-                catch (SocketException e)
-                {
-                    socket.Dispose();
-                    last = e;
-                }
-            }
-            throw last!;
-        },
+        ConnectCallback = async (context, ct) => await ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, allowPrivate, allowedHosts, ct),
     };
 
+    /// <summary>Resolves the host and connects only to an address the rules permit, checked on every connect.</summary>
+    private static async Task<Stream> ConnectAsync(string hostName, int port, bool allowPrivate, HashSet<string> allowedHosts, CancellationToken ct)
+    {
+        var host = hostName.TrimEnd('.');
+        var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host, ct);
+        var listed = allowedHosts.Contains(host);
+        var permitted = addresses.Where(a => listed || (allowPrivate ? !AddressRules.IsMetadata(a) : AddressRules.IsPublic(a))).ToList();
+        if (permitted.Count == 0)
+        {
+            throw new OutboundBlockedException($"Tessra doesn't send requests to {host} because it's a private, local or reserved address.");
+        }
+        Exception? last = null;
+        foreach (var address in permitted)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, port), ct);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException e)
+            {
+                socket.Dispose();
+                last = e;
+            }
+        }
+        throw last!;
+    }
+
     /// <summary>Checks each hop's address, follows redirects itself, and limits sizes.</summary>
-    private sealed class GuardHandler : DelegatingHandler
+    private sealed class GuardHandler(OutboundPolicy policy) : DelegatingHandler
     {
         private static readonly HashSet<string> KeptAcrossOrigins = new(StringComparer.OrdinalIgnoreCase) { "Accept", "Accept-Language", "Accept-Encoding", "User-Agent" };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            var deadline = new CancellationTokenSource(policy.Timeout);
+            try
+            {
+                var response = await SendGuardedAsync(request, ct);
+                var limited = await LimitAsync(response, deadline, ct);
+                deadline = null;
+                return limited;
+            }
+            finally
+            {
+                deadline?.Dispose();
+            }
+        }
+
+        private async Task<HttpResponseMessage> SendGuardedAsync(HttpRequestMessage request, CancellationToken ct)
+        {
             byte[]? body = null;
             HttpContentHeaders? contentHeaders = null;
             if (request.Content is not null)
             {
-                if (request.Content.Headers.ContentLength > MaxRequestBytes)
+                if (request.Content.Headers.ContentLength > policy.MaxRequestBytes)
                 {
                     throw TooLarge();
                 }
-                body = await request.Content.ReadAsByteArrayAsync(ct);
-                if (body.Length > MaxRequestBytes)
-                {
-                    throw TooLarge();
-                }
+                body = await ReadLimitedAsync(request.Content, policy.MaxRequestBytes, ct);
                 contentHeaders = request.Content.Headers;
             }
             var current = request;
             for (var hop = 0; ; hop++)
             {
-                Check(current.RequestUri);
+                Check(current.RequestUri, policy.Origins);
                 current.Headers.UserAgent.Clear();
                 current.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
                 if (body is not null)
@@ -126,7 +186,7 @@ public sealed class OutboundHttp
                 var response = await base.SendAsync(current, ct);
                 if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location)
                 {
-                    return await LimitAsync(response, ct);
+                    return response;
                 }
                 response.Dispose();
                 if (hop >= MaxRedirects)
@@ -157,7 +217,7 @@ public sealed class OutboundHttp
             }
         }
 
-        private static void Check(Uri? uri)
+        public static void Check(Uri? uri, IReadOnlyList<Uri>? origins)
         {
             if (uri is not { IsAbsoluteUri: true } || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
@@ -167,6 +227,27 @@ public sealed class OutboundHttp
             {
                 throw new OutboundBlockedException("Addresses with a user name or password in them aren't allowed. Use the connection's credentials instead.");
             }
+            if (origins is { Count: > 0 } && !origins.Any(o => Uri.Compare(o, uri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0))
+            {
+                throw new OutboundBlockedException($"This connection only sends to {string.Join(", ", origins.Select(o => o.Host).Distinct())}, not {uri.Host}.");
+            }
+        }
+
+        private static async Task<byte[]> ReadLimitedAsync(HttpContent content, int max, CancellationToken ct)
+        {
+            await using var stream = await content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > max)
+                {
+                    throw new OutboundLimitException($"Requests to this connection may be at most {Size(max)}.", request: true);
+                }
+                buffer.Write(chunk, 0, read);
+            }
+            return buffer.ToArray();
         }
 
         private static ByteArrayContent Content(byte[] body, HttpContentHeaders headers)
@@ -182,7 +263,7 @@ public sealed class OutboundHttp
         private static bool IsRedirect(HttpStatusCode status) => status is HttpStatusCode.Moved or HttpStatusCode.Found or HttpStatusCode.SeeOther
             or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, CancellationToken ct)
+        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, CancellationTokenSource deadline, CancellationToken ct)
         {
             if (response.Content.Headers.ContentLength > MaxResponseBytes)
             {
@@ -190,7 +271,7 @@ public sealed class OutboundHttp
                 throw new OutboundLimitException($"The service's response is larger than {MaxResponseBytes / 1024} KiB.");
             }
             var inner = await response.Content.ReadAsStreamAsync(ct);
-            var limited = new StreamContent(new LimitedStream(inner, MaxResponseBytes));
+            var limited = new StreamContent(new LimitedStream(inner, MaxResponseBytes, deadline));
             foreach (var header in response.Content.Headers)
             {
                 limited.Headers.TryAddWithoutValidation(header.Key, header.Value);
@@ -199,10 +280,30 @@ public sealed class OutboundHttp
             return response;
         }
 
-        private static OutboundLimitException TooLarge() => new($"Requests may be at most {MaxRequestBytes / 1024} KiB.");
+        private OutboundLimitException TooLarge() => new($"Requests to this connection may be at most {Size(policy.MaxRequestBytes)}.", request: true);
+
+        private static string Size(int bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
     }
 
-    private sealed class LimitedStream(Stream inner, long max) : Stream
+    private sealed class BeforeSendHandler(Func<CancellationToken, Task> before) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await before(ct);
+            return await base.SendAsync(request, ct);
+        }
+    }
+
+    /// <summary>Keeps the pooled handler alive when a client is disposed.</summary>
+    private sealed class Shared(HttpMessageHandler pooled) : DelegatingHandler(pooled)
+    {
+        protected override void Dispose(bool disposing)
+        {
+        }
+    }
+
+    /// <summary>Limits a response body's size, and the time to read it to what is left of the request's timeout.</summary>
+    private sealed class LimitedStream(Stream inner, long max, CancellationTokenSource deadline) : Stream
     {
         private long _read;
 
@@ -212,9 +313,20 @@ public sealed class OutboundHttp
         public override long Length => throw new NotSupportedException();
         public override long Position { get => _read; set => throw new NotSupportedException(); }
 
-        public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => Count(await inner.ReadAsync(buffer, ct));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+            try
+            {
+                return Count(await inner.ReadAsync(buffer, linked.Token));
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw new TimeoutException("The service didn't finish answering in time.");
+            }
+        }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
 
@@ -238,6 +350,7 @@ public sealed class OutboundHttp
             if (disposing)
             {
                 inner.Dispose();
+                deadline.Dispose();
             }
             base.Dispose(disposing);
         }

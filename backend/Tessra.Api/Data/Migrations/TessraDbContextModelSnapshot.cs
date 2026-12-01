@@ -98,8 +98,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<string>("LastTest")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool?>("LastTestPassed")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("LastTestStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastTestedAt")
                         .HasColumnType("TEXT");
@@ -111,6 +112,9 @@ namespace Tessra.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("MaxRequestsPerMinute")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("MaxTokensPerDay")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
@@ -131,6 +135,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<string>("Settings")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("SettingsVersion")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("TypeId")
                         .IsRequired()
@@ -154,6 +161,9 @@ namespace Tessra.Api.Data.Migrations
 
                     b.Property<DateOnly>("Day")
                         .HasColumnType("TEXT");
+
+                    b.Property<long>("ChargedTokens")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long>("InputTokens")
                         .HasColumnType("INTEGER");

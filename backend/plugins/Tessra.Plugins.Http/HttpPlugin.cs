@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using Tessra.Plugins.Capabilities;
 using Tessra.Plugins.Connections;
@@ -27,40 +28,45 @@ public sealed class WebhookConnection : ConnectionTypeDescriptor<WebhookConnecti
     public override string Name => "Webhook";
     public override string Description => "Sends JSON to an address you choose, with optional secret headers.";
     public override string Icon => "i-lucide-webhook";
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(HttpEndpoint.CapabilityId, 1, [HttpEndpoint.Deduplicates])];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(HttpEndpoint.CapabilityId, HttpEndpoint.CapabilityVersion, [HttpEndpoint.Deduplicates])];
+    public override int MaxRequestBytes => 25 * 1024 * 1024;
 
     protected override Uri? EndpointOf(Settings settings) => new(new Uri(settings.Url).GetLeftPart(UriPartial.Authority));
 
     protected override IReadOnlyDictionary<string, IReadOnlyList<string>> FeaturesOf(Settings settings) =>
-        new Dictionary<string, IReadOnlyList<string>> { [HttpEndpoint.CapabilityId] = settings.Deduplicates ? [HttpEndpoint.Deduplicates] : [] };
+        new Dictionary<string, IReadOnlyList<string>> { [HttpEndpoint.CapabilityKey] = settings.Deduplicates ? [HttpEndpoint.Deduplicates] : [] };
 }
 
 public sealed class WebhookConnectionType : IConnectionType<WebhookConnection.Settings>
 {
     public const int MaxResponseBytes = 16 * 1024;
-    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase) { "Host", "Content-Length", "Content-Type", "Transfer-Encoding", "Connection", "User-Agent" };
+
+    /// <summary>Headers only the transport or Tessra sets, and credentials, which only the connection may set.</summary>
+    private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Host", "Content-Length", "Content-Type", "Content-Encoding", "Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade",
+        "TE", "Trailer", "Expect", "Proxy-Authorization", "Proxy-Connection", "User-Agent", "Authorization", "Cookie",
+        "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
+    };
 
     public object CreateClient(ConnectionContext<WebhookConnection.Settings> connection, Capability capability) => new Client(connection);
 
+    /// <summary>Any request could make a receiver act, so the test only connects; it never sends a request.</summary>
     public async Task<ConnectionTestResult> TestAsync(ConnectionContext<WebhookConnection.Settings> connection, CancellationToken ct)
     {
-        using var request = Request(connection.Settings, HttpMethod.Head, new Uri(connection.Settings.Url));
-        using var response = await connection.Http.SendAsync(request, ct);
-        var status = (int)response.StatusCode;
-        var auth = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-            ? new ConnectionCheck(ConnectionChecks.Auth, "Credentials", CheckStatus.Failed, $"The receiver refused the headers ({status}).")
-            : new ConnectionCheck(ConnectionChecks.Auth, "Credentials", CheckStatus.Skipped, "Only a delivery can show whether the receiver accepts the headers.");
+        var address = new Uri(connection.Settings.Url);
+        await connection.ReachAsync(address, ct);
         return new ConnectionTestResult([
-            new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, $"The receiver answered ({status})."),
-            auth,
-            new ConnectionCheck(ConnectionChecks.Feature(HttpEndpoint.Deduplicates), "Deduplicates deliveries", CheckStatus.Skipped,
-                connection.Settings.Deduplicates ? "Tessra can't check this. It relies on your setting." : null),
+            new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, $"Tessra could connect to {address.Host}. Nothing was sent."),
+            new ConnectionCheck(ConnectionChecks.Auth, "Credentials", CheckStatus.Skipped, "Only a delivery can show whether the receiver accepts the headers. Send a test delivery to check.", Optional: true),
+            new ConnectionCheck(ConnectionChecks.Feature(HttpEndpoint.CapabilityKey, HttpEndpoint.Deduplicates), "Deduplicates deliveries", CheckStatus.Skipped,
+                connection.Settings.Deduplicates ? "Tessra can't check this. It relies on your setting." : null, Optional: true),
         ]);
     }
 
-    internal static HttpRequestMessage Request(WebhookConnection.Settings settings, HttpMethod method, Uri target)
+    internal static Dictionary<string, string> ConnectionHeaders(WebhookConnection.Settings settings)
     {
-        var request = new HttpRequestMessage(method, target);
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in (settings.Headers ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var colon = line.IndexOf(':');
@@ -69,28 +75,68 @@ public sealed class WebhookConnectionType : IConnectionType<WebhookConnection.Se
                 continue;
             }
             var name = line[..colon].Trim();
-            if (!Reserved.Contains(name) && !name.StartsWith("Tessra-", StringComparison.OrdinalIgnoreCase))
+            if (!IsProtected(name) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) || name.Equals("Cookie", StringComparison.OrdinalIgnoreCase))
             {
-                request.Headers.TryAddWithoutValidation(name, line[(colon + 1)..].Trim());
+                headers[name] = line[(colon + 1)..].Trim();
             }
         }
-        return request;
+        return headers;
     }
+
+    private static bool IsProtected(string name) => Protected.Contains(name) || name.StartsWith("Tessra-", StringComparison.OrdinalIgnoreCase);
 
     private sealed class Client(ConnectionContext<WebhookConnection.Settings> connection) : IHttpEndpointClient
     {
         public async Task<EndpointResponse> SendAsync(EndpointRequest request, CancellationToken ct)
         {
             var target = Target(new Uri(connection.Settings.Url), request.Path);
-            using var message = Request(connection.Settings, request.Method, target);
+            var own = ConnectionHeaders(connection.Settings);
+            using var message = new HttpRequestMessage(request.Method, target);
+            foreach (var (name, value) in request.Headers)
+            {
+                if (IsProtected(name) || own.ContainsKey(name))
+                {
+                    throw new NodeException("input_invalid", $"The header {name} is set by the connection or by Tessra and can't be changed here.");
+                }
+                if (value.Contains('\r') || value.Contains('\n') || !message.Headers.TryAddWithoutValidation(name, value))
+                {
+                    throw new NodeException("input_invalid", $"The header {name} isn't valid.");
+                }
+            }
+            foreach (var (name, value) in own)
+            {
+                message.Headers.TryAddWithoutValidation(name, value);
+            }
             message.Headers.TryAddWithoutValidation("Tessra-Delivery", request.DeliveryId);
             message.Headers.TryAddWithoutValidation("Tessra-Attempt", request.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (request.Body is not null)
+            Stream? opened = null;
+            try
             {
-                message.Content = new StringContent(request.Body.ToJsonString(), Encoding.UTF8, "application/json");
+                switch (request.Body)
+                {
+                    case EndpointBody.Json json:
+                        message.Content = new StringContent(json.Value.ToJsonString(), Encoding.UTF8, "application/json");
+                        break;
+                    case EndpointBody.Text text:
+                        message.Content = new StringContent(text.Value, Encoding.UTF8, text.MediaType);
+                        break;
+                    case EndpointBody.File file:
+                        opened = await file.Content.OpenAsync(ct);
+                        message.Content = new StreamContent(opened);
+                        message.Content.Headers.ContentType = MediaTypeHeaderValue.TryParse(file.Content.MediaType, out var type) ? type : new MediaTypeHeaderValue("application/octet-stream");
+                        message.Content.Headers.ContentLength = file.Content.Length;
+                        break;
+                }
+                using var response = await Outbound.SendAsync(connection.Http, message, ct);
+                return new EndpointResponse((int)response.StatusCode, response.Content.Headers.ContentType?.MediaType, await Outbound.ReadBodyAsync(response, MaxResponseBytes, ct));
             }
-            using var response = await Outbound.SendAsync(connection.Http, message, ct);
-            return new EndpointResponse((int)response.StatusCode, await Outbound.ReadBodyAsync(response, MaxResponseBytes, ct));
+            finally
+            {
+                if (opened is not null)
+                {
+                    await opened.DisposeAsync();
+                }
+            }
         }
 
         private static Uri Target(Uri address, string? path)

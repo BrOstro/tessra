@@ -137,7 +137,8 @@ const connectionItems = computed(() => connectionStore
   .map(c => ({ label: c.name, value: c.id, icon: connectionStore.type(c.typeId)?.icon || 'i-lucide-plug', description: connectionStore.typeName(c.typeId) })))
 const connectionNeeds = computed(() => {
   const capability = props.schema['x-capability'] ?? ''
-  const features = (props.schema['x-features'] ?? []).map(f => connectionStore.featureName(capability, f))
+  const capabilityKey = `${capability}@${props.schema['x-capability-version'] ?? 1}`
+  const features = (props.schema['x-features'] ?? []).map(f => connectionStore.featureName(capabilityKey, f))
   const name = connectionStore.capabilityName(capability, props.schema['x-capability-version'] ?? 1)
   return features.length ? t('automations.values.connectionNeedsFeatures', { capability: name, features: features.join(', ') }) : t('automations.values.connectionNeeds', { capability: name })
 })

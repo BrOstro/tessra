@@ -5,13 +5,16 @@ export interface CapabilityFeature {
 }
 
 export interface CapabilityItem {
+  key: string
   id: string
   version: number
   name: string
   features: CapabilityFeature[]
+  canSendTest: boolean
 }
 
 export interface ProvidedCapability {
+  key: string
   id: string
   version: number
   name: string
@@ -26,6 +29,8 @@ export interface ConnectionType {
   pluginId: string
   pluginRelease: string
   timeoutSeconds: number
+  settingsVersion: number
+  canSendTest: boolean
   provides: ProvidedCapability[]
   settings: ObjectSchema
 }
@@ -37,13 +42,17 @@ export interface ConnectionCheck {
   name: string
   status: CheckStatus
   message: string | null
+  optional: boolean
 }
+
+export type TestStatus = 'passed' | 'warning' | 'failed' | 'unverified'
 
 export interface ConnectionUsage {
   day: string
   requests: number
   inputTokens: number
   outputTokens: number
+  chargedTokens: number
   unknownTokenRequests: number
 }
 
@@ -51,6 +60,7 @@ export interface ConnectionLimits {
   perMinute: number | null
   perDay: number | null
   concurrent: number | null
+  tokensPerDay?: number | null
 }
 
 export interface ConnectionItem {
@@ -64,7 +74,7 @@ export interface ConnectionItem {
   endpoint: string | null
   allowPrivateNetwork: boolean
   limits: ConnectionLimits
-  lastTest: { at: string, passed: boolean, checks: ConnectionCheck[] | null } | null
+  lastTest: { at: string, status: TestStatus, passed: boolean, checks: ConnectionCheck[] | null } | null
   today: ConnectionUsage | null
   usedBy: { workflowId: string, name: string }[]
   revision: number
@@ -136,18 +146,25 @@ export function useConnections() {
     return te(key, 'en') ? t(key) : capabilities.value.find(c => c.id === id && c.version === version)?.name ?? id
   }
 
-  function featureName(capability: string, feature: string) {
-    const key = `connections.features.${capability}.${feature}`
-    return te(key, 'en') ? t(key) : capabilities.value.find(c => c.id === capability)?.features.find(f => f.id === feature)?.name ?? feature
+  /** A feature's name, for a versioned capability key such as http@1. */
+  function featureName(capabilityKey: string, feature: string) {
+    const capability = capabilities.value.find(c => c.key === capabilityKey)
+    const key = `connections.features.${capability?.id ?? capabilityKey.split('@')[0]}.${feature}`
+    return te(key, 'en') ? t(key) : capability?.features.find(f => f.id === feature)?.name ?? feature
   }
 
-  /** Connections that provide the capability with every feature. */
+  /** Connections that provide the capability version with every feature. */
   function fitting(capability: string, version: number, features: string[] = []) {
-    return connections.value.filter(c => c.provides.some(p => p.id === capability && p.version === version)
-      && features.every(f => c.features[capability]?.includes(f)))
+    const key = `${capability}@${version}`
+    return connections.value.filter(c => c.provides.some(p => p.key === key)
+      && features.every(f => c.features[key]?.includes(f)))
+  }
+
+  function canSendTest(item: ConnectionItem) {
+    return !!type(item.typeId)?.canSendTest
   }
 
   const byId = computed(() => new Map(connections.value.map(c => [c.id, c])))
 
-  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, capabilityName, featureName, fitting, byId }
+  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, capabilityName, featureName, fitting, canSendTest, byId }
 }

@@ -15,7 +15,9 @@ public sealed class Connection
     public string Settings { get; set; } = "{}";
     /// <summary>The secret settings as JSON, protected with Data Protection.</summary>
     public string? Secrets { get; set; }
-    /// <summary>The features it provides, by capability id, as JSON.</summary>
+    /// <summary>The connection type's settings version the settings were stored with.</summary>
+    public int SettingsVersion { get; set; } = 1;
+    /// <summary>The features it provides, by capability key (<c>id@version</c>), as JSON.</summary>
     public string Features { get; set; } = "{}";
     public int Revision { get; set; } = 1;
     /// <summary>Lets an admin's connection reach private network addresses.</summary>
@@ -23,8 +25,11 @@ public sealed class Connection
     public int? MaxRequestsPerMinute { get; set; }
     public int? MaxRequestsPerDay { get; set; }
     public int? MaxConcurrent { get; set; }
+    /// <summary>A daily budget of tokens, enforced with reservations before each request.</summary>
+    public long? MaxTokensPerDay { get; set; }
     public DateTime? LastTestedAt { get; set; }
-    public bool? LastTestPassed { get; set; }
+    /// <summary>A <see cref="Tessra.Plugins.Connections.ConnectionTestStatus"/>, lowercase.</summary>
+    public string? LastTestStatus { get; set; }
     /// <summary>The last test's checks, as JSON.</summary>
     public string? LastTest { get; set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
@@ -39,6 +44,8 @@ public sealed class ConnectionUsage
     public int Requests { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
+    /// <summary>Tokens charged against the daily budget: reported counts, plus estimates for requests that never reported.</summary>
+    public long ChargedTokens { get; set; }
     /// <summary>Requests whose provider didn't report token counts.</summary>
     public int UnknownTokenRequests { get; set; }
 }
@@ -60,6 +67,7 @@ public static class ConnectionModel
             c.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             c.Property(x => x.TypeId).HasMaxLength(100);
             c.Property(x => x.Name).HasMaxLength(100);
+            c.Property(x => x.LastTestStatus).HasMaxLength(20);
             c.Property(x => x.Revision).IsConcurrencyToken();
             c.HasIndex(x => new { x.OwnerId, x.Name });
         });
