@@ -118,6 +118,8 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   await page.getByTestId('add-after-rename-next').click()
   await expect(page.getByPlaceholder('Search steps…')).toBeFocused()
   await page.keyboard.type('halt')
+  await expect(page.getByTestId('node-picker').getByRole('option').first()).toHaveAttribute('data-highlighted', '')
+  await expect(page.getByTestId('node-picker').getByRole('option').first()).toContainText('Stop')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('node-stop')).toBeVisible()
   await page.getByTestId('undo').click()
