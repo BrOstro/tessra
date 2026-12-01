@@ -29,7 +29,8 @@ public static class ConnectionEndpoints
     /// <param name="Hosting">Informational only: the connection's address decides where data goes.</param>
     public sealed record PresetItem(
         string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting, string? DocsPath,
-        string Category, string? Logo, string? SetupUrl, IReadOnlyList<string> Keywords, IReadOnlyList<string> Advanced, IReadOnlyList<string> Primary);
+        string Category, string? Logo, string? SetupUrl, IReadOnlyList<string> Keywords, IReadOnlyList<string> Advanced, IReadOnlyList<string> Primary,
+        IReadOnlyList<string> Required);
 
     public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
@@ -78,7 +79,7 @@ public static class ConnectionEndpoints
             SettingsSchema.ToJsonSchema(registry.Settings(t)),
             [.. t.Descriptor.Presets.Select(p => new PresetItem(
                 p.Id, p.Name, p.Description, p.Icon, (JsonObject)p.Settings.DeepClone(), p.Hosting, p.DocsPath,
-                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary))],
+                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required))],
             t.Descriptor.Category, t.Descriptor.Logo, t.Descriptor.SetupUrl, t.Descriptor.Keywords, t.Descriptor.Listed)).ToList(),
         capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
     }, WorkflowJson.Options);
@@ -128,6 +129,10 @@ public static class ConnectionEndpoints
         if (WithPreset(type, body.PresetId, body.Settings) is not { } settings)
         {
             return PresetUnknown();
+        }
+        if (MissingForPreset(type, body.PresetId, settings) is { Count: > 0 } missing)
+        {
+            return SettingsInvalid(missing);
         }
         var connection = new Connection
         {
@@ -309,6 +314,14 @@ public static class ConnectionEndpoints
         return await service.ResolveAsync(draft, ct, metered: stored is not null) is { } resolved
             ? new(resolved, null)
             : new(null, Unusable(service.Registry, draft));
+    }
+
+    private static List<ValidationIssue> MissingForPreset(ConnectionTypeRegistration type, string? presetId, JsonObject settings)
+    {
+        var preset = type.Descriptor.Presets.FirstOrDefault(p => p.Id == presetId);
+        return [.. (preset?.Required ?? [])
+            .Where(key => settings[key] is not JsonValue v || (v.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text)))
+            .Select(key => ValidationIssue.Error("required", $"{preset!.Name} needs this setting.", null, $"/{key}"))];
     }
 
     private static JsonObject? WithPreset(ConnectionTypeRegistration type, string? presetId, JsonObject? input)

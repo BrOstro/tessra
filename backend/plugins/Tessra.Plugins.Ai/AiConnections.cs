@@ -48,7 +48,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     public sealed record Settings(
         [property: Setting("Address", Help = "The API's base address, ending in /v1 for most services."), Required, MaxLength(500), RegularExpression(@"^https?://\S+$")] string BaseUrl,
-        [property: Setting("API key", Help = "Leave empty for local servers that don't need one.", Placeholder = "Not needed for most local servers"), Secret, MaxLength(1000)] string? ApiKey = null,
+        [property: Setting("API key", Help = "Encrypted, and never shown again."), Secret, MaxLength(1000)] string? ApiKey = null,
         [property: Setting("Default model", Help = ModelHelp, Placeholder = ModelPlaceholder), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
         [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = TemperaturePlaceholder), Advanced, Range(0.0, 2.0)] double? Temperature = null,
         [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = MaxOutputPlaceholder), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
@@ -102,7 +102,8 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
             Logo = logo,
             SetupUrl = setupUrl,
             Keywords = keywords ?? [],
-            Advanced = fixedAddress ? ["baseUrl"] : [],
+            Advanced = hosting is ConnectionHosting.Local ? ["apiKey"] : fixedAddress ? ["baseUrl"] : [],
+            Required = hosting is ConnectionHosting.Hosted or ConnectionHosting.Gateway ? ["apiKey"] : [],
         };
     }
 

@@ -196,6 +196,9 @@ public sealed record ConnectionPreset(string Id, string Name, string Description
 
     /// <summary>Advanced settings shown with the main ones for this preset.</summary>
     public IReadOnlyList<string> Primary { get; init; } = [];
+
+    /// <summary>Optional settings this preset can't work without, such as a hosted provider's API key. Checked when adding a connection.</summary>
+    public IReadOnlyList<string> Required { get; init; } = [];
 }
 
 /// <summary>
