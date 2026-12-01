@@ -136,7 +136,11 @@ public static class ConnectionEndpoints
         }
         var connection = new Connection
         {
-            OwnerId = ownerId, TypeId = type.Descriptor.Id, PresetId = body.PresetId, Name = body.Name!.Trim(), AllowPrivateNetwork = body.AllowPrivateNetwork ?? false,
+            OwnerId = ownerId,
+            TypeId = type.Descriptor.Id,
+            PresetId = body.PresetId,
+            Name = body.Name!.Trim(),
+            AllowPrivateNetwork = body.AllowPrivateNetwork ?? false,
             TimeoutSeconds = body.TimeoutSeconds,
         };
         SetLimits(connection, body.Limits);
@@ -297,9 +301,18 @@ public static class ConnectionEndpoints
             ? new Connection { OwnerId = ownerId, TypeId = type.Descriptor.Id, Name = "draft" }
             : new Connection
             {
-                Id = stored.Id, OwnerId = ownerId, TypeId = stored.TypeId, Name = stored.Name, Settings = stored.Settings, Secrets = stored.Secrets,
-                SettingsVersion = stored.SettingsVersion, Revision = stored.Revision, MaxRequestsPerMinute = stored.MaxRequestsPerMinute,
-                MaxRequestsPerDay = stored.MaxRequestsPerDay, MaxConcurrent = stored.MaxConcurrent, MaxTokensPerDay = stored.MaxTokensPerDay,
+                Id = stored.Id,
+                OwnerId = ownerId,
+                TypeId = stored.TypeId,
+                Name = stored.Name,
+                Settings = stored.Settings,
+                Secrets = stored.Secrets,
+                SettingsVersion = stored.SettingsVersion,
+                Revision = stored.Revision,
+                MaxRequestsPerMinute = stored.MaxRequestsPerMinute,
+                MaxRequestsPerDay = stored.MaxRequestsPerDay,
+                MaxConcurrent = stored.MaxConcurrent,
+                MaxTokensPerDay = stored.MaxTokensPerDay,
             };
         draft.AllowPrivateNetwork = body.AllowPrivateNetwork ?? stored?.AllowPrivateNetwork ?? false;
         draft.TimeoutSeconds = body.TimeoutSeconds is 0 ? null : body.TimeoutSeconds ?? stored?.TimeoutSeconds;
