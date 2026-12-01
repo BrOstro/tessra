@@ -58,7 +58,7 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
             var features = await step.Connections.FeaturesAsync(s.Connection, HttpEndpoint.CapabilityId, ct);
             await step.BeginExternalAsync(ct, keyed: features.Contains(HttpEndpoint.Deduplicates));
         }
-        var body = s.Body.ValueKind is JsonValueKind.Undefined || method == HttpMethod.Get ? null : JsonNode.Parse(s.Body.GetRawText());
+        var body = s.Body.ValueKind is JsonValueKind.Undefined || method == HttpMethod.Get ? null : Body(s.Body);
         var response = await client.SendAsync(new EndpointRequest(method, s.Path, body, step.IdempotencyKey, step.Attempt), ct);
         return NodeResult.Next(new JsonObject
         {
@@ -66,6 +66,22 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
             ["response"] = response.Body?.DeepClone(),
             ["deliveryId"] = step.IdempotencyKey,
         });
+    }
+
+    /// <summary>Text that is a JSON object or array, such as a rendered template, is sent as that JSON.</summary>
+    private static JsonNode? Body(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String && value.GetString()!.TrimStart() is ['{' or '[', ..] text)
+        {
+            try
+            {
+                return JsonNode.Parse(text);
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        return JsonNode.Parse(value.GetRawText());
     }
 }
 
