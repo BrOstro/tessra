@@ -241,6 +241,29 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public void Settings_schemas_can_be_built_in_parallel()
+    {
+        var types = new[] { typeof(Tessra.Plugins.Core.SaveFileNode), typeof(Tessra.Plugins.Images.ResizeNode), typeof(FileReceivedTrigger) }
+            .SelectMany(t => t.Assembly.GetTypes()).Where(t => t.IsNested && t.Name == "Settings").Distinct().ToList();
+        var errors = 0;
+        Parallel.For(0, 400, _ =>
+        {
+            try
+            {
+                foreach (var t in types)
+                {
+                    SettingsSchema.For(t);
+                }
+            }
+            catch (Exception)
+            {
+                Interlocked.Increment(ref errors);
+            }
+        });
+        Assert.Equal(0, errors);
+    }
+
+    [Fact]
     public async Task The_sharex_example_strips_trims_and_saves_with_stable_links()
     {
         var folder = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/folders", new { name = "Screenshots" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
