@@ -387,6 +387,7 @@ public sealed class IntakeTests : IDisposable
 
         var run = await RunAsync(reservation.RunId);
         Assert.Equal("quarantined", run.GetProperty("reservation").GetProperty("state").GetString());
+        Assert.True(run.GetProperty("run").GetProperty("retryable").GetBoolean());
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{reservation.RunId}/retry");
         Assert.Equal(ReservationStates.Pending, (await ReservationAsync(fileId))!.State);
         await DrainAsync();
@@ -423,7 +424,9 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, released.StatusCode);
         Assert.Equal(ReservationStates.Active, (await ReservationAsync(b))!.State);
         await ApiJsonAsync(HttpMethod.Delete, $"/api/v1/quarantine/{b}", expected: HttpStatusCode.Conflict);
-        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{(await ReservationAsync(b))!.RunId}/retry", expected: HttpStatusCode.Conflict);
+        var releasedRun = (await ReservationAsync(b))!.RunId;
+        Assert.False((await RunAsync(releasedRun)).GetProperty("run").GetProperty("retryable").GetBoolean());
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{releasedRun}/retry", expected: HttpStatusCode.Conflict);
 
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/quarantine/{Guid.NewGuid()}/release", expected: HttpStatusCode.NotFound);
         Assert.Empty((await ApiJsonAsync(HttpMethod.Get, "/api/v1/quarantine")).EnumerateArray());

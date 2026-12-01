@@ -443,7 +443,11 @@ public static class WorkflowEndpoints
         var names = await FileNamesAsync(db, [run], ct);
         var reservation = run.Intake && !run.Test ? await db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.RunId == id, ct) : null;
         return Results.Ok(new RunDetail(
-            RunItemOf(run) with { SubjectFileName = run.SubjectFileId is { } f ? names.GetValueOrDefault(f) : null },
+            RunItemOf(run) with
+            {
+                SubjectFileName = run.SubjectFileId is { } f ? names.GetValueOrDefault(f) : null,
+                Retryable = RunItemOf(run).Retryable && (!run.Intake || run.Test || reservation?.State == ReservationStates.Quarantined),
+            },
             JsonNode.Parse(revision.Revision.Definition)!,
             [.. steps.OrderBy(s => order.GetValueOrDefault(s.StepId, int.MaxValue)).Select(s => new StepItem(
                 s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt))],
