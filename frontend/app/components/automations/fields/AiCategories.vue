@@ -12,7 +12,7 @@ const catalogue = useWorkflowNodes()
 
 const rows = computed(() => (Array.isArray(model.value) ? model.value : []) as Category[])
 const max = computed(() => props.schema.maxItems ?? 50)
-const provisional = ref(new Set<string>())
+const provisional = useState<Set<string>>(`ai-categories:${ctx.value.stepId}`, () => new Set())
 const allowNoMatch = computed(() => ctx.value.settings.allowNoMatch !== false)
 const item = computed(() => props.schema.items as ObjectSchema | undefined)
 
@@ -43,6 +43,27 @@ function commit(next: Category[]) {
   model.value = next.length ? next : undefined
 }
 
+const validId = /^[a-z0-9][a-z0-9_-]*$/
+
+watch(rows, (list) => {
+  if (ctx.value.readonly || list.every(r => r.id && validId.test(r.id) && r.id.length <= 50)) return
+  const fixed: Category[] = []
+  const marked = new Set(provisional.value)
+  for (const r of list) {
+    if (r.id && validId.test(r.id) && r.id.length <= 50) {
+      fixed.push(r)
+      continue
+    }
+    const base = slugOf(r.label ?? '')
+    let id = base
+    for (let n = 2; [...list, ...fixed].some(o => o !== r && o.id === id); n++) id = `${base}-${n}`
+    fixed.push({ ...r, id, label: r.label ?? '' })
+    marked.add(id)
+  }
+  provisional.value = marked
+  commit(fixed)
+}, { immediate: true })
+
 function add() {
   const id = uniqueId('')
   provisional.value = new Set(provisional.value).add(id)
@@ -65,7 +86,7 @@ function rename(index: number, label: string) {
 
 function settle(index: number) {
   const row = rows.value[index]
-  if (!row?.label.trim() || !provisional.value.has(row.id)) return
+  if (!row?.label?.trim() || !provisional.value.has(row.id)) return
   const next = new Set(provisional.value)
   next.delete(row.id)
   provisional.value = next
@@ -90,7 +111,7 @@ function rowError(index: number) {
   return ctx.value.issues.find(i => i.severity === 'error' && i.path?.startsWith(`${props.path}/${index}`))?.message
 }
 
-const example = computed(() => rows.value.find(r => r.label.trim()))
+const example = computed(() => rows.value.find(r => r.label?.trim()))
 const reference = computed(() => `steps.${ctx.value.stepId}.category`)
 </script>
 
