@@ -177,6 +177,10 @@ public static class SettingsSchema
         {
             return (WorkflowType.Tag, null, null);
         }
+        if (clr == typeof(ContentRef))
+        {
+            return (WorkflowType.Content, null, null);
+        }
         if (clr == typeof(JsonElement) || clr == typeof(JsonNode))
         {
             return (WorkflowType.Any, null, null);
@@ -253,6 +257,7 @@ public static class SettingsSchema
             case WorkflowType.File:
             case WorkflowType.Folder:
             case WorkflowType.Tag:
+            case WorkflowType.Content:
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;
