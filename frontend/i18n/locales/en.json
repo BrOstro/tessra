@@ -2745,17 +2745,26 @@
       "ai-local": "Local AI",
       "ai-hosted": "AI providers",
       "ai-gateway": "AI gateways",
-      "ai-custom": "Self-hosted and custom AI",
+      "ai-custom": "Self-hosted AI",
       "notifications": "Notifications",
       "webhooks": "Webhooks",
       "other": "Other"
     },
     "picker": {
       "all": "All services",
-      "search": "Search services",
+      "search": "Search services…",
+      "searchIn": "Search in {category}…",
       "categories": "Categories",
-      "none": "No matching services",
-      "noneHelp": "Try another name, or add a custom endpoint."
+      "results": "Services",
+      "none": "Nothing matches “{query}”.",
+      "noneIn": "Nothing in {category} matches “{query}”.",
+      "noneHelp": "Try another name, or use an OpenAI-compatible API for other services.",
+      "otherMatches": "No matches in other categories. | 1 match in other categories. | {n} matches in other categories.",
+      "searchAll": "Search all categories",
+      "move": "Move",
+      "choose": "Choose",
+      "close": "Close",
+      "count": "{n} services | {n} service | {n} services"
     },
     "detail": {
       "sections": "Sections",

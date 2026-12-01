@@ -320,7 +320,14 @@ const title = computed(() => {
     v-model:open="open"
     :title="title"
     :description="stage === 'pick' ? t('connections.pickHelp') : undefined"
-    :ui="{ content: stage === 'pick' ? 'sm:max-w-[800px]' : 'sm:max-w-[580px]', description: stage === 'pick' ? undefined : 'sr-only' }"
+    :ui="stage === 'pick' ? {
+      content: 'w-[95vw] max-w-[840px] h-[min(620px,85dvh)] max-h-[85dvh] divide-y-0',
+      header: 'border-b border-default min-h-0 py-3 sm:px-4',
+      description: 'sr-only',
+      body: 'p-0 sm:p-0 flex flex-col min-h-0 overflow-hidden',
+      footer: 'border-t border-default py-2 sm:px-4 max-sm:hidden',
+      close: 'top-2.5 end-2.5',
+    } : { content: 'sm:max-w-[580px]', description: 'sr-only' }"
   >
     <template v-if="stage === 'configure' && service" #header>
       <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -500,7 +507,15 @@ const title = computed(() => {
       </form>
     </template>
 
-    <template v-if="stage === 'configure'" #footer>
+    <template v-if="stage === 'pick'" #footer>
+      <div class="flex items-center gap-4 text-xs text-muted w-full">
+        <span class="flex items-center gap-1"><UKbd value="arrowup" /><UKbd value="arrowdown" />{{ t('connections.picker.move') }}</span>
+        <span class="flex items-center gap-1"><UKbd value="enter" />{{ t('connections.picker.choose') }}</span>
+        <span class="flex items-center gap-1"><UKbd value="escape" />{{ t('connections.picker.close') }}</span>
+        <span class="ms-auto tabular-nums">{{ t('connections.picker.count', offered.length) }}</span>
+      </div>
+    </template>
+    <template v-else-if="stage === 'configure'" #footer>
       <div class="flex flex-wrap items-center gap-2 w-full">
         <UButton
           color="neutral"
