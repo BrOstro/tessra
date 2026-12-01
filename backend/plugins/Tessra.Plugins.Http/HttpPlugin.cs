@@ -22,7 +22,7 @@ public sealed class WebhookConnection : ConnectionTypeDescriptor<WebhookConnecti
     public sealed record Settings(
         [property: Setting("Address", Help = "The full address deliveries go to, such as https://hooks.example.com/tessra. Kept secret."), Required, Secret, MaxLength(2000), RegularExpression(@"^https?://\S+$")] string Url,
         [property: Setting("Headers", Help = "One per line, such as Authorization: Bearer abc123. Kept secret."), Secret, Multiline, MaxLength(4000), RegularExpression(HeaderPattern)] string? Headers = null,
-        [property: Setting("The receiver ignores repeated deliveries", Help = "Turn on only if the receiver drops requests whose Tessra-Delivery header it has already seen. Failed deliveries are then retried instead of waiting for you.")] bool Deduplicates = false);
+        [property: Setting("The receiver ignores repeated deliveries", Help = "Turn on only if you've set the receiver up to drop requests whose Tessra-Delivery header it has already seen. Tessra can't check this. Failed deliveries are then retried instead of waiting for you.")] bool Deduplicates = false);
 
     public override string Id => "tessra.http.webhook";
     public override string Name => "Webhook";

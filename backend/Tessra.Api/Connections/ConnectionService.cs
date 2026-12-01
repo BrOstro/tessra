@@ -17,7 +17,7 @@ public sealed record ResolvedConnection(
     IReadOnlyDictionary<string, IReadOnlyList<string>> Features,
     IReadOnlyList<string> Secrets,
     Uri? Endpoint,
-    IReadOnlyList<Uri> Origins,
+    OutboundOrigins Origins,
     bool OwnerIsAdmin);
 
 /// <summary>Stores connections with their secrets encrypted, and creates their clients and tests.</summary>
@@ -225,8 +225,8 @@ public sealed class ConnectionService(
         return new OutboundPolicy(
             c.AllowPrivateNetwork && connection.OwnerIsAdmin,
             d.Timeout,
-            d.MaxRequestBytes,
             connection.Origins,
+            d.MaxRequestBytes,
             new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay)),
             beforeSend);
     }
@@ -267,11 +267,11 @@ public sealed class ConnectionService(
             }
             catch (Exception e) when (Outbound.Failure(e, limit.Token) is { } failure)
             {
-                result = Failed(failure);
+                result = Failed(Redactor.Describe(failure, connection.Secrets));
             }
             catch (NodeException e)
             {
-                result = Failed(e);
+                result = Failed(Redactor.Describe(e, connection.Secrets));
             }
         }
         var detected = result.DetectedFeatures is { } found ? Declared(connection.Type, found) : null;
@@ -311,11 +311,11 @@ public sealed class ConnectionService(
         }
         catch (Exception e) when (e is not NodeException && Outbound.Failure(e, limit.Token) is { } failure)
         {
-            throw new NodeException(failure.Code, Redactor.Redact(failure.Message, connection.Secrets));
+            throw Redactor.Describe(failure, connection.Secrets);
         }
         catch (NodeException e)
         {
-            throw new NodeException(e.Code, Redactor.Redact(e.Message, connection.Secrets));
+            throw Redactor.Describe(e, connection.Secrets);
         }
         catch (RetryLaterException e)
         {
@@ -339,15 +339,19 @@ public sealed class ConnectionService(
             .Where(p => features.ContainsKey(p.Key))
             .ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. features[p.Key].Where(f => p.Features?.Contains(f) == true).Distinct()]);
 
-    private static IReadOnlyList<Uri> Origins(ConnectionTypeRegistration type, object settings)
+    private static OutboundOrigins Origins(ConnectionTypeRegistration type, object settings)
     {
+        if (type.Descriptor.AnyOrigin)
+        {
+            return OutboundOrigins.Any;
+        }
         try
         {
-            return type.Descriptor.Origins(settings);
+            return OutboundOrigins.Of(type.Descriptor.Origins(settings));
         }
         catch (Exception e) when (e is ArgumentException or FormatException or UriFormatException)
         {
-            return [new Uri("https://invalid.invalid")];
+            return OutboundOrigins.Of([]);
         }
     }
 
@@ -418,17 +422,48 @@ public static class Redactor
 {
     public const string Mask = "[redacted]";
     private const int MinLength = 6;
+    private const int TokenLength = 12;
+    private const int Window = 8;
 
     public static string Redact(string text, IReadOnlyCollection<string> secrets)
     {
         foreach (var secret in secrets.OrderByDescending(s => s.Length))
         {
-            text = text.Replace(secret, Mask, StringComparison.Ordinal);
+            text = text.Replace(secret, Mask, StringComparison.OrdinalIgnoreCase);
         }
         return text;
     }
 
-    /// <summary>The secret, each of its lines, each header value in it, and its URL's path and query, so partial echoes are caught too.</summary>
+    /// <summary>
+    /// The error with secrets removed from its message, followed by the provider's <see cref="NodeException.Detail"/>
+    /// only when no part of a secret is left in it.
+    /// </summary>
+    public static NodeException Describe(NodeException e, IReadOnlyCollection<string> secrets)
+    {
+        var message = Redact(e.Message, secrets);
+        if (e.Detail is { } detail && Redact(detail, secrets) is var safe && !Overlaps(safe, secrets))
+        {
+            message = $"{message} {safe}";
+        }
+        return new NodeException(e.Code, message, e.Retryable, e.InnerException)
+        {
+            Outcome = e.Outcome,
+            RetryAfter = e.RetryAfter,
+            RetryAt = e.RetryAt,
+        };
+    }
+
+    /// <summary>Whether the text holds a stretch of a key-like piece of a secret, as a provider might echo part of one.</summary>
+    private static bool Overlaps(string text, IReadOnlyCollection<string> secrets) =>
+        secrets
+            .SelectMany(s => System.Text.RegularExpressions.Regex.Split(s, "[^A-Za-z0-9_-]+"))
+            .Where(t => t.Length >= TokenLength && t.Any(char.IsDigit))
+            .Any(t => Enumerable.Range(0, t.Length - Window + 1).Any(i => text.Contains(t.AsSpan(i, Window), StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// The secret, each of its lines, each header value in it, its URL's path and query, and their URL- and
+    /// JSON-escaped forms, so partial and encoded echoes are caught too.
+    /// </summary>
     public static IEnumerable<string> Parts(string secret)
     {
         var parts = new HashSet<string> { secret };
@@ -444,6 +479,11 @@ public static class Redactor
         {
             parts.Add(uri.PathAndQuery);
             parts.Add(Uri.UnescapeDataString(uri.PathAndQuery));
+        }
+        foreach (var part in parts.ToList())
+        {
+            parts.Add(Uri.EscapeDataString(part));
+            parts.Add(System.Text.Json.JsonEncodedText.Encode(part).ToString());
         }
         return parts.Where(p => p.Length >= MinLength && p != "/");
     }

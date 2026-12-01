@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -37,7 +38,11 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
 {
     public const int MaxContent = 2000;
     public const int MaxEmbedDescription = 4096;
+    public const int MaxTitle = 256;
     public const int MaxUploadBytes = 10 * 1024 * 1024;
+
+    /// <summary>Statuses Discord answers before posting anything: invalid body, unknown or unauthorized webhook, too large, rate limited.</summary>
+    private static readonly int[] NotPosted = [400, 401, 403, 404, 413, 429];
 
     public object CreateClient(ConnectionContext<DiscordWebhookConnection.Settings> connection, Capability capability) => new Client(connection);
 
@@ -69,22 +74,21 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             {
                 payload["username"] = connection.Settings.Username;
             }
-            var text = notification.Link is { } link && notification.Title is null ? $"{notification.Text}\n{link}" : notification.Text;
-            if (notification.Title is { } title || text.Length > MaxContent)
+            if (notification.Title is { } title)
             {
-                var embed = new JsonObject { ["description"] = Cut(text, MaxEmbedDescription) };
-                if (notification.Title is { } heading)
+                Fits("title", title, MaxTitle, "Shorten it.");
+                Fits("message", notification.Text, MaxEmbedDescription, "Shorten it.");
+                var embed = new JsonObject { ["title"] = title, ["description"] = notification.Text };
+                if (notification.Link is { } titleLink)
                 {
-                    embed["title"] = Cut(heading, 256);
-                    if (notification.Link is { } titleLink)
-                    {
-                        embed["url"] = titleLink;
-                    }
+                    embed["url"] = titleLink;
                 }
                 payload["embeds"] = new JsonArray(embed);
             }
             else
             {
+                var text = notification.Link is { } link ? $"{notification.Text}\n{link}" : notification.Text;
+                Fits("message", text, MaxContent, string.Create(CultureInfo.InvariantCulture, $"Shorten it, or give it a title, which lets Discord take up to {MaxEmbedDescription:N0}."));
                 payload["content"] = text;
             }
             var total = notification.Attachments.Sum(a => a.Length);
@@ -119,7 +123,7 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
                     form.Add(new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"), "payload_json");
                     request.Content = form;
                 }
-                using var response = await Outbound.SendAsync(connection.Http, request, ct);
+                using var response = await Outbound.SendAsync(connection.Http, request, ct, NotPosted);
                 var body = await Outbound.ReadJsonAsync(response, 64 * 1024, ct);
                 return new NotifyResult(body is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var messageId) ? messageId : null);
             }
@@ -132,6 +136,12 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             }
         }
 
-        private static string Cut(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
+        private static void Fits(string what, string text, int max, string fix)
+        {
+            if (text.Length > max)
+            {
+                throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"The {what} is {text.Length:N0} characters, but Discord takes at most {max:N0}. {fix}"));
+            }
+        }
     }
 }

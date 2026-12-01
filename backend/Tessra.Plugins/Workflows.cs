@@ -220,7 +220,8 @@ public sealed class NodeContext<TSettings>
     /// Records that an outside change is about to be made. For a node with <c>ExternalMutation</c>, Tessra records it
     /// by itself before the first request a connection or <see cref="Http"/> sends, so it can't be forgotten; call this
     /// first to say the change is <paramref name="keyed"/>: the request carries <see cref="IdempotencyKey"/> and the
-    /// receiver drops repeats of it, so retrying is safe. A change that isn't an HTTP request must call it too.
+    /// receiver is known to drop repeats of it, so Tessra retries. That guarantee is the receiver's (or its connection
+    /// type's, or the user's setting); Tessra doesn't check it. A change that isn't an HTTP request must call it too.
     /// </summary>
     public required Func<bool, CancellationToken, Task> BeginExternal { get; init; }
 
@@ -289,8 +290,17 @@ public sealed class NodeException(string code, string message, bool retryable = 
     /// </summary>
     public Connections.ExternalOutcome? Outcome { get; init; }
 
-    /// <summary>How long the service asked to wait before trying again, when it said.</summary>
+    /// <summary>How long the service asked to wait before trying again, when it said. The engine bounds it.</summary>
     public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>When the service asked to be tried again, when it gave a time. The engine bounds it, using its own clock.</summary>
+    public DateTimeOffset? RetryAt { get; init; }
+
+    /// <summary>
+    /// The outside service's own words about the failure, shown after <see cref="Message"/> only once Tessra has
+    /// removed the connection's secrets. Dropped when part of a secret may remain.
+    /// </summary>
+    public string? Detail { get; init; }
 }
 
 /// <summary>

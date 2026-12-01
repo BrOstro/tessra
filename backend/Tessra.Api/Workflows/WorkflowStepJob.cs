@@ -226,7 +226,7 @@ public sealed class WorkflowStepJob(
                     run.SubjectFileId is { } s ? new FileRef(s) : null, files, content, Log, connections,
                     () =>
                     {
-                        var client = outbound.Create(new OutboundPolicy(false, OutboundHttp.DefaultTimeout, BeforeSend: beforeSend));
+                        var client = outbound.Create(new OutboundPolicy(false, OutboundHttp.DefaultTimeout, OutboundOrigins.Any, BeforeSend: beforeSend));
                         clients.Add(client);
                         return client;
                     },
@@ -267,7 +267,7 @@ public sealed class WorkflowStepJob(
         if (error is RetryLaterException later)
         {
             logger.LogInformation("Step {StepId} of run {RunId} waits until {RetryAt}: {Code}", step.Id, run.Id, later.RetryAt, later.Code);
-            await ThrottledAsync(run.Id, step.Id, later.Code, later.Message, Later(later.RetryAt), resolved, logText);
+            await ThrottledAsync(run.Id, step.Id, later.Code, Redactor.Redact(later.Message, secrets), Later(later.RetryAt), resolved, logText);
             return;
         }
         if (error is not null)
@@ -279,14 +279,7 @@ public sealed class WorkflowStepJob(
                 _ when Outbound.Failure(error, linked.Token) is { } mapped => mapped,
                 _ => new NodeException("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable: descriptor.RetrySafety != RetrySafety.Unsafe, error),
             };
-            if (secrets.Count > 0)
-            {
-                failure = new NodeException(failure.Code, Redactor.Redact(failure.Message, secrets), failure.Retryable)
-                {
-                    Outcome = failure.Outcome,
-                    RetryAfter = failure.RetryAfter,
-                };
-            }
+            failure = Redactor.Describe(failure, secrets);
             var workflows = options.Value.Workflows;
             var (next, at) = StepRetry.Decide(
                 new StepFailure(failure, attempt, external.Started, external.Keyed),

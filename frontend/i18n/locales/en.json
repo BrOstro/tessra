@@ -130,11 +130,12 @@
     "connection_test_message_unsupported": "This kind of connection can't send a test message.",
     "request_too_large": "The request was larger than this connection allows.",
     "provider_invalid_response": "The service's answer couldn't be read.",
-    "provider_rejected": "The service rejected the request.",
+    "provider_rejected": "The service refused the request.",
     "provider_error": "The service failed.",
     "connection_auth_failed": "The service refused the connection's credentials.",
     "connection_unreachable": "Tessra couldn't connect to the service.",
     "connection_timeout": "The service didn't answer in time.",
+    "connection_lost": "The connection to the service failed. It may have received the request.",
     "connection_limit_reached": "The connection reached one of its usage limits.",
     "outbound_blocked": "Tessra doesn't send requests to that address.",
     "provider_throttled": "The service asked Tessra to slow down."
@@ -2010,7 +2011,7 @@
             },
             "text": {
               "title": "Message",
-              "description": "Text or a template, such as “Uploaded {'{{'} subject.name {'}}'}”. Long messages may be shortened to fit the service."
+              "description": "Text or a template, such as “Uploaded {'{{'} subject.name {'}}'}”. It's sent whole; if the service takes less, the step fails and says how to fit it."
             },
             "title": {
               "title": "Title"
@@ -2221,7 +2222,7 @@
             },
             "deduplicates": {
               "title": "The receiver ignores repeated deliveries",
-              "description": "Turn on only if the receiver drops requests whose Tessra-Delivery header it has already seen. Failed deliveries are then retried instead of waiting for you."
+              "description": "Turn on only if you've set the receiver up to drop requests whose Tessra-Delivery header it has already seen. Tessra can't check this. Failed deliveries are then retried instead of waiting for you."
             }
           }
         }

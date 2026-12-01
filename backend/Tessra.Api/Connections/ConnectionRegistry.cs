@@ -126,6 +126,10 @@ public sealed class ConnectionRegistry
             {
                 throw new InvalidOperationException($"Setting '{bad.Name}' of connection type '{d.Id}' has a type connections can't use.");
             }
+            if (d.AnyOrigin && specs.Any(s => s.Secret))
+            {
+                throw new InvalidOperationException($"Connection type '{d.Id}' has secret settings, so it must name the origins it sends to instead of allowing any.");
+            }
             _settings[d.Id] = specs;
         }
     }

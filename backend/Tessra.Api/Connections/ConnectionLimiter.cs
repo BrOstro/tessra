@@ -84,6 +84,16 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes, TimeProvider 
             """, ct);
     }
 
+    private async Task ReleaseAsync(Guid connectionId, string day, int estimate, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE "ConnectionUsage" SET "ChargedTokens" = MAX(0, "ChargedTokens" - {estimate})
+            WHERE "ConnectionId" = {Key(connectionId)} AND "Day" = {day}
+            """, ct);
+    }
+
     private async Task<bool> ReserveAsync(Guid connectionId, string column, long amount, long? cap, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -133,13 +143,16 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes, TimeProvider 
         }
     }
 
-    /// <summary>Settles once, on the day it was reserved. Until then, the estimate stays charged.</summary>
+    /// <summary>Settles or releases once, on the day it was reserved. Until then, the estimate stays charged.</summary>
     private sealed class TokenReservation(ConnectionLimiter limiter, Guid connectionId, string day, int estimate) : ITokenReservation
     {
-        private int _settled;
+        private int _done;
 
         public Task SettleAsync(int? input, int? output, CancellationToken ct) =>
-            Interlocked.Exchange(ref _settled, 1) == 0 ? limiter.SettleAsync(connectionId, day, estimate, input, output, ct) : Task.CompletedTask;
+            Interlocked.Exchange(ref _done, 1) == 0 ? limiter.SettleAsync(connectionId, day, estimate, input, output, ct) : Task.CompletedTask;
+
+        public Task ReleaseAsync(CancellationToken ct) =>
+            Interlocked.Exchange(ref _done, 1) == 0 ? limiter.ReleaseAsync(connectionId, day, estimate, ct) : Task.CompletedTask;
     }
 }
 

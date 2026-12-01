@@ -127,6 +127,7 @@ A capability is an id, a major version and a client interface, with optional **f
 - A breaking change to the client interface is a new version, registered next to the old one. Nodes and connection types move over independently.
 - Startup fails when two capabilities share a key or a client interface, a client type isn't an interface, a feature id repeats or isn't lowercase, a connection type provides a capability twice or provides one (or a feature) that isn't registered, or a node's `[Connection]` setting asks for a capability or feature nobody registered.
 - Generic request and response types belong to the capability, never to a vendor SDK. Limits that belong to one service (Discord's 2,000 characters) stay in its connection type.
+- One client call is one delivery. A client never shortens, splits or drops part of what it was given; when the service can't take it whole, it fails with `input_invalid` before sending, saying what to change.
 - A capability can implement `SendTestAsync` for the user's **Send test message**. Testing a connection never calls it.
 
 ### Connection types
@@ -171,10 +172,29 @@ public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settin
 
 - **Settings work like node settings**, plus `[Secret]`: secret values are encrypted at rest, never sent back to the browser, and redacted from test results, step errors and outputs. `EndpointOf` is shown to the user as where data goes; never put a secret in it.
 - **Settings have their own version.** Raise `SettingsVersion` when stored settings need changing to bind, and turn older ones into current ones in `MigrateSettings` (secrets included, as plain values). Tessra migrates a connection the first time it's used and stores the result; when `MigrateSettings` returns null, or the stored version is newer, the user is asked to enter the settings again. This is independent of capability versions.
-- **Origins.** A connection sends only to `OriginsOf(settings)`, by default its endpoint's origin, on every request and redirect. Override it when a service spans several origins; an empty list leaves only the global rules.
-- **Use only `connection.Http`.** It is the guarded outbound client: public addresses only (unless an admin allowed private networks for the connection), checked again on every connect; the connection's origins; no proxies; at most 3 redirects; requests up to `MaxRequestBytes` (default 256 KiB, at most 32 MiB); responses up to 1 MiB; the type's `Timeout` (default 10 s, at most 5 minutes), which also bounds reading the response; and the connection's usage limits, counting every request, retries and probes included.
-- **Testing never changes anything outside.** `TestAsync` must not send anything a receiver could act on; use `connection.ReachAsync(address)` to only open a connection. Report each part with the `ConnectionChecks` ids (`reachable`, `auth`, `model`, and `ConnectionChecks.Feature(capability, feature)`, which gives `feature:http@1/deduplicates`). Mark capability probes `Optional`. Only required checks decide the result: an empty test, or a skipped required check, is *unverified*, never a pass. Return `DetectedFeatures`, keyed by capability key, for features the test found.
-- **Token budgets are reservations.** Before a request that uses tokens, `await connection.Usage.ReserveTokensAsync(estimate)` charges the estimate against the day's budget in one conditional database statement, so concurrent steps can't overshoot it, and fails with `connection_limit_reached` (the step waits) when it doesn't fit. Settle it with the provider's counts; a count it didn't report stays charged at the estimate and is shown as unknown, and so does a reservation that is never settled. Every call reserves, retries and repairs included.
+- **Origins.** A connection sends only to `OriginsOf(settings)`, by default its endpoint's origin, on every request, redirect and `ReachAsync`. Override it when a service spans several origins. An empty list sends nowhere; it never means "anywhere". A type that really may send anywhere sets `AnyOrigin => true`, and only a type without `[Secret]` settings may: startup fails otherwise.
+- **Use only `connection.Http`.** It is the guarded outbound client: public addresses only (unless an admin allowed private networks for the connection), checked again on every connect; the connection's origins; no proxies; HTTP/1.1; at most 3 redirects; requests up to `MaxRequestBytes` (default 256 KiB, at most 32 MiB); responses up to 1 MiB; the type's `Timeout` (default 10 s, at most 5 minutes), one deadline that also covers reading the response body; and the connection's usage limits, counting every request, retries and probes included. Sizes count the bytes actually sent and received; a declared `Content-Length` only lets Tessra refuse earlier.
+- **Testing never changes anything outside.** `TestAsync` must not send anything a receiver could act on; use `connection.ReachAsync(address)` to only open a connection. It follows the same origins, address and DNS rules, private-network setting and timeout as `connection.Http`. Report each part with the `ConnectionChecks` ids (`reachable`, `auth`, `model`, and `ConnectionChecks.Feature(capability, feature)`, which gives `feature:http@1/deduplicates`). Mark capability probes `Optional`. Only required checks decide the result: an empty test, or a skipped required check, is *unverified*, never a pass. Return `DetectedFeatures`, keyed by capability key, for features the test found.
+- **Token budgets are reservations.** Before a request that uses tokens, `await connection.Usage.ReserveTokensAsync(estimate)` charges the estimate against the day's budget in one conditional database statement, so concurrent steps can't overshoot it, and fails with `connection_limit_reached` (the step waits) when it doesn't fit. Then call one of:
+  - `SettleAsync(input, output)` with the provider's counts. A count it didn't report keeps the estimate charged and is shown as unknown.
+  - `ReleaseAsync()` only when the request wasn't sent (`ExternalOutcome.NotSent`). It gives the estimate back.
+
+  Only the first call counts, and it applies to the day the reservation was made, even after midnight. A reservation left open, or for a request whose outcome is `Uncertain`, stays charged at the estimate. Every call reserves, retries and repairs included.
+
+  ```csharp
+  var reservation = await connection.Usage.ReserveTokensAsync(estimate, ct);
+  try
+  {
+      using var response = await Outbound.SendAsync(connection.Http, request, ct);
+      var usage = Usage(await Outbound.ReadJsonAsync(response, MaxBytes, ct));
+      await reservation.SettleAsync(usage.Input, usage.Output, ct);
+  }
+  catch (NodeException e) when (e.Outcome == ExternalOutcome.NotSent)
+  {
+      await reservation.ReleaseAsync(ct);
+      throw;
+  }
+  ```
 
 ### Lifetimes and ownership
 
@@ -182,21 +202,23 @@ public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settin
 - `CreateClient` returns a new client for one step or one test. Tessra disposes it (`IDisposable` or `IAsyncDisposable`) and its `HttpClient` when the step ends. Never cache clients, `HttpClient`s or settings between calls.
 - `connection.Http` shares Tessra's pooled connections; don't dispose it or change its defaults.
 - A client creates and disposes its own `HttpRequestMessage` and `HttpResponseMessage`. Request values from a node are read-only. For `OutboundFile` (an attachment or a file body), the client opens the stream, may open it more than once, and disposes each stream it opens before returning.
-- What a client returns is fully read and immutable. Read bodies with `Outbound.ReadJsonAsync` or `ReadTextAsync`: they fail with `response_too_large` or `provider_invalid_response` rather than cut or guess.
+- What a client returns is fully read and holds no stream or connection. A `JsonNode` in it is mutable and belongs to the caller from then on: the client must not keep, share or change it after returning it. Read bodies with `Outbound.ReadJsonAsync` or `ReadTextAsync`: they fail with `response_too_large` or `provider_invalid_response` rather than cut or guess.
 
 ### Failures
 
-`Outbound` classifies a failed request; it doesn't decide retries. Each error carries an `ExternalOutcome`:
+`Outbound` classifies a failed request; it doesn't decide retries. Each error carries an `ExternalOutcome`, and anything not established is `Uncertain`:
 
 | Outcome | When | Codes |
 | --- | --- | --- |
-| `NotSent` | The address was refused, the connection couldn't be made, or the request was too large. | `outbound_blocked`, `connection_unreachable`, `request_too_large` |
-| `Rejected` | The service refused it. | `connection_auth_failed`, `provider_rejected`, `provider_throttled` (429, with how long to wait) |
-| `Uncertain` | The service may have acted. | `provider_error` (5xx), `connection_timeout`, `connection_unreachable` after sending, `response_too_large`, `provider_invalid_response` |
+| `NotSent` | Tessra knows none of the request was written: the outbound rules refused it before the first request, it was too large, or the connection failed before any of it was written. Tessra tracks the bytes written for each request, so a connection that drops after sending isn't mistaken for this. | `outbound_blocked`, `request_too_large`, `connection_unreachable`, `connection_timeout` |
+| `Rejected` | The service established that it didn't act. Tessra never infers this from a status code: a connection type claims it for statuses its service documents, with `Outbound.SendAsync(http, request, ct, rejected: [400, 404, 429])`, as the Discord type does. | as below |
+| `Uncertain` | Everything else, including every error status unless the connection type claims it, a timeout or dropped connection after sending, a redirect refused after the first request, and an unreadable or oversized answer. | `provider_rejected` (4xx), `connection_auth_failed` (401, 403), `provider_throttled` (429), `provider_error` (5xx, 408, 425), `connection_timeout`, `connection_lost`, `outbound_blocked`, `response_too_large`, `provider_invalid_response` |
 
-`Outbound.EnsureSuccessAsync` reads at most 4 KiB of a provider's error, keeps only a message field from a JSON error, and removes addresses' queries and anything that looks like a key before it reaches the user. Set `Outcome` yourself on a `NodeException` (with `Outbound.Classified`) for other protocols.
+Each error also says whether trying again could help: 5xx, 408, 425, timeouts and dropped connections could; other 4xx and blocked addresses can't.
 
-The engine then decides: an `Uncertain` outcome after an outside change began, on a step that isn't keyed or safe, always stops for confirmation, whatever else applies. Otherwise a service's wait is honored without using an attempt, `Rejected` fails, and the rest retry. Every wait is at least `Tessra:Workflows:MinRetryDelay`.
+Messages never include a transport exception's own text. `Outbound.EnsureSuccessAsync` reads at most 4 KiB of a provider's error and keeps one message field from a JSON object (any other shape gives nothing), with addresses' queries and anything that looks like a key removed, in `NodeException.Detail`. Before an error is stored or shown, Tessra removes the connection's actual secret values from the message and detail, in any letter case and in URL- or JSON-escaped form, and drops the detail entirely when it still contains a stretch of a key-like part of a secret. Set `Outcome` yourself on a `NodeException` (with `Outbound.Classified`) for other protocols.
+
+The engine then decides: an `Uncertain` outcome after an outside change began, on a step that isn't keyed or safe, always stops for confirmation, whatever else applies. Otherwise a service's wait (`Retry-After`, as a delay or a date measured by Tessra's clock) is honored without using an attempt, `Rejected` fails, and the rest retry when they could help. Every wait is at least `Tessra:Workflows:MinRetryDelay` and a service's wait at most `Tessra:Workflows:MaxRetryAfter`.
 
 ### Nodes that use connections
 
@@ -208,8 +230,8 @@ The engine then decides: an `Uncertain` outcome after an outside change began, o
 
 Nodes that change something outside declare `ExternalMutation = true`, and nodes that send content out for processing declare a `DataTransmitted` other than `None`. Tests skip such nodes and return typed placeholders unless the user turns on the matching switch.
 
-**Outside changes are marked before the first request.** For an `ExternalMutation` node, Tessra records that the change began right before the first request a connection client or `step.Http` sends, whatever the method, so it can't be forgotten. Call `step.BeginExternalAsync(ct, keyed: true)` before that when the receiver drops repeats of `step.IdempotencyKey`, so the step can retry safely; a node that changes something without an HTTP request must call it too. The built-in steps are covered by tests for both.
+**Outside changes are marked before the first request.** For an `ExternalMutation` node, Tessra records that the change began right before the first request a connection client or `step.Http` sends, whatever the method, so it can't be forgotten. Call `step.BeginExternalAsync(ct, keyed: true)` before that when the receiver is known to drop repeats of `step.IdempotencyKey`, so the step retries instead of asking. That guarantee is the receiver's: Tessra sends the same key on every attempt but can't check what the receiver does with it, so claim it only from the connection's settings or the service's documentation. A node that changes something without an HTTP request must call `BeginExternalAsync` too. The built-in steps are covered by tests for both.
 
 ## Testing
 
-Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes.
+Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes. `ExamplePluginTests.cs` is a whole third-party plugin in one file: its own capability, a connection type with a secret that provides it, and a node that uses it, registered and run through a published workflow without any change to Tessra itself.

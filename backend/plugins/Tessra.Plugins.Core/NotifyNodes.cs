@@ -113,7 +113,7 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Help = "Where the message goes, such as a Discord channel."), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Message", Help = "Text or a template, such as “Uploaded {{subject.name}}”. Long messages may be shortened to fit the service."), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
+        [property: Setting("Message", Help = "Text or a template, such as “Uploaded {{subject.name}}”. It's sent whole; if the service takes less, the step fails and says how to fit it."), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
         [property: Setting("Title"), Bindable, Advanced, MaxLength(256)] string? Title = null,
         [property: Setting("Link", Help = "An http or https address the title links to, such as a share link."), Bindable, Advanced, MaxLength(2000)] string? Link = null,
         [property: Setting("Attachment", Help = "A file to attach, for connections that take attachments."), Bindable, Advanced] ContentRef? Attachment = null);

@@ -18,7 +18,8 @@ namespace Tessra.Plugins.Connections;
 // - ConnectionContext.Http shares Tessra's pooled connections. Don't dispose it and don't change its defaults.
 // - A client creates and disposes its own HttpRequestMessage and HttpResponseMessage. Request values passed in by a
 //   node (bodies, attachments) are read-only; a client opens their streams itself and disposes each one it opens.
-// - Responses returned to nodes are fully read, immutable values. Nothing returned may hold a stream or a connection.
+// - Responses returned to nodes are fully read values. Nothing returned may hold a stream or a connection. A JsonNode
+//   in a response is mutable and belongs to the caller from then on: the client must not keep, share or change it.
 
 /// <summary>
 /// A kind of outside service that nodes ask for, such as <c>notify</c> or <c>ai.chat</c>. Capabilities are versioned
@@ -117,10 +118,17 @@ public abstract class ConnectionTypeDescriptor
     public abstract Uri? Endpoint(object settings);
 
     /// <summary>
-    /// The only origins (scheme, host and port) the connection may send to, on every request and redirect, on top
-    /// of the outbound rules. By default the endpoint's origin. Empty means any address the outbound rules allow.
+    /// The only origins (scheme, host and port) the connection may send to, on every request, redirect and
+    /// <see cref="ConnectionContext{TSettings}.ReachAsync"/>, on top of the outbound rules. By default the endpoint's
+    /// origin. Empty sends nowhere.
     /// </summary>
     public abstract IReadOnlyList<Uri> Origins(object settings);
+
+    /// <summary>
+    /// Sends to any address the outbound rules allow, ignoring <see cref="Origins"/>. Only for types without secret
+    /// settings: registration refuses a type that has secrets and sets this.
+    /// </summary>
+    public virtual bool AnyOrigin => false;
 
     /// <summary>The features a connection with these settings provides, by capability key. All the declared ones unless overridden.</summary>
     public abstract IReadOnlyDictionary<string, IReadOnlyList<string>> Features(object settings);
@@ -187,7 +195,10 @@ public sealed class ConnectionContext<TSettings>
 
     public required IConnectionUsage Usage { get; init; }
 
-    /// <summary>Opens a connection to the address (with TLS for https) and closes it without sending a request.</summary>
+    /// <summary>
+    /// Opens a connection to the address (with TLS for https) and closes it without sending a request, under the same
+    /// origins, address rules and timeout as <see cref="Http"/>.
+    /// </summary>
     public required Func<Uri, CancellationToken, Task> Reach { get; init; }
 
     public Task ReachAsync(Uri address, CancellationToken ct) => Reach(address, ct);
@@ -200,17 +211,22 @@ public interface IConnectionUsage
 {
     /// <summary>
     /// Reserves <paramref name="estimate"/> tokens against the connection's daily token budget before a request, and
-    /// fails with <c>connection_limit_reached</c> (the step waits) when it doesn't fit. Settle the reservation with the
-    /// counts the provider reports. A reservation that is never settled, or settled with an unknown count, stays
-    /// charged at the estimate.
+    /// fails with <c>connection_limit_reached</c> (the step waits) when it doesn't fit. Then call exactly one of
+    /// <see cref="ITokenReservation.SettleAsync"/> or <see cref="ITokenReservation.ReleaseAsync"/>; later calls do
+    /// nothing. A reservation left open, settled with an unknown count, or for a request whose outcome is
+    /// <see cref="ExternalOutcome.Uncertain"/>, stays charged at the estimate.
     /// </summary>
     Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct);
 }
 
+/// <summary>Settles to the day it was reserved on, whenever it is settled.</summary>
 public interface ITokenReservation
 {
-    /// <summary>The provider's counts for the request. Pass null for a count it didn't report; it is shown as unknown, not zero.</summary>
+    /// <summary>The provider's counts for the request. Pass null for a count it didn't report; it is shown as unknown and the estimate stays charged.</summary>
     Task SettleAsync(int? input, int? output, CancellationToken ct);
+
+    /// <summary>Gives the estimate back. Only for a request that wasn't sent (<see cref="ExternalOutcome.NotSent"/>).</summary>
+    Task ReleaseAsync(CancellationToken ct);
 }
 
 /// <summary>How a connection test went. Only required checks decide whether the connection is verified.</summary>
@@ -317,16 +333,23 @@ public interface IWorkflowConnections
         where TClient : class;
 }
 
-/// <summary>What is known about whether a service acted on a request that failed.</summary>
+/// <summary>What is known about whether a service acted on a request that failed. When in doubt, it is <see cref="Uncertain"/>.</summary>
 public enum ExternalOutcome
 {
-    /// <summary>The request never reached the service: the address was refused, or the connection couldn't be made.</summary>
+    /// <summary>
+    /// None of the request left Tessra: the outbound rules refused it, it was too large, or the connection failed
+    /// before any of it was written.
+    /// </summary>
     NotSent,
 
-    /// <summary>The service answered that it didn't act on it, such as a 4xx status.</summary>
+    /// <summary>
+    /// The service established that it didn't act on the request. Tessra never infers this from a status code; only a
+    /// connection type that knows its service claims it, as with <see cref="Outbound.EnsureSuccessAsync"/>'s
+    /// <c>rejected</c> statuses.
+    /// </summary>
     Rejected,
 
-    /// <summary>The service may have acted: a timeout, a dropped connection, a server error or an unreadable response after sending.</summary>
+    /// <summary>Anything else: the service may have acted, as after any error status, a timeout or a dropped connection.</summary>
     Uncertain,
 }
 
@@ -339,8 +362,13 @@ public static class Outbound
     public const int MaxErrorDetailBytes = 4 * 1024;
     public const int MaxErrorDetailCharacters = 200;
 
-    /// <summary>Throws the classified step error when the response isn't a success.</summary>
-    public static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    /// <summary>
+    /// Throws the classified step error when the response isn't a success. Its outcome is
+    /// <see cref="ExternalOutcome.Uncertain"/> unless the status is in <paramref name="rejected"/>: statuses the
+    /// service documents as not acting on the request. The provider's own message, sanitized, goes in
+    /// <see cref="NodeException.Detail"/>.
+    /// </summary>
+    public static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct, IReadOnlyCollection<int>? rejected = null)
     {
         if (response.IsSuccessStatusCode)
         {
@@ -348,47 +376,82 @@ public static class Outbound
         }
         var status = (int)response.StatusCode;
         var detail = await ReadDetailAsync(response, ct);
+        var outcome = rejected?.Contains(status) == true ? ExternalOutcome.Rejected : ExternalOutcome.Uncertain;
+        var (after, at) = RetryAfter(response.Headers.RetryAfter);
         throw status switch
         {
-            429 => Classified("provider_throttled", $"The service asked to slow down ({status}).", ExternalOutcome.Rejected, RetryAfter(response.Headers.RetryAfter) ?? TimeSpan.FromSeconds(30)),
-            401 or 403 => Classified("connection_auth_failed", $"The service refused the credentials ({status}).{detail}", ExternalOutcome.Rejected),
-            >= 500 => Classified("provider_error", $"The service failed ({status}).{detail}", ExternalOutcome.Uncertain, RetryAfter(response.Headers.RetryAfter)),
-            _ => Classified("provider_rejected", $"The service rejected the request ({status}).{detail}", ExternalOutcome.Rejected),
+            429 => Classified("provider_throttled", $"The service asked to slow down ({status}).", outcome, after ?? (at is null ? TimeSpan.FromSeconds(30) : null), retryAt: at, detail: detail),
+            401 or 403 => Classified("connection_auth_failed", $"The service refused the credentials ({status}).", outcome, retryable: false, detail: detail),
+            >= 500 or 408 or 425 => Classified("provider_error", $"The service failed ({status}).", outcome, after, retryAt: at, detail: detail),
+            _ => Classified("provider_rejected", $"The service refused the request ({status}).", outcome, retryable: false, detail: detail),
         };
     }
 
-    /// <summary>The classified step error for an exception from sending a request or reading its response, or null when it isn't one.</summary>
+    /// <summary>
+    /// The classified step error for an exception from sending a request or reading its response, or null when it
+    /// isn't one. <see cref="ExternalOutcome.NotSent"/> only when Tessra knows none of the request was written.
+    /// Messages never include the exception's own text.
+    /// </summary>
     public static NodeException? Failure(Exception e, CancellationToken ct)
     {
+        bool? sent = null;
+        HttpRequestError? error = null;
+        var timedOut = false;
+        var transport = false;
         for (var inner = e; inner is not null; inner = inner.InnerException)
         {
             switch (inner)
             {
                 case NodeException { Outcome: not null } classified:
                     return classified;
+                case OutboundSendException s:
+                    sent ??= s.Sent;
+                    break;
                 case OutboundBlockedException b:
-                    return Classified("outbound_blocked", b.Message, ExternalOutcome.NotSent, retryable: false);
+                    return Classified("outbound_blocked", b.Message, sent == true ? ExternalOutcome.Uncertain : ExternalOutcome.NotSent, retryable: false);
                 case OutboundLimitException { Request: true } l:
                     return Classified("request_too_large", l.Message, ExternalOutcome.NotSent, retryable: false);
                 case OutboundLimitException l:
                     return Classified("response_too_large", l.Message, ExternalOutcome.Uncertain);
                 case TimeoutException:
-                    return Classified("connection_timeout", "The service didn't finish answering in time.", ExternalOutcome.Uncertain);
+                    timedOut = true;
+                    break;
+                case OperationCanceledException when ct.IsCancellationRequested:
+                    return null;
+                case OperationCanceledException:
+                    timedOut = true;
+                    break;
+                case HttpRequestException h:
+                    transport = true;
+                    error ??= h.HttpRequestError;
+                    break;
+                case IOException or SocketException:
+                    transport = true;
+                    break;
             }
         }
-        return e switch
+        if (!timedOut && !transport)
         {
-            TaskCanceledException when !ct.IsCancellationRequested => Classified("connection_timeout", "The service didn't answer in time.", ExternalOutcome.Uncertain),
-            HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError } h
-                => Classified("connection_unreachable", $"Couldn't connect to the service: {h.Message}", ExternalOutcome.NotSent),
-            HttpRequestException h => Classified("connection_unreachable", $"The connection to the service failed: {h.Message}", ExternalOutcome.Uncertain),
-            IOException or SocketException => Classified("connection_unreachable", "The connection to the service failed.", ExternalOutcome.Uncertain),
-            _ => null,
-        };
+            return null;
+        }
+        if (sent == false)
+        {
+            return timedOut
+                ? Classified("connection_timeout", "The service didn't accept the connection in time.", ExternalOutcome.NotSent)
+                : Classified("connection_unreachable", error switch
+                {
+                    HttpRequestError.NameResolutionError => "The service's address couldn't be found.",
+                    HttpRequestError.SecureConnectionError => "A secure connection to the service couldn't be made.",
+                    _ => "Couldn't connect to the service.",
+                }, ExternalOutcome.NotSent);
+        }
+        return timedOut
+            ? Classified("connection_timeout", "The service didn't finish answering in time.", ExternalOutcome.Uncertain)
+            : Classified("connection_lost", "The connection to the service failed. It may have received the request.", ExternalOutcome.Uncertain);
     }
 
     /// <summary>Sends the request and classifies failures with <see cref="Failure"/> and <see cref="EnsureSuccessAsync"/>.</summary>
-    public static async Task<HttpResponseMessage> SendAsync(HttpClient http, HttpRequestMessage request, CancellationToken ct)
+    public static async Task<HttpResponseMessage> SendAsync(HttpClient http, HttpRequestMessage request, CancellationToken ct, IReadOnlyCollection<int>? rejected = null)
     {
         HttpResponseMessage response;
         try
@@ -401,7 +464,7 @@ public static class Outbound
         }
         try
         {
-            await EnsureSuccessAsync(response, ct);
+            await EnsureSuccessAsync(response, ct, rejected);
         }
         catch
         {
@@ -423,7 +486,8 @@ public static class Outbound
 
     /// <summary>
     /// The response body as JSON, or null when it is empty. A body over <paramref name="maxBytes"/> fails with
-    /// <c>response_too_large</c> and one that isn't valid JSON with <c>provider_invalid_response</c>.
+    /// <c>response_too_large</c> and one that isn't valid JSON with <c>provider_invalid_response</c>. The result
+    /// belongs to the caller.
     /// </summary>
     public static async Task<JsonNode?> ReadJsonAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
     {
@@ -452,8 +516,9 @@ public static class Outbound
         type?.MediaType is { } media && (media.Equals("application/json", StringComparison.OrdinalIgnoreCase) || media.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// A short, safe excerpt of a provider's error for the user: only a message field from a JSON error, cut to
-    /// <see cref="MaxErrorDetailCharacters"/>, without addresses' queries or anything that looks like a key or token.
+    /// A short excerpt of a provider's error: cut to <see cref="MaxErrorDetailCharacters"/>, without control
+    /// characters, addresses' queries or anything that looks like a key or token. Tessra also removes the
+    /// connection's own secrets, and drops the excerpt when it still contains part of one.
     /// </summary>
     public static string? Sanitize(string? message)
     {
@@ -469,21 +534,25 @@ public static class Outbound
         return text.Length > MaxErrorDetailCharacters ? text[..MaxErrorDetailCharacters] + "…" : text;
     }
 
-    public static NodeException Classified(string code, string message, ExternalOutcome outcome, TimeSpan? retryAfter = null, bool retryable = true) =>
-        new(code, message, retryable && outcome != ExternalOutcome.Rejected) { Outcome = outcome, RetryAfter = retryAfter };
+    /// <param name="retryAfter">How long the service asked to wait.</param>
+    /// <param name="retryAt">When the service asked to be tried again. The engine bounds both.</param>
+    /// <param name="detail">The provider's own words, already passed through <see cref="Sanitize"/>.</param>
+    public static NodeException Classified(string code, string message, ExternalOutcome outcome, TimeSpan? retryAfter = null, bool retryable = true, DateTimeOffset? retryAt = null, string? detail = null) =>
+        new(code, message, retryable && outcome != ExternalOutcome.Rejected) { Outcome = outcome, RetryAfter = retryAfter, RetryAt = retryAt, Detail = detail };
 
+    /// <summary>Counts the bytes actually read; a declared length only refuses early.</summary>
     private static async Task<byte[]> ReadBytesAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
     {
-        if (response.Content.Headers.ContentLength > maxBytes)
-        {
-            throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
-        }
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
-        int read;
         try
         {
+            if (response.Content.Headers.ContentLength > maxBytes)
+            {
+                throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
+            }
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
             while ((read = await stream.ReadAsync(chunk, ct)) > 0)
             {
                 if (buffer.Length + read > maxBytes)
@@ -492,12 +561,12 @@ public static class Outbound
                 }
                 buffer.Write(chunk, 0, read);
             }
+            return buffer.ToArray();
         }
-        catch (Exception e) when (e is not OutboundLimitException && Failure(e, ct) is { } failure)
+        catch (Exception e) when (e is not NodeException && Failure(e, ct) is { } failure)
         {
             throw failure;
         }
-        return buffer.ToArray();
     }
 
     private static Encoding Encoding(HttpResponseMessage response)
@@ -512,39 +581,50 @@ public static class Outbound
         }
     }
 
-    private static TimeSpan? RetryAfter(RetryConditionHeaderValue? retryAfter) => retryAfter switch
+    private static (TimeSpan? After, DateTimeOffset? At) RetryAfter(RetryConditionHeaderValue? retryAfter) => retryAfter switch
     {
-        { Delta: { } delta } => delta,
-        { Date: { } date } => date - DateTimeOffset.UtcNow,
-        _ => null,
+        { Delta: { } delta } => (delta, null),
+        { Date: { } date } => (null, date),
+        _ => (null, null),
     };
 
-    private static async Task<string> ReadDetailAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (!IsJson(response.Content.Headers.ContentType))
         {
-            return "";
+            return null;
         }
         try
         {
             var json = await ReadJsonAsync(response, MaxErrorDetailBytes, ct);
-            var message = Message(json) ?? Message(json?["error"]);
-            return Sanitize(message) is { } safe ? " " + safe : "";
+            return Sanitize(Message(json, 0));
         }
-        catch (Exception e) when (e is NodeException or OutboundLimitException or IOException or HttpRequestException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return "";
+            return null;
         }
     }
 
-    private static string? Message(JsonNode? node) => node switch
+    /// <summary>A string, or the first message field of an object or of its <c>error</c>. Arrays, numbers and anything malformed give nothing.</summary>
+    private static string? Message(JsonNode? node, int depth)
     {
-        JsonValue v when v.TryGetValue<string>(out var s) => s,
-        JsonObject o => new[] { "message", "error_description", "detail", "title" }
-            .Select(k => o[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)
-            .FirstOrDefault(s => s is not null),
-        _ => null,
-    };
+        switch (node)
+        {
+            case JsonValue v when v.GetValueKind() == JsonValueKind.String:
+                return v.GetValue<string>();
+            case JsonObject o:
+                foreach (var key in new[] { "message", "error_description", "detail", "title" })
+                {
+                    if (o.TryGetPropertyValue(key, out var field) && field is JsonValue f && f.GetValueKind() == JsonValueKind.String)
+                    {
+                        return f.GetValue<string>();
+                    }
+                }
+                return depth == 0 && o.TryGetPropertyValue("error", out var error) ? Message(error, 1) : null;
+            default:
+                return null;
+        }
+    }
 
     private static string Size(int bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
 }
@@ -557,4 +637,12 @@ public sealed class OutboundBlockedException(string message) : Exception(message
 public sealed class OutboundLimitException(string message, bool request = false) : Exception(message)
 {
     public bool Request { get; } = request;
+}
+
+/// <summary>A request through a connection failed. Tessra wraps every transport failure in one, to say whether any of it was written.</summary>
+/// <param name="sent">Some of the request may have reached the service. False only when none of it was written.</param>
+public sealed class OutboundSendException(bool sent, Exception inner)
+    : HttpRequestException((inner as HttpRequestException)?.HttpRequestError ?? HttpRequestError.Unknown, inner.Message, inner)
+{
+    public bool Sent { get; } = sent;
 }

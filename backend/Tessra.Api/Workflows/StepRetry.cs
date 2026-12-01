@@ -42,7 +42,8 @@ public static class StepRetry
             return (StepNext.Confirm, null);
         }
         var canRepeat = error.Outcome != ExternalOutcome.Rejected && error.Retryable;
-        if (error.RetryAfter is { } after && error.Outcome is not null)
+        var wait = error.RetryAt is { } retryAt ? retryAt.UtcDateTime - now : error.RetryAfter;
+        if (wait is { } after && error.Outcome is not null)
         {
             return (StepNext.Wait, now + Clamp(after, minDelay, maxRetryAfter));
         }

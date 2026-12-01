@@ -22,6 +22,7 @@ using Tessra.Api.Workflows;
 using Tessra.Plugins;
 using Tessra.Plugins.Capabilities;
 using Tessra.Plugins.Connections;
+using Tessra.Plugins.Discord;
 using Tessra.Plugins.Workflows;
 
 namespace Tessra.Tests;
@@ -608,8 +609,9 @@ public sealed class ConnectionTests : IAsyncLifetime
 
     [Theory]
     [InlineData(400, "provider_rejected")]
+    [InlineData(404, "provider_rejected")]
     [InlineData(401, "connection_auth_failed")]
-    public async Task Rejections_fail_without_retrying(int status, string code)
+    public async Task Client_errors_are_uncertain_and_never_retried(int status, string code)
     {
         Respond(status, status, status);
         var id = (await WebhookAsync($"{_receiver.Url}/hook", deduplicates: true)).GetProperty("id").GetGuid();
@@ -618,6 +620,10 @@ public sealed class ConnectionTests : IAsyncLifetime
         Assert.Equal("failed", State(result));
         Assert.Equal(code, Step(result).GetProperty("errorCode").GetString());
         Assert.Single(_receiver.Requests);
+
+        var unkeyed = (await WebhookAsync($"{_receiver.Url}/hook")).GetProperty("id").GetGuid();
+        (_, run) = await RunWebhookAsync(unkeyed);
+        Assert.Equal("needs_confirmation", Step(await RunAsync(run)).GetProperty("state").GetString());
     }
 
     [Fact]
@@ -634,12 +640,17 @@ public sealed class ConnectionTests : IAsyncLifetime
             }
             await ctx.Response.WriteAsJsonAsync(new { ok = true });
         };
-        var id = (await WebhookAsync($"{_receiver.Url}/hook")).GetProperty("id").GetGuid();
+        var id = (await WebhookAsync($"{_receiver.Url}/hook", deduplicates: true)).GetProperty("id").GetGuid();
         var (_, run) = await RunWebhookAsync(id);
         var result = await RunAsync(run);
         Assert.Equal("succeeded", State(result));
         Assert.Equal(1, Step(result).GetProperty("attempts").GetInt32());
         Assert.Equal(2, _receiver.Requests.Count);
+
+        calls = 0;
+        var unkeyed = (await WebhookAsync($"{_receiver.Url}/hook")).GetProperty("id").GetGuid();
+        (_, run) = await RunWebhookAsync(unkeyed);
+        Assert.Equal("needs_confirmation", Step(await RunAsync(run)).GetProperty("state").GetString());
     }
 
     [Fact]
@@ -819,7 +830,7 @@ public sealed class ConnectionTests : IAsyncLifetime
             await Task.Delay(TimeSpan.FromSeconds(5), ctx.RequestAborted);
         };
         var outbound = _factory.Services.GetRequiredService<OutboundHttp>();
-        using var http = outbound.Create(new OutboundPolicy(false, TimeSpan.FromMilliseconds(500)));
+        using var http = outbound.Create(new OutboundPolicy(false, TimeSpan.FromMilliseconds(500), OutboundOrigins.Any));
         using var response = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"{_receiver.Url}/slow"), HttpCompletionOption.ResponseHeadersRead);
         var failure = await Assert.ThrowsAsync<NodeException>(() => Outbound.ReadTextAsync(response, 1024, CancellationToken.None));
         Assert.Equal("connection_timeout", failure.Code);
@@ -837,7 +848,7 @@ public sealed class ConnectionTests : IAsyncLifetime
         var id = (await WebhookAsync($"{_receiver.Url}/hook", deduplicates: true)).GetProperty("id").GetGuid();
         var (_, run) = await RunWebhookAsync(id);
         var message = Step(await RunAsync(run)).GetProperty("errorMessage").GetString()!;
-        Assert.Equal("The service rejected the request (422).", message);
+        Assert.Equal("The service refused the request (422).", message);
 
         Assert.Equal("Bad token [redacted] at https://x.example/cb?…", Outbound.Sanitize("Bad token fake_0123456789abcdefghijklmnopqrstuvwxyz at https://x.example/cb?code=abc"));
         Assert.Equal("Authorization: Bearer [redacted]", Outbound.Sanitize("Authorization: Bearer abc.def"));
@@ -893,12 +904,12 @@ public sealed class ConnectionTests : IAsyncLifetime
         var id = (await WebhookAsync($"{_receiver.Url}/hook", headers: "Authorization: Bearer secret-token")).GetProperty("id").GetGuid();
         var (_, run) = await RunWebhookAsync(id);
         var result = await RunAsync(run);
-        Assert.Equal("failed", State(result));
+        Assert.Equal("needs_confirmation", Step(result).GetProperty("state").GetString());
         Assert.Equal("outbound_blocked", Step(result).GetProperty("errorCode").GetString());
         Assert.DoesNotContain(_receiver.Requests, r => r.Path == "/elsewhere");
 
         var outbound = _factory.Services.GetRequiredService<OutboundHttp>();
-        using var http = outbound.Create(new OutboundPolicy(false, TimeSpan.FromSeconds(5), Origins: [new Uri(_receiver.Url)]));
+        using var http = outbound.Create(new OutboundPolicy(false, TimeSpan.FromSeconds(5), OutboundOrigins.Of([new Uri(_receiver.Url)])));
         var blocked = await Assert.ThrowsAnyAsync<Exception>(() => http.GetAsync($"http://localhost:{port}/direct"));
         Assert.Equal("outbound_blocked", Outbound.Failure(blocked, CancellationToken.None)?.Code);
     }
@@ -1054,6 +1065,262 @@ public sealed class ConnectionTests : IAsyncLifetime
         Assert.Equal((StepNext.Retry, clock.Now.UtcDateTime.AddMinutes(1)), (next, at));
     }
 
+    private HttpClient Client(TimeSpan? timeout = null, OutboundOrigins? origins = null) =>
+        _factory.Services.GetRequiredService<OutboundHttp>().Create(new OutboundPolicy(false, timeout ?? TimeSpan.FromSeconds(5), origins ?? OutboundOrigins.Any));
+
+    private static async Task<NodeException> FailureAsync(Func<Task> action)
+    {
+        var e = await Assert.ThrowsAnyAsync<Exception>(action);
+        return e as NodeException ?? Outbound.Failure(e, CancellationToken.None) ?? throw e;
+    }
+
+    private HttpRequestMessage Post(string path) => new(HttpMethod.Post, $"{_receiver.Url}{path}") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+
+    [Fact]
+    public async Task Only_failures_before_anything_was_written_are_not_sent()
+    {
+        using var http = Client();
+        var refused = await FailureAsync(() => Outbound.SendAsync(http, new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:9/hook") { Content = new StringContent("x") }, CancellationToken.None));
+        Assert.Equal(("connection_unreachable", ExternalOutcome.NotSent, "Couldn't connect to the service."), (refused.Code, refused.Outcome, refused.Message));
+
+        var unknown = await FailureAsync(() => Outbound.SendAsync(http, new HttpRequestMessage(HttpMethod.Get, "http://tessra-test.invalid/"), CancellationToken.None));
+        Assert.Equal(ExternalOutcome.NotSent, unknown.Outcome);
+
+        _receiver.Handle = ctx =>
+        {
+            ctx.Abort();
+            return Task.CompletedTask;
+        };
+        var dropped = await FailureAsync(() => Outbound.SendAsync(http, Post("/drop"), CancellationToken.None));
+        Assert.Equal(("connection_lost", ExternalOutcome.Uncertain), (dropped.Code, dropped.Outcome));
+        Assert.Single(_receiver.Requests);
+
+        _receiver.Handle = async ctx => await Task.Delay(TimeSpan.FromSeconds(5), ctx.RequestAborted);
+        using var quick = Client(TimeSpan.FromMilliseconds(300));
+        var slow = await FailureAsync(() => Outbound.SendAsync(quick, Post("/slow"), CancellationToken.None));
+        Assert.Equal(("connection_timeout", ExternalOutcome.Uncertain), (slow.Code, slow.Outcome));
+    }
+
+    [Fact]
+    public async Task Statuses_are_uncertain_unless_the_connection_type_establishes_a_rejection()
+    {
+        using var http = Client();
+        Respond(404, 404, 503);
+        var plain = await FailureAsync(() => Outbound.SendAsync(http, Post("/a"), CancellationToken.None));
+        Assert.Equal(("provider_rejected", ExternalOutcome.Uncertain, false), (plain.Code, plain.Outcome, plain.Retryable));
+        var claimed = await FailureAsync(() => Outbound.SendAsync(http, Post("/b"), CancellationToken.None, [404]));
+        Assert.Equal(ExternalOutcome.Rejected, claimed.Outcome);
+        var failed = await FailureAsync(() => Outbound.SendAsync(http, Post("/c"), CancellationToken.None, [404]));
+        Assert.Equal(("provider_error", ExternalOutcome.Uncertain, true), (failed.Code, failed.Outcome, failed.Retryable));
+
+        _receiver.Handle = ctx =>
+        {
+            ctx.Response.StatusCode = 429;
+            ctx.Response.Headers.RetryAfter = "Wed, 21 Oct 2037 07:28:00 GMT";
+            return Task.CompletedTask;
+        };
+        var throttled = await FailureAsync(() => Outbound.SendAsync(http, Post("/d"), CancellationToken.None));
+        Assert.Equal(("provider_throttled", ExternalOutcome.Uncertain), (throttled.Code, throttled.Outcome));
+        Assert.Null(throttled.RetryAfter);
+        Assert.Equal(new DateTimeOffset(2037, 10, 21, 7, 28, 0, TimeSpan.Zero), throttled.RetryAt);
+    }
+
+    [Fact]
+    public void Retry_after_is_bounded_and_measured_by_the_engine_clock()
+    {
+        var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var min = TimeSpan.FromSeconds(2);
+        var max = TimeSpan.FromHours(1);
+        (StepNext, DateTime?) Decide(DateTimeOffset at) => StepRetry.Decide(
+            new StepFailure(Outbound.Classified("provider_throttled", "x", ExternalOutcome.Rejected, retryAt: at), 1, true, false),
+            new Tessra.Plugins.Core.NotifyNode(), TimeSpan.Zero, min, max, now);
+        Assert.Equal((StepNext.Wait, now + max), Decide(now.AddDays(3)));
+        Assert.Equal((StepNext.Wait, now + min), Decide(now.AddHours(-1)));
+        Assert.Equal((StepNext.Wait, now.AddMinutes(10)), Decide(now.AddMinutes(10)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2]", null)]
+    [InlineData("42", null)]
+    [InlineData("null", null)]
+    [InlineData("\"plain words\"", "plain words")]
+    [InlineData("{\"error\": [\"x\"]}", null)]
+    [InlineData("{\"error\": {\"error\": {\"message\": \"deep\"}}}", null)]
+    [InlineData("{\"message\": 1, \"title\": \"Bad input\"}", "Bad input")]
+    [InlineData("{\"message\": \"a\", \"message\": \"b\"}", null)]
+    public async Task Error_bodies_of_any_JSON_shape_are_handled(string body, string? detail)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        var e = await Assert.ThrowsAsync<NodeException>(() => Outbound.EnsureSuccessAsync(response, CancellationToken.None));
+        Assert.Equal("provider_rejected", e.Code);
+        if (detail is not null)
+        {
+            Assert.Equal(detail, e.Detail);
+        }
+    }
+
+    [Fact]
+    public async Task Failing_to_open_the_response_stream_is_classified()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new BrokenContent() };
+        var e = await Assert.ThrowsAsync<NodeException>(() => Outbound.ReadJsonAsync(response, 1024, CancellationToken.None));
+        Assert.Equal(("connection_lost", ExternalOutcome.Uncertain), (e.Code, e.Outcome));
+        Assert.DoesNotContain("10.0.0.1", e.Message);
+    }
+
+    [Fact]
+    public async Task Sizes_count_the_bytes_actually_sent_and_received()
+    {
+        _receiver.Handle = async ctx =>
+        {
+            var chunk = new byte[64 * 1024];
+            for (var i = 0; i < 20; i++)
+            {
+                await ctx.Response.Body.WriteAsync(chunk);
+                await ctx.Response.Body.FlushAsync();
+            }
+        };
+        using var http = Client();
+        using (var response = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"{_receiver.Url}/big"), HttpCompletionOption.ResponseHeadersRead))
+        {
+            Assert.Null(response.Content.Headers.ContentLength);
+            var tooLarge = await Assert.ThrowsAsync<NodeException>(() => Outbound.ReadTextAsync(response, 4 * 1024 * 1024, CancellationToken.None));
+            Assert.Equal("response_too_large", tooLarge.Code);
+        }
+
+        var lying = new HttpRequestMessage(HttpMethod.Post, $"{_receiver.Url}/lying") { Content = new LyingContent(300 * 1024, declared: 10) };
+        var refused = await FailureAsync(() => Outbound.SendAsync(http, lying, CancellationToken.None));
+        Assert.Equal(("request_too_large", ExternalOutcome.NotSent), (refused.Code, refused.Outcome));
+        Assert.DoesNotContain(_receiver.Requests, r => r.Path == "/lying");
+    }
+
+    [Fact]
+    public async Task Origins_are_never_open_by_default_and_reach_checks_follow_every_rule()
+    {
+        var outbound = _factory.Services.GetRequiredService<OutboundHttp>();
+        var nowhere = new OutboundPolicy(false, TimeSpan.FromSeconds(5), OutboundOrigins.Of([]));
+        using (var none = outbound.Create(nowhere))
+        {
+            Assert.Equal("outbound_blocked", (await FailureAsync(() => Outbound.SendAsync(none, Post("/x"), CancellationToken.None))).Code);
+        }
+        Assert.Empty(_receiver.Requests);
+        Assert.Equal("outbound_blocked", (await FailureAsync(() => outbound.ReachAsync(nowhere, new Uri(_receiver.Url), CancellationToken.None))).Code);
+
+        var own = nowhere with { Origins = OutboundOrigins.Of([new Uri(_receiver.Url)]) };
+        await outbound.ReachAsync(own, new Uri(_receiver.Url), CancellationToken.None);
+        var elsewhere = await FailureAsync(() => outbound.ReachAsync(own, new Uri($"http://localhost:{new Uri(_receiver.Url).Port}/"), CancellationToken.None));
+        Assert.Equal(("outbound_blocked", ExternalOutcome.NotSent), (elsewhere.Code, elsewhere.Outcome));
+
+        var open = nowhere with { Origins = OutboundOrigins.Any };
+        Assert.Equal("outbound_blocked", (await FailureAsync(() => outbound.ReachAsync(open, new Uri("http://10.1.2.3/"), CancellationToken.None))).Code);
+        Assert.Equal("outbound_blocked", (await FailureAsync(() => outbound.ReachAsync(open with { AllowPrivate = true }, new Uri("http://169.254.169.254/"), CancellationToken.None))).Code);
+
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var stalled = new Uri($"https://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var timedOut = await FailureAsync(() => outbound.ReachAsync(open with { Timeout = TimeSpan.FromMilliseconds(300) }, stalled, CancellationToken.None));
+            Assert.Equal(("connection_timeout", ExternalOutcome.NotSent), (timedOut.Code, timedOut.Outcome));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+
+        var notify = new CapabilityRegistration(null, new Notify());
+        var openSecret = new ConnectionTypeRegistration("example.connections", "1", new OpenSecretConnection(), typeof(VersionedConnectionType));
+        Assert.Contains("origins", Assert.Throws<InvalidOperationException>(() => new ConnectionRegistry([notify], [openSecret])).Message);
+    }
+
+    [Fact]
+    public void Provider_details_are_shown_only_when_no_part_of_a_secret_remains()
+    {
+        string[] secrets = [.. Redactor.Parts("https://hooks.example.com/t/AbCdEf0123456789xyz")];
+        string Describe(string detail) => Redactor.Describe(Outbound.Classified("provider_rejected", "Refused (400).", ExternalOutcome.Uncertain, detail: detail), secrets).Message;
+
+        Assert.Equal("Refused (400). Missing field 'content'.", Describe("Missing field 'content'."));
+        Assert.Equal("Refused (400). Bad address [redacted]", Describe("Bad address HTTPS://HOOKS.EXAMPLE.COM/T/ABCDEF0123456789XYZ"));
+        Assert.Equal("Refused (400). Bad address [redacted]", Describe("Bad address https%3A%2F%2Fhooks.example.com%2Ft%2FAbCdEf0123456789xyz"));
+        Assert.Equal("Refused (400).", Describe("Unknown token abcdef0123456789"));
+        Assert.Equal("Refused (400).", Describe("Unknown token …f0123456789x…"));
+    }
+
+    [Fact]
+    public async Task Token_reservations_release_once_and_settle_to_the_day_they_were_made()
+    {
+        var clock = new ManualTime(new DateTimeOffset(2026, 3, 1, 23, 59, 30, TimeSpan.Zero));
+        using var factory = new TessraFactory { ExtraServices = s => s.AddSingleton<TimeProvider>(clock) };
+        await factory.LoginAsync();
+        Guid id;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+            var connection = new Connection { OwnerId = await db.Users.Select(u => u.Id).FirstAsync(), TypeId = "tessra.http.webhook", Name = "Tokens" };
+            db.Add(connection);
+            await db.SaveChangesAsync();
+            id = connection.Id;
+        }
+        var limiter = factory.Services.GetRequiredService<ConnectionLimiter>();
+        var unsent = await limiter.ReserveTokensAsync(id, 100, 30, CancellationToken.None);
+        var answered = await limiter.ReserveTokensAsync(id, 100, 30, CancellationToken.None);
+        var uncertain = await limiter.ReserveTokensAsync(id, 100, 30, CancellationToken.None);
+        async Task<ConnectionUsage[]> UsageAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<TessraDbContext>().Set<ConnectionUsage>().AsNoTracking().Where(u => u.ConnectionId == id).ToArrayAsync();
+        }
+
+        await unsent.ReleaseAsync(CancellationToken.None);
+        await unsent.ReleaseAsync(CancellationToken.None);
+        await unsent.SettleAsync(1, 1, CancellationToken.None);
+        Assert.Equal(60, Assert.Single(await UsageAsync()).ChargedTokens);
+
+        clock.Now = clock.Now.AddMinutes(1);
+        await answered.SettleAsync(10, 5, CancellationToken.None);
+        await uncertain.SettleAsync(null, null, CancellationToken.None);
+        await answered.ReleaseAsync(CancellationToken.None);
+        var day = Assert.Single(await UsageAsync());
+        Assert.Equal((new DateOnly(2026, 3, 1), 45L, 1), (day.Day, day.ChargedTokens, day.UnknownTokenRequests));
+        Assert.NotNull(await limiter.ReserveTokensAsync(id, 100, 100, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Discord_sends_each_notification_whole_or_refuses_it()
+    {
+        using var http = Client(origins: OutboundOrigins.Of([new Uri(_receiver.Url)]));
+        var context = new ConnectionContext<DiscordWebhookConnection.Settings>
+        {
+            Id = Guid.NewGuid(),
+            Revision = 1,
+            Name = "Discord",
+            Settings = new($"{_receiver.Url}/api/webhooks/1/abc"),
+            Features = new Dictionary<string, IReadOnlyList<string>>(),
+            Http = http,
+            Usage = null!,
+            Reach = (_, _) => Task.CompletedTask,
+        };
+        var client = (INotifyClient)new DiscordWebhookConnectionType().CreateClient(context, new Notify());
+        var tooLong = await Assert.ThrowsAsync<NodeException>(() => client.SendAsync(new Notification(new string('a', 2001)), CancellationToken.None));
+        Assert.Equal("input_invalid", tooLong.Code);
+        Assert.Contains("2,001", tooLong.Message);
+        Assert.Contains("title", tooLong.Message);
+        var longTitle = await Assert.ThrowsAsync<NodeException>(() => client.SendAsync(new Notification("x", new string('t', 257)), CancellationToken.None));
+        Assert.Equal("input_invalid", longTitle.Code);
+        Assert.Empty(_receiver.Requests);
+
+        await client.SendAsync(new Notification(new string('a', 3000), "Long"), CancellationToken.None);
+        var body = JsonNode.Parse(Assert.Single(_receiver.Requests).Body)!;
+        Assert.Equal(3000, body["embeds"]![0]!["description"]!.GetValue<string>().Length);
+        Assert.Null(body["content"]);
+
+        Respond(404, 500);
+        Assert.Equal(ExternalOutcome.Rejected, (await Assert.ThrowsAsync<NodeException>(() => client.SendAsync(new Notification("hi"), CancellationToken.None))).Outcome);
+        Assert.Equal(ExternalOutcome.Uncertain, (await Assert.ThrowsAsync<NodeException>(() => client.SendAsync(new Notification("hi"), CancellationToken.None))).Outcome);
+    }
+
     [Fact]
     public void Nodes_asking_for_unregistered_capabilities_or_features_fail_at_startup()
     {
@@ -1087,6 +1354,40 @@ public sealed class BadClientCapability : Capability<object>
     public override string Id => "example.bad";
     public override int Version => 1;
     public override string Name => "Bad";
+}
+
+/// <summary>Has a secret but asks to send anywhere, which registration refuses.</summary>
+public sealed class OpenSecretConnection : ConnectionTypeDescriptor<VersionedConnection.Settings>
+{
+    public override string Id => "example.connections.open";
+    public override string Name => "Open";
+    public override bool AnyOrigin => true;
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, 1)];
+
+    protected override Uri? EndpointOf(VersionedConnection.Settings settings) => null;
+}
+
+public sealed class BrokenContent : HttpContent
+{
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new IOException("Connection reset by 10.0.0.1");
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = 0;
+        return false;
+    }
+}
+
+/// <summary>Declares a few bytes and sends many more.</summary>
+public sealed class LyingContent(int actual, long declared) : HttpContent
+{
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context) => await stream.WriteAsync(new byte[actual]);
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = declared;
+        return true;
+    }
 }
 
 public sealed class TwiceConnection : ConnectionTypeDescriptor<BrokenConnection.Settings>

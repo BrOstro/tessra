@@ -34,9 +34,10 @@ public sealed class Notify : Capability<INotifyClient>
 public interface INotifyClient
 {
     /// <summary>
-    /// Sends one message. The client fits it to the service: it may shorten or split text that is too long, and fails
-    /// with <c>input_invalid</c> when it can't. Without the <see cref="Notify.Attachments"/> feature, attachments fail
-    /// with <c>connection_missing_feature</c>.
+    /// Sends the notification as one message: one call is one delivery. The client never shortens, splits or drops
+    /// any part of it. When the service can't take it whole, it fails with <c>input_invalid</c> before sending, saying
+    /// what to change. Without the <see cref="Notify.Attachments"/> feature, attachments fail with
+    /// <c>connection_missing_feature</c>.
     /// </summary>
     Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct);
 }
@@ -63,7 +64,10 @@ public sealed class HttpEndpoint : Capability<IHttpEndpointClient>
     public const int CapabilityVersion = 1;
     public static readonly string CapabilityKey = KeyOf(CapabilityId, CapabilityVersion);
 
-    /// <summary>The receiver drops repeated deliveries with the same <c>Tessra-Delivery</c> header, so retrying is safe.</summary>
+    /// <summary>
+    /// The user says the receiver drops repeated deliveries with the same <c>Tessra-Delivery</c> header. Tessra can't
+    /// check it: the guarantee is the receiver's, and Tessra only relies on it to retry.
+    /// </summary>
     public const string Deduplicates = "deduplicates";
 
     public override string Id => CapabilityId;
@@ -73,7 +77,7 @@ public sealed class HttpEndpoint : Capability<IHttpEndpointClient>
     public override string Name => "HTTP endpoints";
 
     public override IReadOnlyList<CapabilityFeature> Features =>
-        [new(Deduplicates, "Deduplicates deliveries", "Repeated requests with the same Tessra-Delivery header are ignored, so failed deliveries can be retried.")];
+        [new(Deduplicates, "Deduplicates deliveries", "The receiver is set up to ignore requests whose Tessra-Delivery header it has already seen, so failed deliveries can be retried.")];
 
     public override bool CanSendTest => true;
 

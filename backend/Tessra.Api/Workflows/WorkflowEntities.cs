@@ -134,7 +134,7 @@ public sealed class WorkflowStepRun
     public DateTime? CompletedAt { get; set; }
     /// <summary>When the current attempt began an outside change. A failure after it may have made the change.</summary>
     public DateTime? ExternalStartedAt { get; set; }
-    /// <summary>The outside change carries the idempotency key and the receiver deduplicates it, so retrying is safe.</summary>
+    /// <summary>The outside change carries the idempotency key and the receiver is configured to drop repeats, so Tessra retries it.</summary>
     public bool ExternalKeyed { get; set; }
 }
 
