@@ -65,7 +65,7 @@ public static partial class SearchIndex
         }
         var ids = fileIds.ToList();
         var rows = await db.Database.SqlQuery<SnippetRow>($"""
-            SELECT "FileId", "AttachmentId", snippet("AttachmentSearch", 2, char(1), char(2), '…', 16) AS "Snippet"
+            SELECT "FileId", "AttachmentId", snippet("AttachmentSearch", 2, char(1), char(2), '…', 8) AS "Snippet"
             FROM "AttachmentSearch" WHERE "AttachmentSearch" MATCH {match} ORDER BY rank
             """)
             .Where(r => ids.Contains(r.FileId))
