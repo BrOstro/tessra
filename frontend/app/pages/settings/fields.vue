@@ -122,6 +122,10 @@ watch(type, () => { incompatible.value = null })
 <template>
   <section class="space-y-4">
     <AppSectionHeader :title="t('fields.title')" :description="t('fields.intro')">
+      <template #description>
+        {{ t('fields.intro') }}
+        <AppDocsLink path="/library/fields" />
+      </template>
       <UButton icon="i-lucide-plus" data-testid="new-field" @click="startCreate">
         {{ t('fields.new') }}
       </UButton>
