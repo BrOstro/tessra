@@ -26,7 +26,7 @@ const colors: Record<AiSupport, string> = { supported: 'text-success', unsupport
 
 <template>
   <div class="space-y-1.5" data-testid="ai-model">
-    <AiModelPicker :id="id" v-model="value" :connection-id="connection" inherit :disabled="ctx?.readonly" />
+    <AiModelPicker :id="id" v-model="value" :connection-id="connection" :kind="needs?.kind" inherit :disabled="ctx?.readonly" />
     <ul v-if="checks.length" class="space-y-0.5 text-meta" data-testid="ai-model-checks">
       <li v-for="c in checks" :key="c.key" class="flex items-start gap-1.5" :data-support="c.support">
         <UIcon :name="icons[c.support]" class="size-3.5 shrink-0 mt-0.5" :class="colors[c.support]" />

@@ -53,14 +53,56 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = TemperaturePlaceholder), Advanced, Range(0.0, 2.0)] double? Temperature = null,
         [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = MaxOutputPlaceholder), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
         [property: Setting("Max input characters", Help = MaxInputHelp, Placeholder = MaxInputPlaceholder), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
-        [property: Setting("Every model takes a schema", Help = "Servers such as Ollama, LM Studio and vLLM hold any model's answers to a JSON Schema. Turn this off if yours rejects structured output."), Advanced] bool AnyModelStructuredOutput = false)
+        [property: Setting("Every model takes a schema", Help = "Servers such as Ollama, LM Studio and vLLM hold any model's answers to a JSON Schema. Turn this off if yours rejects structured output."), Advanced] bool AnyModelStructuredOutput = false,
+        [property: Setting("Decision models", Help = "Whether the service also answers typed questions with decision models, and through which API."), Advanced,
+            Choice(AiDecisionApi.None, "Not offered"),
+            Choice(AiDecisionApi.OpenAi, "OpenAI decisions API", Help = "POST /decisions, as OpenAI and Vercel AI Gateway serve it."),
+            Choice(AiDecisionApi.SystemOne, "System One API", Help = "POST /systemone, as TypeSafe, OpenRouter and llama.cpp serve it. Text only.")] AiDecisionApi Decisions = AiDecisionApi.None,
+        [property: Setting("Default decision model", Help = "Used by steps that ask a decision model without choosing one.", Placeholder = ModelPlaceholder), Advanced, MaxLength(200), Editor(EditorAttribute.AiDecisionModel)] string? DefaultDecisionModel = null)
         : IAiConnectionSettings;
 
     public override string Id => TypeId;
     public override string Name => "OpenAI-compatible API";
     public override string Description => "Any service with an OpenAI-compatible chat API, such as Ollama, LM Studio, vLLM, OpenAI, OpenRouter, Groq, Azure OpenAI or Vercel AI Gateway.";
     public override IReadOnlyList<ProvidedCapability> Provides =>
-        [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList])];
+    [
+        new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList]),
+        new(AiDecide.CapabilityId, AiDecide.CapabilityVersion, [AiDecide.Images]),
+    ];
+
+    /// <summary>Your settings at version 2 name the decision API. Earlier connections of services that offer one get it.</summary>
+    public override int SettingsVersion => 2;
+
+    public override JsonObject? MigrateSettings(int fromVersion, JsonObject settings)
+    {
+        if (fromVersion < 2 && settings["baseUrl"] is JsonValue url && url.TryGetValue<string>(out var address) && DecisionsAt(address) is { } api)
+        {
+            settings["decisions"] = api;
+        }
+        return settings;
+    }
+
+    protected override IReadOnlyDictionary<string, IReadOnlyList<string>> FeaturesOf(Settings settings)
+    {
+        var features = new Dictionary<string, IReadOnlyList<string>> { [AiChat.CapabilityKey] = Provides[0].Features! };
+        switch (settings.Decisions)
+        {
+            case AiDecisionApi.OpenAi:
+                features[AiDecide.CapabilityKey] = [AiDecide.Images];
+                break;
+            case AiDecisionApi.SystemOne:
+                features[AiDecide.CapabilityKey] = [];
+                break;
+        }
+        return features;
+    }
+
+    /// <summary>The decision API of a known hosted service, by its address.</summary>
+    internal static string? DecisionsAt(string address) =>
+        !Uri.TryCreate(address, UriKind.Absolute, out var uri) ? null
+        : uri.Host.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("ai-gateway.vercel.sh", StringComparison.OrdinalIgnoreCase) ? "open-ai"
+        : uri.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase) ? "system-one"
+        : null;
 
     public override string Category => ConnectionCategories.CustomAi;
 
@@ -69,11 +111,12 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         Preset("ollama", "Ollama", "Models running on your own machine. Recommended for keeping files private.", "http://localhost:11434/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama"),
         Preset("lm-studio", "LM Studio", "Models served by LM Studio on your own machine.", "http://localhost:1234/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true),
         Preset("vllm", "vLLM", "Models served by vLLM on your own server.", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, ConnectionCategories.CustomAi, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
-        Preset("openai", "OpenAI", "GPT models through the OpenAI API.", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt"]),
+        Preset("openai", "OpenAI", "GPT models through the OpenAI API.", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt", "decision models"], decisions: "open-ai", decisionModel: "gpt-6-luna"),
         Preset("groq", "Groq", "Open models on Groq's fast hosted service.", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
         Preset("azure-openai", "Azure OpenAI", "Models deployed in your Azure OpenAI resource. Use deployment names as models.", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"]),
-        Preset("openrouter", "OpenRouter", "One key for models from many providers.", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways"),
-        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for models from many providers, routed by Vercel.", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways"),
+        Preset("openrouter", "OpenRouter", "One key for models from many providers.", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways", decisions: "system-one"),
+        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for models from many providers, routed by Vercel.", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways", decisions: "open-ai", decisionModel: "openai/gpt-6-luna-decisions"),
+        Preset("llama-cpp", "llama.cpp", "Decision and language models served by llama-server on your own machine.", "http://localhost:8080/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-lucide-server", "https://github.com/ggml-org/llama.cpp/tree/master/tools/server", anySchema: true, docs: "llama-cpp", keywords: ["llama-server", "gguf", "decision models", "kev"], decisions: "system-one"),
         new("custom", "OpenAI-compatible API", "Any other service with an OpenAI-compatible chat API.", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
         {
             DocsPath = Docs(),
@@ -87,12 +130,20 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     private static ConnectionPreset Preset(
         string id, string name, string description, string url, ConnectionHosting hosting, string category, string logo, string setupUrl,
-        bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null)
+        bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null, string? decisions = null, string? decisionModel = null)
     {
         var settings = new JsonObject { ["baseUrl"] = url };
         if (anySchema)
         {
             settings["anyModelStructuredOutput"] = true;
+        }
+        if (decisions is not null)
+        {
+            settings["decisions"] = decisions;
+        }
+        if (decisionModel is not null)
+        {
+            settings["defaultDecisionModel"] = decisionModel;
         }
         var icon = hosting is ConnectionHosting.Local or ConnectionHosting.SelfHosted ? "i-lucide-server" : "i-lucide-cloud";
         return new ConnectionPreset(id, name, description, icon, settings, hosting)
@@ -103,6 +154,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
             SetupUrl = setupUrl,
             Keywords = keywords ?? [],
             Advanced = hosting is ConnectionHosting.Local ? ["apiKey"] : fixedAddress ? ["baseUrl"] : [],
+            Primary = decisions is null ? [] : ["defaultDecisionModel"],
             Required = hosting is ConnectionHosting.Hosted or ConnectionHosting.Gateway ? ["apiKey"] : [],
         };
     }

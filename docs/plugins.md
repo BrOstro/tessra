@@ -115,12 +115,13 @@ public sealed class UpperExecutor : INodeExecutor<UpperNode.Settings>
   - `[VisibleWhen("other", value)]` shows the setting only while another setting has that value. A hidden setting keeps its value.
   - `Setting(..., Placeholder = "...")` fills the empty input, such as *Keep the content's name*; prefer it to help text that explains an empty value. `[PlaceholderWhen("other", value, "...")]` swaps it while another setting has a value.
   - `[Choice(value, "Label", Help = "...")]`, once per value, shows a boolean or enum as labeled options. `WorkflowKind` offers an option only in that kind of workflow; a setting left with one option is hidden.
-  - `[Editor(EditorAttribute.Tags, With = ["tagNames"])]` picks a specialized editor and lets it edit other settings too. Tessra has `tags`, `ai-model`, `ai-image`, `ai-categories` (a list of `id`, `label`, `description` items: ids are made from names and kept on rename), `ai-values` (a list of `key`, `type`, `description`, `required` items, with a custom field picker and an output preview) and `structured-output`; an editor Tessra doesn't know falls back to the default for the setting's type.
+  - `[Editor(EditorAttribute.Tags, With = ["tagNames"])]` picks a specialized editor and lets it edit other settings too. Tessra has `tags`, `ai-model`, `ai-decision-model` (a connection's default decision model), `ai-image`, `ai-categories` (a list of `id`, `label`, `description` items: ids are made from names and kept on rename), `ai-values` (a list of `key`, `type`, `description`, `required` items, with a custom field picker and an output preview) and `structured-output`; an editor Tessra doesn't know falls back to the default for the setting's type.
   - `NodeOutput(name, type, Label: "...", Description: "...")` describes an output in the Outputs section.
   - `Surface` picks where the step is configured: `Inline` (the default) in the inspector only, `Both` in the inspector with a **Configure step** button that opens a larger editor, or `Expanded`, where the inspector shows section summaries and editing happens in the larger editor. Both surfaces edit the same draft. Use `Both` for steps with list editors or many sections.
   - `Guide` (`new NodeGuide(does, reads, returns)`) explains in plain words what the step does, what it reads and what it returns, at the top of the larger editor. The note on where data goes comes from the step's connection and `DataTransmitted`, not from the guide.
 
   Registration fails when a hint names a group the node doesn't declare or a setting it doesn't have. `SaveFileNode` and `NotifyNode` in `backend/plugins/Tessra.Plugins.Core` use most of them; `AiNodeDescriptor` in `backend/plugins/Tessra.Plugins.Ai` shows `Surface`, `Guide` and the AI groups.
+- **Start new steps with other settings.** `InitialSettings` are the settings a step added in the editor starts with. Use them to change what new steps choose without changing saved steps, which keep the record's defaults for settings they don't store. AI classify starts new steps on decision models this way, while saved steps keep language models.
 - **Help people find the node.** `Description` is shown in the step browser under the name. Override `Aliases` with other names people may search for and `Keywords` with extra search terms; neither is shown. Tessra's own nodes keep these in `frontend/i18n/locales/en.json` (`automationNodes.<id>.aliases` and `.keywords`), which take precedence. Steps from plugins whose id doesn't start with `tessra.` show the plugin id in the picker.
 - **`[Editor]` picks a special control** for a setting the editor would otherwise show as plain text. `[Editor(EditorAttribute.AiModel)]` on a `string?` shows the AI model picker, which reads the connection from the step's `ai.chat@1` connection setting; null or empty means the connection's default model. The schema carries it as `x-editor`.
 - **Raise `Version`** when settings, outputs or ports change in a way saved workflows can't use. Old revisions keep the version they pinned.
@@ -135,7 +136,7 @@ A connection is an outside service a user sets up once (a webhook, a Discord cha
 
 ### Capabilities
 
-A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`), `http@1` (feature `deduplicates`) and `ai.chat@1` (see [AI chat](#ai-chat)) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
+A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`), `http@1` (feature `deduplicates`), `ai.chat@1` (see [AI chat](#ai-chat)) and `ai.decide@1` (see [AI decisions](#ai-decisions)) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
 
 - A breaking change to the client interface is a new version, registered next to the old one. Nodes and connection types move over independently.
 - Startup fails when two capabilities share a key or a client interface, a client type isn't an interface, a feature id repeats or isn't lowercase, a connection type provides a capability twice or provides one (or a feature) that isn't registered, or a node's `[Connection]` setting asks for a capability or feature nobody registered.
@@ -211,6 +212,7 @@ public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settin
   }
   ```
 
+- **Capabilities that depend on settings.** A connection offers a capability its type provides only while `FeaturesOf(settings)` includes its key. Leave the key out when the settings say the service lacks it, as the OpenAI-compatible type offers `ai.decide@1` only when **Decision models** names an API. Steps, the editor and the add-connection dialog all follow what each connection, or preset, offers. Stored connections get new keys when their settings are saved or migrated, so raise `SettingsVersion` when a change affects which capabilities existing connections offer.
 - **Presets** fill in settings for a known service. Override `Presets` with `ConnectionPreset(id, name, description, icon, settings, hosting) { DocsPath = "/..." }`; the dialog offers them when the type is chosen, and the connection stores the preset id. Settings may only name the type's own settings and never a secret; ids are lowercase and unique within the type. `ConnectionHosting` (`Local`, `SelfHosted`, `Hosted`, `Gateway`) is informational only: the dialog shows it next to the connection's real address, and nothing in Tessra relies on it.
 
 ### AI chat
@@ -234,6 +236,25 @@ public interface IAiChatClient
 - A type without a model list (`model-list` not provided) still works: users type model names.
 
 `backend/plugins/Tessra.Plugins.Ai` has three complete adapters (OpenAI-compatible, Anthropic, Gemini) and the classify and extract nodes.
+
+### AI decisions
+
+`ai.decide@1` (`AiDecide`) asks a decision model typed questions and returns probabilities instead of text. Its one feature is `images`.
+
+```csharp
+public interface IAiDecisionClient
+{
+    AiDefaults Defaults { get; }                               // the connection's default decision model, with its revision
+    IReadOnlyList<AiModelFeature> Infer(string model);
+    Task<AiDecisionResponse> DecideAsync(AiDecisionRequest request, CancellationToken ct);
+}
+```
+
+- **Questions** are `AiQuestion.Predicate` (yes or no), `AiQuestion.Choice` (1 to 255 `AiOption`s) and `AiQuestion.Score` (2 to 10 ordered levels, lowest first), each with a unique name and instructions. **Answers** are `AiAnswer.Predicate` (the probability of yes), `AiAnswer.Choice` (the most likely value, the model's confidence and each option's probability), `AiAnswer.Score` (the probability-weighted level from 0, and each level's probability by label) or `AiAnswer.Refusal`. Confidence and probabilities are null when the model doesn't report them.
+- **One `DecideAsync` is one request.** Never retry, fall back to another model, or turn on a gateway's own fallbacks. Reserve tokens with `AiTokens.Estimate(body, input, 64)` and settle with the provider's counts.
+- **Wire formats.** Two are in use, both in `AiDecisionWire`: OpenAI's (`input` parts and a `questions` array: OpenAI and Vercel AI Gateway at `/decisions`) and TypeSafe's System One (`state` and a `questions` object with `noul`, `choice` and `score`: OpenRouter, TypeSafe and llama.cpp at `/systemone`, and Cloudflare's own `/ai/run`). System One has no common way to send images, so the OpenAI-compatible type doesn't offer `images` with it.
+- **Model lists.** `AiModel.Kind` says what a listed model does (`Language`, `Decision`, `Extraction` or `Other`) when the provider says: Vercel's `type`, OpenRouter's output modalities. The picker lists models of the step's kind and those of unknown kind. Steps fail with `ai_model_wrong_kind` before sending when the list says the chosen model is of another kind.
+- `AiRunner.StartDecisionAsync` resolves the client, model, features and input limits for a node; `AiDecisionSession.DecideAsync` checks every answer against its question.
 
 ### Lifetimes and ownership
 
@@ -265,7 +286,7 @@ The engine then decides: an `Uncertain` outcome after an outside change began, o
 [property: Setting("Connection"), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection
 ```
 
-`[Connection(capability, version) { Features = [...] }]` filters the editor's picker and makes validation report `connection_unavailable`, `connection_wrong_capability` and `connection_missing_feature`. Override `ConnectionFeaturesFor(setting, settings)` when the settings decide a feature, as Send notification asks for `attachments` only when a file is attached. In the executor, `await step.Connections.GetAsync<INotifyClient>(s.Connection, ct)` returns the client after checking the owner, the capability the setting declares, and the features again; asking for another capability's client is an error.
+`[Connection(capability, version) { Features = [...] }]` filters the editor's picker and makes validation report `connection_unavailable`, `connection_wrong_capability` and `connection_missing_feature`. When another setting decides which capability the step uses, add `[ConnectionWhen("other", value, capability, version)]` once per alternative: the first whose setting has that value applies, otherwise `[Connection]` does, as AI classify asks for `ai.decide@1` unless its method is `language`. The editor, validation and the step all use the capability the settings pick, so the executor asks only for that client. Override `ConnectionFeaturesFor(setting, settings)` when the settings decide a feature, as Send notification asks for `attachments` only when a file is attached. In the executor, `await step.Connections.GetAsync<INotifyClient>(s.Connection, ct)` returns the client after checking the owner, the capability the setting declares, and the features again; asking for another capability's client is an error.
 
 Nodes that change something outside declare `ExternalMutation = true`, and nodes that send content out for processing declare a `DataTransmitted` other than `None`. Tests skip such nodes and return typed placeholders unless the user turns on the matching switch.
 
