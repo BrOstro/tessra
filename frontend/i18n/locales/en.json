@@ -3055,6 +3055,9 @@
                 },
                 "cloudflare": {
                   "label": "Cloudflare Workers AI"
+                },
+                "open-router": {
+                  "label": "OpenRouter decisions"
                 }
               }
             },
