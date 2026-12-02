@@ -49,9 +49,12 @@ public sealed class AiWorkflowTests : IAsyncLifetime
             switch (ctx.Request.Path.Value)
             {
                 case "/v1/models" when ctx.Request.Query["output_modalities"] == "decisions":
-                    await ctx.Response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonArray(
+                    await ctx.Response.WriteAsJsonAsync(new JsonObject
+                    {
+                        ["data"] = new JsonArray(
                         new JsonObject { ["id"] = "typesafe/jev-1.14", ["endpoints"] = new JsonArray("/api/alpha/decisions"), ["architecture"] = new JsonObject { ["input_modalities"] = new JsonArray("text"), ["output_modalities"] = new JsonArray("decisions") } },
-                        new JsonObject { ["id"] = "cloudflare/clairic", ["endpoints"] = new JsonArray("/api/alpha/extractions"), ["architecture"] = new JsonObject { ["input_modalities"] = new JsonArray("text", "image"), ["output_modalities"] = new JsonArray("decisions") } }) });
+                        new JsonObject { ["id"] = "cloudflare/clairic", ["endpoints"] = new JsonArray("/api/alpha/extractions"), ["architecture"] = new JsonObject { ["input_modalities"] = new JsonArray("text", "image"), ["output_modalities"] = new JsonArray("decisions") } })
+                    });
                     return;
                 case "/v1/models" when ctx.Request.Query["endpoints"] == "/api/alpha/extractions":
                     ctx.Response.StatusCode = 500;
