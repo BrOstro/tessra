@@ -95,6 +95,7 @@ public static partial class ApiReference
         ("/api/v1/quarantine", "Quarantine"),
         ("/api/v1/connection", "Connections"),
         ("/api/v1/imports", "Imports"),
+        ("/api/v1/events", "Live updates"),
         ("/api/v1/auth/login/two-factor", "Two-factor and passkeys"),
         ("/api/v1/auth/passkey", "Two-factor and passkeys"),
         ("/api/v1/account/", "Two-factor and passkeys"),
@@ -113,7 +114,7 @@ public static partial class ApiReference
     private static readonly string[] TagOrder =
     [
         "Uploads", "Files", "Folders", "Tags", "Fields", "Attachments", "Shares", "Trash", "Workflows", "Workflow runs", "Quarantine",
-        "Connections", "Imports", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "Users", "Instance", "Other",
+        "Connections", "Imports", "Live updates", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "Users", "Instance", "Other",
     ];
 
     public static IServiceCollection AddAvenvailApiReference(this IServiceCollection services) =>
