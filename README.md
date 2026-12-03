@@ -4,7 +4,7 @@
 
 Avenvail is an open-source, self-hosted file hosting, sharing and automation platform. ShareX is its first-class client. **Status: working toward 0.1. Not for real use yet.** See [`PROJECT.md`](PROJECT.md) for the specification and [`docs/spike-0.0.md`](docs/spike-0.0.md) for what the spike proved.
 
-Documentation: [docs.avenvail.dev](https://docs.avenvail.dev). Avenvail was called Tessra before 0.7.0.
+Documentation: [docs.avenvail.dev](https://docs.avenvail.dev).
 
 ## Layout
 
