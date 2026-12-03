@@ -923,7 +923,10 @@ const countLine = computed(() => {
 	].filter(Boolean).join(' · ')
 })
 
-const uploads = useUploads(() => { load(); refreshFolders().catch(() => {}) })
+const uploads = useUploads(() => {
+	load()
+	refreshFolders().catch(() => {})
+})
 const processing = computed(() => filtered.value
 	? []
 	: uploads.jobs.value.filter(j => (j.status === 'queued' || j.status === 'uploading') && uploads.folderOf(j.id) === folderId.value))

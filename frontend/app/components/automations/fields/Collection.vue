@@ -12,7 +12,7 @@
 							:name="key"
 							:names="[...names, key]"
 							:path="pointer(pointer(path, i), key)"
-							:required="required.has(key)"
+							:required="requiredKeys.has(key)"
 							:siblings="row"
 							hide-label
 							compact
@@ -30,7 +30,7 @@
 					:name="key"
 					:names="[...names, key]"
 					:path="pointer(pointer(path, i), key)"
-					:required="required.has(key)"
+					:required="requiredKeys.has(key)"
 					:siblings="row"
 					compact
 					@update:model-value="updateRow(i, key, $event)"
@@ -55,7 +55,7 @@
 							:name="key"
 							:names="[...names, key]"
 							:path="pointer(pointer(path, i), key)"
-							:required="required.has(key)"
+							:required="requiredKeys.has(key)"
 							:siblings="row"
 							compact
 							@update:model-value="updateRow(i, key, $event)"
@@ -83,7 +83,7 @@ const leading = computed(() => props.inline ? main.value.filter(([, s]) => (s['x
 const rest = computed(() => main.value.filter(entry => !leading.value.includes(entry)))
 const catalogue = useWorkflowNodes()
 const advanced = computed(() => entries.value.filter(([, s]) => s['x-advanced']))
-const required = computed(() => new Set(itemSchema.value?.required ?? []))
+const requiredKeys = computed(() => new Set(itemSchema.value?.required ?? []))
 const expanded = ref(new Set<number>())
 
 function updateRow(index: number, key: string, value: unknown) {

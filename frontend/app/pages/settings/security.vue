@@ -13,7 +13,7 @@
 				<p class="text-muted text-pretty">
 					{{ methods && !methods.hasPassword ? t('security.setPasswordIntro') : t('password.intro') }}
 				</p>
-				<input type="text" name="username" autocomplete="username" :value="useState<Me | null>('me').value?.name" hidden>
+				<input type="text" name="username" autocomplete="username" :value="me?.name" hidden>
 				<UFormField v-if="methods?.hasPassword" :label="t('password.current')" name="currentPassword">
 					<UInput v-model="currentPassword" type="password" autocomplete="current-password" required class="w-full" />
 				</UFormField>
@@ -76,6 +76,7 @@ const { t } = useI18n()
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
+const me = useState<Me | null>('me')
 
 const { data: methods, refresh } = await useAsyncData('sign-in-methods', () => api<SignInMethods>('/api/v1/auth/methods'))
 

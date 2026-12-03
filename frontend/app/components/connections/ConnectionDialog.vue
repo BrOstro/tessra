@@ -352,8 +352,6 @@ function back() {
 	issues.value = []
 }
 
-const original = computed(() => JSON.stringify(props.connection ? settingsOf(props.connection) : null))
-
 function settingsOf(c: ConnectionItem) {
 	return Object.fromEntries(Object.entries(c.settings).filter(([, v]) => !isSecretValue(v)))
 }

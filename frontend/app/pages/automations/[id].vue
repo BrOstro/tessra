@@ -445,7 +445,10 @@ function moved() {
 function schedule() {
 	saveState.value = 'saving'
 	if (saveTimer) clearTimeout(saveTimer)
-	saveTimer = setTimeout(() => { saveTimer = null; pending = save() }, 500)
+	saveTimer = setTimeout(() => {
+		saveTimer = null
+		pending = save()
+	}, 500)
 }
 
 async function save() {

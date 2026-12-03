@@ -131,6 +131,7 @@ export function safeHref(href: string) {
 	const value = href.trim()
 	if (!value) return false
 	if (value.startsWith('{{')) return true
+	// eslint-disable-next-line no-control-regex
 	const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(value.replace(/[\u0000- ]/g, ''))?.[1]?.toLowerCase()
 	return !!scheme && allowedSchemes.includes(scheme)
 }

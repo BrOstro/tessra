@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ id?: string, placeholder?: string, disabled?: boolean, size?: 'sm' | 'md' }>()
+defineProps<{ id?: string, placeholder?: string, disabled?: boolean, size?: 'sm' | 'md' }>()
 const model = defineModel<string>({ default: '' })
 const { t } = useI18n()
 

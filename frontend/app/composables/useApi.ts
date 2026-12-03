@@ -306,7 +306,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 			}
 			catch (e) {
 				if (!(e instanceof RetryableUploadError)) throw e
-				if (++failures > maxFailures) throw new Error(i18n().t('errors.uploadNetwork'))
+				if (++failures > maxFailures) throw new Error(i18n().t('errors.uploadNetwork'), { cause: e })
 				onPhase('reconnecting')
 				await waitOnline()
 				await sleep(Math.min(1000 * 2 ** (failures - 1), 15_000))
