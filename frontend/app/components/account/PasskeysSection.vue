@@ -1,5 +1,5 @@
 <script setup lang="ts">
-interface Passkey { id: string, name: string, createdAt: string, backedUp: boolean }
+type Passkey = Schema<'PasskeyItem'>
 
 const { t } = useI18n()
 const toast = useToast()

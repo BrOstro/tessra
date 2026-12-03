@@ -1,10 +1,8 @@
 <script setup lang="ts">
-interface Status { enabled: boolean, recoveryCodesLeft: number, available: boolean }
-
 const { t } = useI18n()
 const toast = useToast()
 
-const { data: status, refresh } = await useAsyncData('two-factor', () => api<Status>('/api/v1/account/two-factor'))
+const { data: status, refresh } = await useAsyncData('two-factor', () => api<Schema<'TwoFactorStatus'>>('/api/v1/account/two-factor'))
 
 const setup = ref<{ sharedKey: string, uri: string } | null>(null)
 const setupOpen = ref(false)

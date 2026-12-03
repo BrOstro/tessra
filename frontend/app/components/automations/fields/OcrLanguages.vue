@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { FieldContext } from '../SettingField.vue'
 
-interface OcrLanguages { languages: { code: string, name: string }[], defaultLanguages: string[] }
-
 const props = defineProps<{ id?: string, siblings: Record<string, unknown> }>()
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext> | null>('workflow-field', null)
@@ -11,7 +9,7 @@ const { t } = useI18n()
 const connectionId = computed(() => (props.siblings.connection as { id?: string } | undefined)?.id)
 const { data, status, error } = useAsyncData(
   () => `ocr-languages-${connectionId.value ?? 'none'}`,
-  () => connectionId.value ? api<OcrLanguages>(`/api/v1/connections/${connectionId.value}/ocr/languages`) : Promise.resolve(null),
+  () => connectionId.value ? api<Schema<'LanguagesResponse'>>(`/api/v1/connections/${connectionId.value}/ocr/languages`) : Promise.resolve(null),
   { watch: [connectionId], server: false },
 )
 

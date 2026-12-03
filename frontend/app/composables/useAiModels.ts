@@ -1,52 +1,14 @@
-export type AiFeatureSource = 'provider' | 'inferred' | 'tested' | 'user' | 'unknown' | 'connection'
-
-export interface AiFeatureState {
-  supported: boolean | null
-  source: AiFeatureSource
-  checkedAt: string | null
-}
-
-export interface AiModelItem {
-  id: string
-  name: string | null
-  listed: boolean
-  contextTokens: number | null
-  maxOutputTokens: number | null
-  kind: AiModelKind | null
-  features: Record<string, AiFeatureState>
-}
-
-export type AiModelKind = 'language' | 'decision' | 'extraction' | 'other'
+export type AiFeatureState = Schema<'AiFeatureItem'>
+export type AiFeatureSource = AiFeatureState['source']
+export type AiModelItem = Schema<'AiModelItem'>
+export type AiModelKind = Schema<'AiModelKind'>
+export type AiCatalog = Schema<'AiCatalogItem'>
+export type AiCheck = Schema<'AiCheckItem'>
+export type AiInheritingWorkflow = Schema<'InheritingItem'>
 
 /** Whether a model can serve requests of this kind. A model of unknown kind may. */
 export function fitsKind(item: Pick<AiModelItem, 'kind'>, kind: AiModelKind) {
   return !item.kind || item.kind === kind
-}
-
-export interface AiCatalog {
-  defaultModel: string | null
-  defaultDecisionModel: string | null
-  defaultExtractionModel: string | null
-  canList: boolean
-  fetchedAt: string | null
-  error: string | null
-  errorAt: string | null
-  stale: boolean
-  connectionFeatures: string[]
-  models: AiModelItem[]
-}
-
-export interface AiCheck {
-  feature: string
-  supported: boolean | null
-  message: string | null
-}
-
-export interface AiInheritingWorkflow {
-  workflowId: string
-  name: string
-  published: boolean
-  steps: string[]
 }
 
 export const aiModelFeatures = ['images', 'structured-output', 'json-mode', 'temperature'] as const
