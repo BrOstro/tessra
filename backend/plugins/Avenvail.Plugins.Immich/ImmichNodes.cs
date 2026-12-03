@@ -91,7 +91,7 @@ public sealed class AddToImmichAlbumNode : NodeDescriptor<AddToImmichAlbumNode.S
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose an Immich connection"), Required, Connection(ImmichPhotos.CapabilityId, ImmichPhotos.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Asset ID", Help = "Usually Upload to Immich › Asset ID."), Required, Bindable, MaxLength(100)] string AssetId,
+        [property: Setting("Asset ID", Help = "Usually Upload to Immich › Asset ID. A UUID, like the end of a photo's address in Immich."), Required, Bindable, MaxLength(100)] string AssetId,
         [property: Setting("Album", Help = "An album name, matched ignoring case, such as a category from AI classify."), Required, Bindable, Summary, MaxLength(200)] string Album,
         [property: Setting("Create the album if it's missing")] bool CreateAlbum = true);
 
@@ -126,9 +126,14 @@ public sealed class AddToImmichAlbumExecutor : INodeExecutor<AddToImmichAlbumNod
         {
             throw new NodeException("input_null", "The asset ID and album can't be empty.");
         }
+        var assetId = s.AssetId.Trim();
+        if (!Guid.TryParse(assetId, out _))
+        {
+            throw new NodeException("immich_asset_invalid", $"“{assetId}” isn't an Immich asset ID. Use Upload to Immich › Asset ID, or copy the ID from the photo's address in Immich.");
+        }
         var client = await step.Connections.GetAsync<IImmichClient>(s.Connection, ct);
         await step.BeginExternalAsync(ct, keyed: !s.CreateAlbum);
-        var result = await client.AddToAlbumAsync(s.AssetId.Trim(), album, s.CreateAlbum, ct);
+        var result = await client.AddToAlbumAsync(assetId, album, s.CreateAlbum, ct);
         return NodeResult.Next(new { albumId = result.Id, created = result.Created });
     }
 }

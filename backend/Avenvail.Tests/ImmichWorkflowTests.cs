@@ -153,7 +153,12 @@ public sealed partial class AiWorkflowTests
         Assert.False(Outputs(run).GetProperty("created").GetBoolean());
         Assert.Single(_immichAlbums["a1"].Assets);
 
-        var missing = await RunAsync(connection, new { connection = new { id = connection }, assetId = "x", album = "Nowhere", createAlbum = false }, "avenvail.immich.add-to-album@1");
+        var missing = await RunAsync(connection, new { connection = new { id = connection }, assetId = Guid.NewGuid().ToString(), album = "Nowhere", createAlbum = false }, "avenvail.immich.add-to-album@1");
         Assert.Equal("immich_album_not_found", Step(missing).GetProperty("errorCode").GetString());
+
+        var calls = _immich!.Requests.Count;
+        var invalid = await RunAsync(connection, new { connection = new { id = connection }, assetId = "trash", album = "Holidays" }, "avenvail.immich.add-to-album@1");
+        Assert.Equal("immich_asset_invalid", Step(invalid).GetProperty("errorCode").GetString());
+        Assert.Equal(calls, _immich.Requests.Count);
     }
 }
