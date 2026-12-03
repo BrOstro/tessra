@@ -1,10 +1,12 @@
+import type * as Api from '~/api/generated'
+
 /** Client side of the search syntax in docs/adr/0014-search-syntax.md. Parsing happens on the server; this only writes queries. */
 
 export type SearchOp = NonNullable<SearchPart['op']>
 
-export type SearchProblem = Schema<'SearchProblem'>
-export type SearchPart = Schema<'SearchPart'>
-export type SearchQueryResult = Schema<'SearchQueryResult'>
+export type SearchProblem = Api.SearchProblem
+export type SearchPart = Api.SearchPart
+export type SearchQueryResult = Api.SearchQueryResult
 
 /** A filter to write into the query. */
 export interface SearchFilter {

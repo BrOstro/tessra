@@ -1,5 +1,7 @@
-export type BulkItem = Schema<'BulkItem'>
-export type BulkResult = Schema<'BulkResult'>
+import type * as Api from '~/api/generated'
+
+export type BulkItem = Api.BulkItem
+export type BulkResult = Api.BulkResult
 
 type Toast = ReturnType<typeof useToast>
 type Translate = ReturnType<typeof useI18n>['t']

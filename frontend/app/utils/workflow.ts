@@ -1,11 +1,12 @@
 import type { StatusStyle } from './status'
-import type { FieldDefinition, FieldType, Refine, Schema } from '../composables/useApi'
+import type * as Api from '~/api/generated'
+import type { FieldDefinition, FieldType, Refine } from '../composables/useApi'
 
 export type TextFormat = 'plain' | 'markdown' | 'json'
 
-export type ValueType = Schema<'WorkflowType'>
-export type RunState = Schema<'WorkflowRunItem'>['state']
-export type StepState = Schema<'StepItem'>['state']
+export type ValueType = Api.WorkflowType
+export type RunState = Api.WorkflowRunItem['state']
+export type StepState = Api.StepItem['state']
 
 export interface SettingSchema {
   'type'?: string
@@ -79,24 +80,24 @@ export interface WorkflowLayout {
 }
 
 /** An output as a validated draft reports it, or as its step declares it with a label and description. */
-export type NodeOutput = Schema<'OutputItem'> & Partial<Schema<'NodeOutput'>>
-export type SettingGroup = Schema<'SettingGroup'>
-export type NodeItem = Refine<Schema<'NodeItem'>, { settings: ObjectSchema }>
-export type ValidationIssue = Schema<'ValidationIssue'>
-export type StepShape = Schema<'ShapeItem'>
-export type ValidationResponse = Schema<'ValidationResponse'>
-export type WorkflowItem = Schema<'WorkflowItem'>
-export type WorkflowDetail = Refine<Schema<'WorkflowDetail'>, { draft: WorkflowDefinition, published: WorkflowDefinition | null, layout: WorkflowLayout | null }>
-export type TemplateResource = Schema<'ResourceItem'>
+export type NodeOutput = Api.OutputItem & Partial<Api.NodeOutput>
+export type SettingGroup = Api.SettingGroup
+export type NodeItem = Refine<Api.NodeItem, { settings: ObjectSchema }>
+export type ValidationIssue = Api.ValidationIssue
+export type StepShape = Api.ShapeItem
+export type ValidationResponse = Api.ValidationResponse
+export type WorkflowItem = Api.WorkflowItem
+export type WorkflowDetail = Refine<Api.WorkflowDetail, { draft: WorkflowDefinition, published: WorkflowDefinition | null, layout: WorkflowLayout | null }>
+export type TemplateResource = Api.ResourceItem
 export type TemplateResourceType = TemplateResource['type']
-export type TemplateItem = Schema<'TemplateItem'>
-export type RunItem = Schema<'WorkflowRunItem'>
-export type ReservationItem = Schema<'ReservationItem'>
+export type TemplateItem = Api.TemplateItem
+export type RunItem = Api.WorkflowRunItem
+export type ReservationItem = Api.ReservationItem
 export type ReservationState = ReservationItem['state']
-export type QuarantineItem = Schema<'QuarantineItem'>
-export type StepItem = Schema<'StepItem'>
-export type HistoryItem = Schema<'HistoryItem'>
-export type RunDetail = Refine<Schema<'WorkflowRunDetail'>, { definition: WorkflowDefinition }>
+export type QuarantineItem = Api.QuarantineItem
+export type StepItem = Api.StepItem
+export type HistoryItem = Api.HistoryItem
+export type RunDetail = Refine<Api.WorkflowRunDetail, { definition: WorkflowDefinition }>
 
 export const triggerId = 'trigger'
 export const errorPort = 'error'

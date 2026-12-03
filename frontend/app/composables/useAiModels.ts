@@ -1,10 +1,12 @@
-export type AiFeatureState = Schema<'AiFeatureItem'>
+import type * as Api from '~/api/generated'
+
+export type AiFeatureState = Api.AiFeatureItem
 export type AiFeatureSource = AiFeatureState['source']
-export type AiModelItem = Schema<'AiModelItem'>
-export type AiModelKind = Schema<'AiModelKind'>
-export type AiCatalog = Schema<'AiCatalogItem'>
-export type AiCheck = Schema<'AiCheckItem'>
-export type AiInheritingWorkflow = Schema<'InheritingItem'>
+export type AiModelItem = Api.AiModelItem
+export type AiModelKind = Api.AiModelKind
+export type AiCatalog = Api.AiCatalogItem
+export type AiCheck = Api.AiCheckItem
+export type AiInheritingWorkflow = Api.InheritingItem
 
 /** Whether a model can serve requests of this kind. A model of unknown kind may. */
 export function fitsKind(item: Pick<AiModelItem, 'kind'>, kind: AiModelKind) {

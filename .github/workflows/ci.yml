@@ -124,8 +124,9 @@ jobs:
       - name: Check the generated API types
         run: |
           pnpm api:types
-          if ! git diff --exit-code -- app/api/schema.d.ts; then
-            echo "::error file=frontend/app/api/schema.d.ts::The API types are out of date. Run pnpm api:types in frontend/ and commit app/api/schema.d.ts."
+          if [ -n "$(git status --porcelain -- app/api/generated)" ]; then
+            git status --short -- app/api/generated
+            echo "::error::The API types are out of date. Run pnpm api:types in frontend/ and commit app/api/generated."
             exit 1
           fi
       - run: pnpm typecheck

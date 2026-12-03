@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type * as Api from '~/api/generated'
 const { t } = useI18n()
 const toast = useToast()
 
-const { data: status, refresh } = await useAsyncData('two-factor', () => api<Schema<'TwoFactorStatus'>>('/api/v1/account/two-factor'))
+const { data: status, refresh } = await useAsyncData('two-factor', () => api<Api.TwoFactorStatus>('/api/v1/account/two-factor'))
 
 const setup = ref<{ sharedKey: string, uri: string } | null>(null)
 const setupOpen = ref(false)

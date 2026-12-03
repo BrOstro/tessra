@@ -1,5 +1,7 @@
 <script setup lang="ts">
-type Passkey = Schema<'PasskeyItem'>
+import type * as Api from '~/api/generated'
+
+type Passkey = Api.PasskeyItem
 
 const { t } = useI18n()
 const toast = useToast()

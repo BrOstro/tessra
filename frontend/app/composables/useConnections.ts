@@ -1,14 +1,16 @@
-export type CapabilityFeature = Schema<'CapabilityFeature'>
-export type CapabilityItem = Schema<'CapabilityItem'>
-export type ProvidedCapability = Schema<'ProvidedItem'>
-export type ConnectionHosting = Schema<'ConnectionHosting'>
-export type ConnectionPreset = Schema<'PresetItem'>
-export type ConnectionType = Refine<Schema<'TypeItem'>, { settings: ObjectSchema }>
-export type ConnectionUsage = Schema<'UsageItem'>
-export type ConnectionLimits = Schema<'LimitsItem'>
-export type TestStatus = Schema<'TestItem'>['status']
-export type ConnectionTestItem = Refine<Schema<'TestItem'>, { checks: ConnectionCheck[] | null }>
-export type ConnectionItem = Refine<Schema<'ConnectionItem'>, { lastTest: ConnectionTestItem | null }>
+import type * as Api from '~/api/generated'
+
+export type CapabilityFeature = Api.CapabilityFeature
+export type CapabilityItem = Api.CapabilityItem
+export type ProvidedCapability = Api.ProvidedItem
+export type ConnectionHosting = Api.ConnectionHosting
+export type ConnectionPreset = Api.PresetItem
+export type ConnectionType = Refine<Api.TypeItem, { settings: ObjectSchema }>
+export type ConnectionUsage = Api.UsageItem
+export type ConnectionLimits = Api.LimitsItem
+export type TestStatus = Api.TestItem['status']
+export type ConnectionTestItem = Refine<Api.TestItem, { checks: ConnectionCheck[] | null }>
+export type ConnectionItem = Refine<Api.ConnectionItem, { lastTest: ConnectionTestItem | null }>
 
 /** A service people can add, from a connection type or one of its presets. */
 export interface ConnectionService {

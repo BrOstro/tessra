@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type * as Api from '~/api/generated'
 import type { FieldContext } from '../SettingField.vue'
 
 const props = defineProps<{ id?: string, siblings: Record<string, unknown> }>()
@@ -9,7 +10,7 @@ const { t } = useI18n()
 const connectionId = computed(() => (props.siblings.connection as { id?: string } | undefined)?.id)
 const { data, status, error } = useAsyncData(
   () => `ocr-languages-${connectionId.value ?? 'none'}`,
-  () => connectionId.value ? api<Schema<'LanguagesResponse'>>(`/api/v1/connections/${connectionId.value}/ocr/languages`) : Promise.resolve(null),
+  () => connectionId.value ? api<Api.LanguagesResponse>(`/api/v1/connections/${connectionId.value}/ocr/languages`) : Promise.resolve(null),
   { watch: [connectionId], server: false },
 )
 
