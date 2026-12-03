@@ -103,6 +103,24 @@ The Files page offers Best match only while there are words in the search, selec
 2. **Ctrl+K** sends the same `q` for a quick list and adds a **View all results** item, which opens Files on the whole library with the query.
 3. **Full results** are the Files page itself; there's no separate search page.
 
+## Measurements
+
+The ADR 0013 benchmark (`SearchBenchmarks`, same seeded libraries and cloud container, 2026-12-02), extended with Best match and filters. Times are medians of 5 and include the total count, the first page of 60 and the match details.
+
+| Search | 10,000 files | 100,000 files |
+| --- | --- | --- |
+| Common word, newest first (64% of files) | 47 ms | 538 ms |
+| Common word, Best match | 100 ms | 830 ms |
+| Mid-frequency word, Best match (37%) | 65 ms | 508 ms |
+| Three words across sources, Best match | 43 ms | 409 ms |
+| `alt-text:<word>` (word in one field) | 16 ms | 77 ms |
+| `labels:<item>` (list item, 5% of files) | 18 ms | 141 ms |
+| `amount>500` (half the files) | 15 ms | 126 ms |
+| `<word> amount<100` | 48 ms | 386 ms |
+| `-note:` (field has no value) | 19 ms | 143 ms |
+
+Best match adds roughly half again to a broad search, because every matching file is scored before the first page. Filters on their own stay under 150 ms at 100,000 files.
+
 ## Consequences
 
 - The type and tag menus become builder rows; the toolbar has the search box, Filters and sort.
