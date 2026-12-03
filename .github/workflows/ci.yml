@@ -51,6 +51,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - run: dotnet restore Avenvail.slnx
       - run: dotnet build Avenvail.slnx -c Release --no-restore
+      - name: Check the published API spec
+        run: |
+          if ! git diff --exit-code -- docs-site/public/openapi.json; then
+            echo "::error file=docs-site/public/openapi.json::The API spec is out of date. Build backend/Avenvail.Api and commit docs-site/public/openapi.json."
+            exit 1
+          fi
       - name: Start SeaweedFS for the S3 contract tests
         run: >
           docker run -d --name s3 -p 8333:8333
