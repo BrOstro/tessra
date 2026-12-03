@@ -238,70 +238,70 @@ public static class SingleSignOn
         switch (intent)
         {
             case Intent.Link:
-            {
-                var session = await ctx.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-                if (!session.Succeeded || external.Properties!.GetString(UserItem) != Audit.ActorId(session.Principal).ToString())
                 {
-                    return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
-                }
-                var user = await users.GetUserAsync(session.Principal);
-                if (user is null)
-                {
-                    return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
-                }
-                if (linked is not null && linked.Id != user.Id)
-                {
-                    return Results.Redirect(ErrorPage(intent, "sso_in_use"));
-                }
-                if (linked is null)
-                {
-                    await ReplaceLoginAsync(db, user, login, ct);
-                    Audit.Add(db, user.Id, "user.sso_linked", user.Id, new { provider = oidc.DisplayName });
-                    await db.SaveChangesAsync(ct);
-                }
-                return Results.Redirect("/settings/security?sso=linked");
-            }
-            case Intent.Setup:
-            {
-                var user = await SetupUserAsync(ctx, accounts, protection, ct);
-                ctx.Response.Cookies.Delete(SetupCookie, new CookieOptions { Path = SetupCookiePath });
-                if (user is null)
-                {
-                    return Results.Redirect(ErrorPage(intent, "setup_link_invalid"));
-                }
-                if (linked is not null && linked.Id != user.Id)
-                {
-                    return Results.Redirect(ErrorPage(intent, "sso_in_use"));
-                }
-                if (linked is null)
-                {
-                    await ReplaceLoginAsync(db, user, login, ct);
-                }
-                user.SetupTokenHash = null;
-                user.SetupTokenExpiresAt = null;
-                await users.UpdateSecurityStampAsync(user);
-                await users.SetLockoutEndDateAsync(user, null);
-                Audit.Add(db, user.Id, "user.setup_completed", user.Id, new { via = "sso" });
-                await db.SaveChangesAsync(ct);
-                return await SignInAsync(user, signIn, db, ct);
-            }
-            default:
-            {
-                var user = linked;
-                if (user is null)
-                {
-                    if (!oidc.AutoCreateUsers)
+                    var session = await ctx.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+                    if (!session.Succeeded || external.Properties!.GetString(UserItem) != Audit.ActorId(session.Principal).ToString())
                     {
-                        return Results.Redirect(ErrorPage(intent, "sso_not_linked"));
+                        return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
                     }
-                    user = await CreateUserAsync(identity, login, users, db, ct);
+                    var user = await users.GetUserAsync(session.Principal);
                     if (user is null)
                     {
-                        return Results.Redirect(ErrorPage(intent, "sso_failed"));
+                        return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
                     }
+                    if (linked is not null && linked.Id != user.Id)
+                    {
+                        return Results.Redirect(ErrorPage(intent, "sso_in_use"));
+                    }
+                    if (linked is null)
+                    {
+                        await ReplaceLoginAsync(db, user, login, ct);
+                        Audit.Add(db, user.Id, "user.sso_linked", user.Id, new { provider = oidc.DisplayName });
+                        await db.SaveChangesAsync(ct);
+                    }
+                    return Results.Redirect("/settings/security?sso=linked");
                 }
-                return await SignInAsync(user, signIn, db, ct);
-            }
+            case Intent.Setup:
+                {
+                    var user = await SetupUserAsync(ctx, accounts, protection, ct);
+                    ctx.Response.Cookies.Delete(SetupCookie, new CookieOptions { Path = SetupCookiePath });
+                    if (user is null)
+                    {
+                        return Results.Redirect(ErrorPage(intent, "setup_link_invalid"));
+                    }
+                    if (linked is not null && linked.Id != user.Id)
+                    {
+                        return Results.Redirect(ErrorPage(intent, "sso_in_use"));
+                    }
+                    if (linked is null)
+                    {
+                        await ReplaceLoginAsync(db, user, login, ct);
+                    }
+                    user.SetupTokenHash = null;
+                    user.SetupTokenExpiresAt = null;
+                    await users.UpdateSecurityStampAsync(user);
+                    await users.SetLockoutEndDateAsync(user, null);
+                    Audit.Add(db, user.Id, "user.setup_completed", user.Id, new { via = "sso" });
+                    await db.SaveChangesAsync(ct);
+                    return await SignInAsync(user, signIn, db, ct);
+                }
+            default:
+                {
+                    var user = linked;
+                    if (user is null)
+                    {
+                        if (!oidc.AutoCreateUsers)
+                        {
+                            return Results.Redirect(ErrorPage(intent, "sso_not_linked"));
+                        }
+                        user = await CreateUserAsync(identity, login, users, db, ct);
+                        if (user is null)
+                        {
+                            return Results.Redirect(ErrorPage(intent, "sso_failed"));
+                        }
+                    }
+                    return await SignInAsync(user, signIn, db, ct);
+                }
         }
     }
 
