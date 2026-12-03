@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Common;
@@ -81,7 +82,7 @@ public static class FileEndpoints
     /// keeps files whose field has that value; an empty value keeps files where the field has any value.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        string? q, string? sort, string[]? type, string? folder, bool? recursive, Guid[]? tag, string? match, Guid[]? id, string? cursor, int? limit,
+        string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit,
         HttpRequest request, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, Workflows.NodeRegistry nodes, CancellationToken ct)
     {
         sort = sort switch
