@@ -1525,32 +1525,32 @@ export type ZiplineRequest = {
     shortUrls: boolean;
 };
 
-export type PostApiV1AccountSetupSsoData = {
+export type PrepareAccountSetupSsoData = {
     body: SingleSignOnSetupRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account-setup/sso';
 };
 
-export type PostApiV1AccountSetupSsoErrors = {
+export type PrepareAccountSetupSsoErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AccountSetupSsoError = PostApiV1AccountSetupSsoErrors[keyof PostApiV1AccountSetupSsoErrors];
+export type PrepareAccountSetupSsoError = PrepareAccountSetupSsoErrors[keyof PrepareAccountSetupSsoErrors];
 
-export type PostApiV1AccountSetupSsoResponses = {
+export type PrepareAccountSetupSsoResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AccountSetupSsoResponse = PostApiV1AccountSetupSsoResponses[keyof PostApiV1AccountSetupSsoResponses];
+export type PrepareAccountSetupSsoResponse = PrepareAccountSetupSsoResponses[keyof PrepareAccountSetupSsoResponses];
 
-export type PostApiV1UploadsData = {
+export type UploadFileData = {
     body: {
         file: Blob | File;
     };
@@ -1564,7 +1564,7 @@ export type PostApiV1UploadsData = {
     url: '/api/v1/uploads';
 };
 
-export type PostApiV1UploadsErrors = {
+export type UploadFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1579,25 +1579,25 @@ export type PostApiV1UploadsErrors = {
     default: Problem;
 };
 
-export type PostApiV1UploadsError = PostApiV1UploadsErrors[keyof PostApiV1UploadsErrors];
+export type UploadFileError = UploadFileErrors[keyof UploadFileErrors];
 
-export type PostApiV1UploadsResponses = {
+export type UploadFileResponses = {
     /**
      * Created
      */
     201: UploadResponse;
 };
 
-export type PostApiV1UploadsResponse = PostApiV1UploadsResponses[keyof PostApiV1UploadsResponses];
+export type UploadFileResponse = UploadFileResponses[keyof UploadFileResponses];
 
-export type PostApiV1FilesBulkData = {
+export type BulkFilesData = {
     body: FileBulkRequest;
     path?: never;
     query?: never;
     url: '/api/v1/files/bulk';
 };
 
-export type PostApiV1FilesBulkErrors = {
+export type BulkFilesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1612,25 +1612,25 @@ export type PostApiV1FilesBulkErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesBulkError = PostApiV1FilesBulkErrors[keyof PostApiV1FilesBulkErrors];
+export type BulkFilesError = BulkFilesErrors[keyof BulkFilesErrors];
 
-export type PostApiV1FilesBulkResponses = {
+export type BulkFilesResponses = {
     /**
      * OK
      */
     200: BulkResult;
 };
 
-export type PostApiV1FilesBulkResponse = PostApiV1FilesBulkResponses[keyof PostApiV1FilesBulkResponses];
+export type BulkFilesResponse = BulkFilesResponses[keyof BulkFilesResponses];
 
-export type PostApiV1TrashBulkData = {
+export type BulkTrashData = {
     body: TrashBulkRequest;
     path?: never;
     query?: never;
     url: '/api/v1/trash/bulk';
 };
 
-export type PostApiV1TrashBulkErrors = {
+export type BulkTrashErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1645,18 +1645,18 @@ export type PostApiV1TrashBulkErrors = {
     default: Problem;
 };
 
-export type PostApiV1TrashBulkError = PostApiV1TrashBulkErrors[keyof PostApiV1TrashBulkErrors];
+export type BulkTrashError = BulkTrashErrors[keyof BulkTrashErrors];
 
-export type PostApiV1TrashBulkResponses = {
+export type BulkTrashResponses = {
     /**
      * OK
      */
     200: BulkResult;
 };
 
-export type PostApiV1TrashBulkResponse = PostApiV1TrashBulkResponses[keyof PostApiV1TrashBulkResponses];
+export type BulkTrashResponse = BulkTrashResponses[keyof BulkTrashResponses];
 
-export type GetApiV1SharesData = {
+export type ListSharesData = {
     body?: never;
     path?: never;
     query?: {
@@ -1667,7 +1667,7 @@ export type GetApiV1SharesData = {
     url: '/api/v1/shares';
 };
 
-export type GetApiV1SharesErrors = {
+export type ListSharesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1682,18 +1682,18 @@ export type GetApiV1SharesErrors = {
     default: Problem;
 };
 
-export type GetApiV1SharesError = GetApiV1SharesErrors[keyof GetApiV1SharesErrors];
+export type ListSharesError = ListSharesErrors[keyof ListSharesErrors];
 
-export type GetApiV1SharesResponses = {
+export type ListSharesResponses = {
     /**
      * OK
      */
     200: ShareListPage;
 };
 
-export type GetApiV1SharesResponse = GetApiV1SharesResponses[keyof GetApiV1SharesResponses];
+export type ListSharesResponse = ListSharesResponses[keyof ListSharesResponses];
 
-export type GetApiV1FilesByIdSharesData = {
+export type ListFileSharesData = {
     body?: never;
     path: {
         id: string;
@@ -1702,7 +1702,7 @@ export type GetApiV1FilesByIdSharesData = {
     url: '/api/v1/files/{id}/shares';
 };
 
-export type GetApiV1FilesByIdSharesErrors = {
+export type ListFileSharesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1717,18 +1717,18 @@ export type GetApiV1FilesByIdSharesErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByIdSharesError = GetApiV1FilesByIdSharesErrors[keyof GetApiV1FilesByIdSharesErrors];
+export type ListFileSharesError = ListFileSharesErrors[keyof ListFileSharesErrors];
 
-export type GetApiV1FilesByIdSharesResponses = {
+export type ListFileSharesResponses = {
     /**
      * OK
      */
     200: Array<ShareItem>;
 };
 
-export type GetApiV1FilesByIdSharesResponse = GetApiV1FilesByIdSharesResponses[keyof GetApiV1FilesByIdSharesResponses];
+export type ListFileSharesResponse = ListFileSharesResponses[keyof ListFileSharesResponses];
 
-export type PostApiV1FilesByIdSharesData = {
+export type ShareFileData = {
     body?: null | CreateShareRequest;
     path: {
         id: string;
@@ -1737,7 +1737,7 @@ export type PostApiV1FilesByIdSharesData = {
     url: '/api/v1/files/{id}/shares';
 };
 
-export type PostApiV1FilesByIdSharesErrors = {
+export type ShareFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1752,18 +1752,18 @@ export type PostApiV1FilesByIdSharesErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesByIdSharesError = PostApiV1FilesByIdSharesErrors[keyof PostApiV1FilesByIdSharesErrors];
+export type ShareFileError = ShareFileErrors[keyof ShareFileErrors];
 
-export type PostApiV1FilesByIdSharesResponses = {
+export type ShareFileResponses = {
     /**
      * Created
      */
     201: ShareItem;
 };
 
-export type PostApiV1FilesByIdSharesResponse = PostApiV1FilesByIdSharesResponses[keyof PostApiV1FilesByIdSharesResponses];
+export type ShareFileResponse = ShareFileResponses[keyof ShareFileResponses];
 
-export type DeleteApiV1SharesByIdData = {
+export type RevokeShareData = {
     body?: never;
     path: {
         id: string;
@@ -1772,7 +1772,7 @@ export type DeleteApiV1SharesByIdData = {
     url: '/api/v1/shares/{id}';
 };
 
-export type DeleteApiV1SharesByIdErrors = {
+export type RevokeShareErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1787,25 +1787,25 @@ export type DeleteApiV1SharesByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1SharesByIdError = DeleteApiV1SharesByIdErrors[keyof DeleteApiV1SharesByIdErrors];
+export type RevokeShareError = RevokeShareErrors[keyof RevokeShareErrors];
 
-export type DeleteApiV1SharesByIdResponses = {
+export type RevokeShareResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1SharesByIdResponse = DeleteApiV1SharesByIdResponses[keyof DeleteApiV1SharesByIdResponses];
+export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
 
-export type GetApiV1WorkflowNodesData = {
+export type ListWorkflowNodesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/workflow-nodes';
 };
 
-export type GetApiV1WorkflowNodesErrors = {
+export type ListWorkflowNodesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1820,25 +1820,25 @@ export type GetApiV1WorkflowNodesErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowNodesError = GetApiV1WorkflowNodesErrors[keyof GetApiV1WorkflowNodesErrors];
+export type ListWorkflowNodesError = ListWorkflowNodesErrors[keyof ListWorkflowNodesErrors];
 
-export type GetApiV1WorkflowNodesResponses = {
+export type ListWorkflowNodesResponses = {
     /**
      * OK
      */
     200: ItemListOfNodeItem;
 };
 
-export type GetApiV1WorkflowNodesResponse = GetApiV1WorkflowNodesResponses[keyof GetApiV1WorkflowNodesResponses];
+export type ListWorkflowNodesResponse = ListWorkflowNodesResponses[keyof ListWorkflowNodesResponses];
 
-export type GetApiV1WorkflowNodesRecentData = {
+export type ListRecentWorkflowNodesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/workflow-nodes/recent';
 };
 
-export type GetApiV1WorkflowNodesRecentErrors = {
+export type ListRecentWorkflowNodesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1853,25 +1853,25 @@ export type GetApiV1WorkflowNodesRecentErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowNodesRecentError = GetApiV1WorkflowNodesRecentErrors[keyof GetApiV1WorkflowNodesRecentErrors];
+export type ListRecentWorkflowNodesError = ListRecentWorkflowNodesErrors[keyof ListRecentWorkflowNodesErrors];
 
-export type GetApiV1WorkflowNodesRecentResponses = {
+export type ListRecentWorkflowNodesResponses = {
     /**
      * OK
      */
     200: ItemListOfstring;
 };
 
-export type GetApiV1WorkflowNodesRecentResponse = GetApiV1WorkflowNodesRecentResponses[keyof GetApiV1WorkflowNodesRecentResponses];
+export type ListRecentWorkflowNodesResponse = ListRecentWorkflowNodesResponses[keyof ListRecentWorkflowNodesResponses];
 
-export type PostApiV1WorkflowNodesRecentData = {
+export type RecordRecentWorkflowNodeData = {
     body: RecentNodeRequest;
     path?: never;
     query?: never;
     url: '/api/v1/workflow-nodes/recent';
 };
 
-export type PostApiV1WorkflowNodesRecentErrors = {
+export type RecordRecentWorkflowNodeErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1886,25 +1886,25 @@ export type PostApiV1WorkflowNodesRecentErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowNodesRecentError = PostApiV1WorkflowNodesRecentErrors[keyof PostApiV1WorkflowNodesRecentErrors];
+export type RecordRecentWorkflowNodeError = RecordRecentWorkflowNodeErrors[keyof RecordRecentWorkflowNodeErrors];
 
-export type PostApiV1WorkflowNodesRecentResponses = {
+export type RecordRecentWorkflowNodeResponses = {
     /**
      * OK
      */
     200: ItemListOfstring;
 };
 
-export type PostApiV1WorkflowNodesRecentResponse = PostApiV1WorkflowNodesRecentResponses[keyof PostApiV1WorkflowNodesRecentResponses];
+export type RecordRecentWorkflowNodeResponse = RecordRecentWorkflowNodeResponses[keyof RecordRecentWorkflowNodeResponses];
 
-export type GetApiV1ConnectionTypesData = {
+export type ListConnectionTypesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/connection-types';
 };
 
-export type GetApiV1ConnectionTypesErrors = {
+export type ListConnectionTypesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1919,25 +1919,25 @@ export type GetApiV1ConnectionTypesErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionTypesError = GetApiV1ConnectionTypesErrors[keyof GetApiV1ConnectionTypesErrors];
+export type ListConnectionTypesError = ListConnectionTypesErrors[keyof ListConnectionTypesErrors];
 
-export type GetApiV1ConnectionTypesResponses = {
+export type ListConnectionTypesResponses = {
     /**
      * OK
      */
     200: TypesResponse;
 };
 
-export type GetApiV1ConnectionTypesResponse = GetApiV1ConnectionTypesResponses[keyof GetApiV1ConnectionTypesResponses];
+export type ListConnectionTypesResponse = ListConnectionTypesResponses[keyof ListConnectionTypesResponses];
 
-export type PostApiV1ConnectionsDraftModelsData = {
+export type ListDraftConnectionModelsData = {
     body: ConnectionDraftRequest;
     path?: never;
     query?: never;
     url: '/api/v1/connections/draft/models';
 };
 
-export type PostApiV1ConnectionsDraftModelsErrors = {
+export type ListDraftConnectionModelsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1952,18 +1952,18 @@ export type PostApiV1ConnectionsDraftModelsErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsDraftModelsError = PostApiV1ConnectionsDraftModelsErrors[keyof PostApiV1ConnectionsDraftModelsErrors];
+export type ListDraftConnectionModelsError = ListDraftConnectionModelsErrors[keyof ListDraftConnectionModelsErrors];
 
-export type PostApiV1ConnectionsDraftModelsResponses = {
+export type ListDraftConnectionModelsResponses = {
     /**
      * OK
      */
     200: AiCatalogItem;
 };
 
-export type PostApiV1ConnectionsDraftModelsResponse = PostApiV1ConnectionsDraftModelsResponses[keyof PostApiV1ConnectionsDraftModelsResponses];
+export type ListDraftConnectionModelsResponse = ListDraftConnectionModelsResponses[keyof ListDraftConnectionModelsResponses];
 
-export type GetApiV1ConnectionsByIdOcrLanguagesData = {
+export type ListOcrLanguagesData = {
     body?: never;
     path: {
         id: string;
@@ -1972,7 +1972,7 @@ export type GetApiV1ConnectionsByIdOcrLanguagesData = {
     url: '/api/v1/connections/{id}/ocr/languages';
 };
 
-export type GetApiV1ConnectionsByIdOcrLanguagesErrors = {
+export type ListOcrLanguagesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -1987,18 +1987,18 @@ export type GetApiV1ConnectionsByIdOcrLanguagesErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsByIdOcrLanguagesError = GetApiV1ConnectionsByIdOcrLanguagesErrors[keyof GetApiV1ConnectionsByIdOcrLanguagesErrors];
+export type ListOcrLanguagesError = ListOcrLanguagesErrors[keyof ListOcrLanguagesErrors];
 
-export type GetApiV1ConnectionsByIdOcrLanguagesResponses = {
+export type ListOcrLanguagesResponses = {
     /**
      * OK
      */
     200: LanguagesResponse;
 };
 
-export type GetApiV1ConnectionsByIdOcrLanguagesResponse = GetApiV1ConnectionsByIdOcrLanguagesResponses[keyof GetApiV1ConnectionsByIdOcrLanguagesResponses];
+export type ListOcrLanguagesResponse = ListOcrLanguagesResponses[keyof ListOcrLanguagesResponses];
 
-export type GetApiV1UploadsByFileIdStateData = {
+export type GetUploadStateData = {
     body?: never;
     path: {
         fileId: string;
@@ -2007,7 +2007,7 @@ export type GetApiV1UploadsByFileIdStateData = {
     url: '/api/v1/uploads/{fileId}/state';
 };
 
-export type GetApiV1UploadsByFileIdStateErrors = {
+export type GetUploadStateErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2022,25 +2022,25 @@ export type GetApiV1UploadsByFileIdStateErrors = {
     default: Problem;
 };
 
-export type GetApiV1UploadsByFileIdStateError = GetApiV1UploadsByFileIdStateErrors[keyof GetApiV1UploadsByFileIdStateErrors];
+export type GetUploadStateError = GetUploadStateErrors[keyof GetUploadStateErrors];
 
-export type GetApiV1UploadsByFileIdStateResponses = {
+export type GetUploadStateResponses = {
     /**
      * OK
      */
     200: UploadState;
 };
 
-export type GetApiV1UploadsByFileIdStateResponse = GetApiV1UploadsByFileIdStateResponses[keyof GetApiV1UploadsByFileIdStateResponses];
+export type GetUploadStateResponse = GetUploadStateResponses[keyof GetUploadStateResponses];
 
-export type GetApiV1EventsData = {
+export type StreamEventsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/events';
 };
 
-export type GetApiV1EventsErrors = {
+export type StreamEventsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2059,34 +2059,34 @@ export type GetApiV1EventsErrors = {
     default: Problem;
 };
 
-export type GetApiV1EventsError = GetApiV1EventsErrors[keyof GetApiV1EventsErrors];
+export type StreamEventsError = StreamEventsErrors[keyof StreamEventsErrors];
 
-export type GetApiV1EventsResponses = {
+export type StreamEventsResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1EventsResponse = GetApiV1EventsResponses[keyof GetApiV1EventsResponses];
+export type StreamEventsResponse = StreamEventsResponses[keyof StreamEventsResponses];
 
-export type PostApiV1AuthLoginData = {
+export type LoginData = {
     body: LoginRequest;
     path?: never;
     query?: never;
     url: '/api/v1/auth/login';
 };
 
-export type PostApiV1AuthLoginErrors = {
+export type LoginErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AuthLoginError = PostApiV1AuthLoginErrors[keyof PostApiV1AuthLoginErrors];
+export type LoginError = LoginErrors[keyof LoginErrors];
 
-export type PostApiV1AuthLoginResponses = {
+export type LoginResponses = {
     /**
      * OK
      */
@@ -2097,41 +2097,41 @@ export type PostApiV1AuthLoginResponses = {
     204: void;
 };
 
-export type PostApiV1AuthLoginResponse = PostApiV1AuthLoginResponses[keyof PostApiV1AuthLoginResponses];
+export type LoginResponse = LoginResponses[keyof LoginResponses];
 
-export type PostApiV1AuthLogoutData = {
+export type LogoutData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/logout';
 };
 
-export type PostApiV1AuthLogoutErrors = {
+export type LogoutErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AuthLogoutError = PostApiV1AuthLogoutErrors[keyof PostApiV1AuthLogoutErrors];
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
 
-export type PostApiV1AuthLogoutResponses = {
+export type LogoutResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AuthLogoutResponse = PostApiV1AuthLogoutResponses[keyof PostApiV1AuthLogoutResponses];
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
 
-export type GetApiV1AuthMeData = {
+export type GetMeData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/me';
 };
 
-export type GetApiV1AuthMeErrors = {
+export type GetMeErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2146,25 +2146,25 @@ export type GetApiV1AuthMeErrors = {
     default: Problem;
 };
 
-export type GetApiV1AuthMeError = GetApiV1AuthMeErrors[keyof GetApiV1AuthMeErrors];
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
 
-export type GetApiV1AuthMeResponses = {
+export type GetMeResponses = {
     /**
      * OK
      */
     200: Me;
 };
 
-export type GetApiV1AuthMeResponse = GetApiV1AuthMeResponses[keyof GetApiV1AuthMeResponses];
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
-export type PostApiV1AuthPasswordData = {
+export type ChangePasswordData = {
     body: ChangePasswordRequest;
     path?: never;
     query?: never;
     url: '/api/v1/auth/password';
 };
 
-export type PostApiV1AuthPasswordErrors = {
+export type ChangePasswordErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2179,100 +2179,100 @@ export type PostApiV1AuthPasswordErrors = {
     default: Problem;
 };
 
-export type PostApiV1AuthPasswordError = PostApiV1AuthPasswordErrors[keyof PostApiV1AuthPasswordErrors];
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
 
-export type PostApiV1AuthPasswordResponses = {
+export type ChangePasswordResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AuthPasswordResponse = PostApiV1AuthPasswordResponses[keyof PostApiV1AuthPasswordResponses];
+export type ChangePasswordResponse = ChangePasswordResponses[keyof ChangePasswordResponses];
 
-export type GetApiV1SetupData = {
+export type GetSetupStatusData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/setup';
 };
 
-export type GetApiV1SetupErrors = {
+export type GetSetupStatusErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1SetupError = GetApiV1SetupErrors[keyof GetApiV1SetupErrors];
+export type GetSetupStatusError = GetSetupStatusErrors[keyof GetSetupStatusErrors];
 
-export type GetApiV1SetupResponses = {
+export type GetSetupStatusResponses = {
     /**
      * OK
      */
     200: SetupStatus;
 };
 
-export type GetApiV1SetupResponse = GetApiV1SetupResponses[keyof GetApiV1SetupResponses];
+export type GetSetupStatusResponse = GetSetupStatusResponses[keyof GetSetupStatusResponses];
 
-export type PostApiV1SetupData = {
+export type CompleteSetupData = {
     body: AuthSetupRequest;
     path?: never;
     query?: never;
     url: '/api/v1/setup';
 };
 
-export type PostApiV1SetupErrors = {
+export type CompleteSetupErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1SetupError = PostApiV1SetupErrors[keyof PostApiV1SetupErrors];
+export type CompleteSetupError = CompleteSetupErrors[keyof CompleteSetupErrors];
 
-export type PostApiV1SetupResponses = {
+export type CompleteSetupResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1SetupResponse = PostApiV1SetupResponses[keyof PostApiV1SetupResponses];
+export type CompleteSetupResponse = CompleteSetupResponses[keyof CompleteSetupResponses];
 
-export type GetApiV1AuthOptionsData = {
+export type GetSignInOptionsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/options';
 };
 
-export type GetApiV1AuthOptionsErrors = {
+export type GetSignInOptionsErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1AuthOptionsError = GetApiV1AuthOptionsErrors[keyof GetApiV1AuthOptionsErrors];
+export type GetSignInOptionsError = GetSignInOptionsErrors[keyof GetSignInOptionsErrors];
 
-export type GetApiV1AuthOptionsResponses = {
+export type GetSignInOptionsResponses = {
     /**
      * OK
      */
     200: SignInOptions;
 };
 
-export type GetApiV1AuthOptionsResponse = GetApiV1AuthOptionsResponses[keyof GetApiV1AuthOptionsResponses];
+export type GetSignInOptionsResponse = GetSignInOptionsResponses[keyof GetSignInOptionsResponses];
 
-export type GetApiV1AuthMethodsData = {
+export type GetSignInMethodsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/methods';
 };
 
-export type GetApiV1AuthMethodsErrors = {
+export type GetSignInMethodsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2287,18 +2287,18 @@ export type GetApiV1AuthMethodsErrors = {
     default: Problem;
 };
 
-export type GetApiV1AuthMethodsError = GetApiV1AuthMethodsErrors[keyof GetApiV1AuthMethodsErrors];
+export type GetSignInMethodsError = GetSignInMethodsErrors[keyof GetSignInMethodsErrors];
 
-export type GetApiV1AuthMethodsResponses = {
+export type GetSignInMethodsResponses = {
     /**
      * OK
      */
     200: SignInMethods;
 };
 
-export type GetApiV1AuthMethodsResponse = GetApiV1AuthMethodsResponses[keyof GetApiV1AuthMethodsResponses];
+export type GetSignInMethodsResponse = GetSignInMethodsResponses[keyof GetSignInMethodsResponses];
 
-export type GetApiV1AuthSsoStartData = {
+export type StartSsoData = {
     body?: never;
     path?: never;
     query?: {
@@ -2307,57 +2307,57 @@ export type GetApiV1AuthSsoStartData = {
     url: '/api/v1/auth/sso/start';
 };
 
-export type GetApiV1AuthSsoStartErrors = {
+export type StartSsoErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1AuthSsoStartError = GetApiV1AuthSsoStartErrors[keyof GetApiV1AuthSsoStartErrors];
+export type StartSsoError = StartSsoErrors[keyof StartSsoErrors];
 
-export type GetApiV1AuthSsoStartResponses = {
+export type StartSsoResponses = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1AuthSsoStartResponse = GetApiV1AuthSsoStartResponses[keyof GetApiV1AuthSsoStartResponses];
+export type StartSsoResponse = StartSsoResponses[keyof StartSsoResponses];
 
-export type GetApiV1AuthSsoCompleteData = {
+export type CompleteSsoData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/sso/complete';
 };
 
-export type GetApiV1AuthSsoCompleteErrors = {
+export type CompleteSsoErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1AuthSsoCompleteError = GetApiV1AuthSsoCompleteErrors[keyof GetApiV1AuthSsoCompleteErrors];
+export type CompleteSsoError = CompleteSsoErrors[keyof CompleteSsoErrors];
 
-export type GetApiV1AuthSsoCompleteResponses = {
+export type CompleteSsoResponses = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type GetApiV1AuthSsoCompleteResponse = GetApiV1AuthSsoCompleteResponses[keyof GetApiV1AuthSsoCompleteResponses];
+export type CompleteSsoResponse = CompleteSsoResponses[keyof CompleteSsoResponses];
 
-export type DeleteApiV1AuthSsoData = {
+export type UnlinkSsoData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/sso';
 };
 
-export type DeleteApiV1AuthSsoErrors = {
+export type UnlinkSsoErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2372,100 +2372,100 @@ export type DeleteApiV1AuthSsoErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1AuthSsoError = DeleteApiV1AuthSsoErrors[keyof DeleteApiV1AuthSsoErrors];
+export type UnlinkSsoError = UnlinkSsoErrors[keyof UnlinkSsoErrors];
 
-export type DeleteApiV1AuthSsoResponses = {
+export type UnlinkSsoResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1AuthSsoResponse = DeleteApiV1AuthSsoResponses[keyof DeleteApiV1AuthSsoResponses];
+export type UnlinkSsoResponse = UnlinkSsoResponses[keyof UnlinkSsoResponses];
 
-export type PostApiV1AuthLoginTwoFactorData = {
+export type LoginTwoFactorData = {
     body: SecondStepRequest;
     path?: never;
     query?: never;
     url: '/api/v1/auth/login/two-factor';
 };
 
-export type PostApiV1AuthLoginTwoFactorErrors = {
+export type LoginTwoFactorErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AuthLoginTwoFactorError = PostApiV1AuthLoginTwoFactorErrors[keyof PostApiV1AuthLoginTwoFactorErrors];
+export type LoginTwoFactorError = LoginTwoFactorErrors[keyof LoginTwoFactorErrors];
 
-export type PostApiV1AuthLoginTwoFactorResponses = {
+export type LoginTwoFactorResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AuthLoginTwoFactorResponse = PostApiV1AuthLoginTwoFactorResponses[keyof PostApiV1AuthLoginTwoFactorResponses];
+export type LoginTwoFactorResponse = LoginTwoFactorResponses[keyof LoginTwoFactorResponses];
 
-export type PostApiV1AuthPasskeyOptionsData = {
+export type GetPasskeySignInOptionsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/auth/passkey/options';
 };
 
-export type PostApiV1AuthPasskeyOptionsErrors = {
+export type GetPasskeySignInOptionsErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AuthPasskeyOptionsError = PostApiV1AuthPasskeyOptionsErrors[keyof PostApiV1AuthPasskeyOptionsErrors];
+export type GetPasskeySignInOptionsError = GetPasskeySignInOptionsErrors[keyof GetPasskeySignInOptionsErrors];
 
-export type PostApiV1AuthPasskeyOptionsResponses = {
+export type GetPasskeySignInOptionsResponses = {
     /**
      * OK
      */
     200: JsonObject;
 };
 
-export type PostApiV1AuthPasskeyOptionsResponse = PostApiV1AuthPasskeyOptionsResponses[keyof PostApiV1AuthPasskeyOptionsResponses];
+export type GetPasskeySignInOptionsResponse = GetPasskeySignInOptionsResponses[keyof GetPasskeySignInOptionsResponses];
 
-export type PostApiV1AuthPasskeyData = {
+export type LoginPasskeyData = {
     body: PasskeySignInRequest;
     path?: never;
     query?: never;
     url: '/api/v1/auth/passkey';
 };
 
-export type PostApiV1AuthPasskeyErrors = {
+export type LoginPasskeyErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AuthPasskeyError = PostApiV1AuthPasskeyErrors[keyof PostApiV1AuthPasskeyErrors];
+export type LoginPasskeyError = LoginPasskeyErrors[keyof LoginPasskeyErrors];
 
-export type PostApiV1AuthPasskeyResponses = {
+export type LoginPasskeyResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AuthPasskeyResponse = PostApiV1AuthPasskeyResponses[keyof PostApiV1AuthPasskeyResponses];
+export type LoginPasskeyResponse = LoginPasskeyResponses[keyof LoginPasskeyResponses];
 
-export type GetApiV1AccountTwoFactorData = {
+export type GetTwoFactorStatusData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor';
 };
 
-export type GetApiV1AccountTwoFactorErrors = {
+export type GetTwoFactorStatusErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2480,25 +2480,25 @@ export type GetApiV1AccountTwoFactorErrors = {
     default: Problem;
 };
 
-export type GetApiV1AccountTwoFactorError = GetApiV1AccountTwoFactorErrors[keyof GetApiV1AccountTwoFactorErrors];
+export type GetTwoFactorStatusError = GetTwoFactorStatusErrors[keyof GetTwoFactorStatusErrors];
 
-export type GetApiV1AccountTwoFactorResponses = {
+export type GetTwoFactorStatusResponses = {
     /**
      * OK
      */
     200: TwoFactorStatus;
 };
 
-export type GetApiV1AccountTwoFactorResponse = GetApiV1AccountTwoFactorResponses[keyof GetApiV1AccountTwoFactorResponses];
+export type GetTwoFactorStatusResponse = GetTwoFactorStatusResponses[keyof GetTwoFactorStatusResponses];
 
-export type PostApiV1AccountTwoFactorSetupData = {
+export type SetupTwoFactorData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/setup';
 };
 
-export type PostApiV1AccountTwoFactorSetupErrors = {
+export type SetupTwoFactorErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2513,25 +2513,25 @@ export type PostApiV1AccountTwoFactorSetupErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountTwoFactorSetupError = PostApiV1AccountTwoFactorSetupErrors[keyof PostApiV1AccountTwoFactorSetupErrors];
+export type SetupTwoFactorError = SetupTwoFactorErrors[keyof SetupTwoFactorErrors];
 
-export type PostApiV1AccountTwoFactorSetupResponses = {
+export type SetupTwoFactorResponses = {
     /**
      * OK
      */
     200: AuthenticatorSetup;
 };
 
-export type PostApiV1AccountTwoFactorSetupResponse = PostApiV1AccountTwoFactorSetupResponses[keyof PostApiV1AccountTwoFactorSetupResponses];
+export type SetupTwoFactorResponse = SetupTwoFactorResponses[keyof SetupTwoFactorResponses];
 
-export type PostApiV1AccountTwoFactorEnableData = {
+export type EnableTwoFactorData = {
     body: CodeRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/enable';
 };
 
-export type PostApiV1AccountTwoFactorEnableErrors = {
+export type EnableTwoFactorErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2546,25 +2546,25 @@ export type PostApiV1AccountTwoFactorEnableErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountTwoFactorEnableError = PostApiV1AccountTwoFactorEnableErrors[keyof PostApiV1AccountTwoFactorEnableErrors];
+export type EnableTwoFactorError = EnableTwoFactorErrors[keyof EnableTwoFactorErrors];
 
-export type PostApiV1AccountTwoFactorEnableResponses = {
+export type EnableTwoFactorResponses = {
     /**
      * OK
      */
     200: RecoveryCodes;
 };
 
-export type PostApiV1AccountTwoFactorEnableResponse = PostApiV1AccountTwoFactorEnableResponses[keyof PostApiV1AccountTwoFactorEnableResponses];
+export type EnableTwoFactorResponse = EnableTwoFactorResponses[keyof EnableTwoFactorResponses];
 
-export type PostApiV1AccountTwoFactorDisableData = {
+export type DisableTwoFactorData = {
     body: CodeRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/disable';
 };
 
-export type PostApiV1AccountTwoFactorDisableErrors = {
+export type DisableTwoFactorErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2579,25 +2579,25 @@ export type PostApiV1AccountTwoFactorDisableErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountTwoFactorDisableError = PostApiV1AccountTwoFactorDisableErrors[keyof PostApiV1AccountTwoFactorDisableErrors];
+export type DisableTwoFactorError = DisableTwoFactorErrors[keyof DisableTwoFactorErrors];
 
-export type PostApiV1AccountTwoFactorDisableResponses = {
+export type DisableTwoFactorResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AccountTwoFactorDisableResponse = PostApiV1AccountTwoFactorDisableResponses[keyof PostApiV1AccountTwoFactorDisableResponses];
+export type DisableTwoFactorResponse = DisableTwoFactorResponses[keyof DisableTwoFactorResponses];
 
-export type PostApiV1AccountTwoFactorRecoveryCodesData = {
+export type ReplaceRecoveryCodesData = {
     body: CodeRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account/two-factor/recovery-codes';
 };
 
-export type PostApiV1AccountTwoFactorRecoveryCodesErrors = {
+export type ReplaceRecoveryCodesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2612,25 +2612,25 @@ export type PostApiV1AccountTwoFactorRecoveryCodesErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountTwoFactorRecoveryCodesError = PostApiV1AccountTwoFactorRecoveryCodesErrors[keyof PostApiV1AccountTwoFactorRecoveryCodesErrors];
+export type ReplaceRecoveryCodesError = ReplaceRecoveryCodesErrors[keyof ReplaceRecoveryCodesErrors];
 
-export type PostApiV1AccountTwoFactorRecoveryCodesResponses = {
+export type ReplaceRecoveryCodesResponses = {
     /**
      * OK
      */
     200: RecoveryCodes;
 };
 
-export type PostApiV1AccountTwoFactorRecoveryCodesResponse = PostApiV1AccountTwoFactorRecoveryCodesResponses[keyof PostApiV1AccountTwoFactorRecoveryCodesResponses];
+export type ReplaceRecoveryCodesResponse = ReplaceRecoveryCodesResponses[keyof ReplaceRecoveryCodesResponses];
 
-export type GetApiV1AccountPasskeysData = {
+export type ListPasskeysData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/passkeys';
 };
 
-export type GetApiV1AccountPasskeysErrors = {
+export type ListPasskeysErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2645,25 +2645,25 @@ export type GetApiV1AccountPasskeysErrors = {
     default: Problem;
 };
 
-export type GetApiV1AccountPasskeysError = GetApiV1AccountPasskeysErrors[keyof GetApiV1AccountPasskeysErrors];
+export type ListPasskeysError = ListPasskeysErrors[keyof ListPasskeysErrors];
 
-export type GetApiV1AccountPasskeysResponses = {
+export type ListPasskeysResponses = {
     /**
      * OK
      */
     200: ItemListOfPasskeyItem;
 };
 
-export type GetApiV1AccountPasskeysResponse = GetApiV1AccountPasskeysResponses[keyof GetApiV1AccountPasskeysResponses];
+export type ListPasskeysResponse = ListPasskeysResponses[keyof ListPasskeysResponses];
 
-export type PostApiV1AccountPasskeysData = {
+export type AddPasskeyData = {
     body: AddPasskeyRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account/passkeys';
 };
 
-export type PostApiV1AccountPasskeysErrors = {
+export type AddPasskeyErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2678,25 +2678,25 @@ export type PostApiV1AccountPasskeysErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountPasskeysError = PostApiV1AccountPasskeysErrors[keyof PostApiV1AccountPasskeysErrors];
+export type AddPasskeyError = AddPasskeyErrors[keyof AddPasskeyErrors];
 
-export type PostApiV1AccountPasskeysResponses = {
+export type AddPasskeyResponses = {
     /**
      * OK
      */
     200: PasskeyItem;
 };
 
-export type PostApiV1AccountPasskeysResponse = PostApiV1AccountPasskeysResponses[keyof PostApiV1AccountPasskeysResponses];
+export type AddPasskeyResponse = AddPasskeyResponses[keyof AddPasskeyResponses];
 
-export type PostApiV1AccountPasskeysOptionsData = {
+export type GetPasskeyRegistrationOptionsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/account/passkeys/options';
 };
 
-export type PostApiV1AccountPasskeysOptionsErrors = {
+export type GetPasskeyRegistrationOptionsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2711,18 +2711,18 @@ export type PostApiV1AccountPasskeysOptionsErrors = {
     default: Problem;
 };
 
-export type PostApiV1AccountPasskeysOptionsError = PostApiV1AccountPasskeysOptionsErrors[keyof PostApiV1AccountPasskeysOptionsErrors];
+export type GetPasskeyRegistrationOptionsError = GetPasskeyRegistrationOptionsErrors[keyof GetPasskeyRegistrationOptionsErrors];
 
-export type PostApiV1AccountPasskeysOptionsResponses = {
+export type GetPasskeyRegistrationOptionsResponses = {
     /**
      * OK
      */
     200: JsonObject;
 };
 
-export type PostApiV1AccountPasskeysOptionsResponse = PostApiV1AccountPasskeysOptionsResponses[keyof PostApiV1AccountPasskeysOptionsResponses];
+export type GetPasskeyRegistrationOptionsResponse = GetPasskeyRegistrationOptionsResponses[keyof GetPasskeyRegistrationOptionsResponses];
 
-export type DeleteApiV1AccountPasskeysByIdData = {
+export type RemovePasskeyData = {
     body?: never;
     path: {
         id: string;
@@ -2731,7 +2731,7 @@ export type DeleteApiV1AccountPasskeysByIdData = {
     url: '/api/v1/account/passkeys/{id}';
 };
 
-export type DeleteApiV1AccountPasskeysByIdErrors = {
+export type RemovePasskeyErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2746,18 +2746,18 @@ export type DeleteApiV1AccountPasskeysByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1AccountPasskeysByIdError = DeleteApiV1AccountPasskeysByIdErrors[keyof DeleteApiV1AccountPasskeysByIdErrors];
+export type RemovePasskeyError = RemovePasskeyErrors[keyof RemovePasskeyErrors];
 
-export type DeleteApiV1AccountPasskeysByIdResponses = {
+export type RemovePasskeyResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1AccountPasskeysByIdResponse = DeleteApiV1AccountPasskeysByIdResponses[keyof DeleteApiV1AccountPasskeysByIdResponses];
+export type RemovePasskeyResponse = RemovePasskeyResponses[keyof RemovePasskeyResponses];
 
-export type PatchApiV1AccountPasskeysByIdData = {
+export type RenamePasskeyData = {
     body: RenamePasskeyRequest;
     path: {
         id: string;
@@ -2766,7 +2766,7 @@ export type PatchApiV1AccountPasskeysByIdData = {
     url: '/api/v1/account/passkeys/{id}';
 };
 
-export type PatchApiV1AccountPasskeysByIdErrors = {
+export type RenamePasskeyErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2781,25 +2781,25 @@ export type PatchApiV1AccountPasskeysByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1AccountPasskeysByIdError = PatchApiV1AccountPasskeysByIdErrors[keyof PatchApiV1AccountPasskeysByIdErrors];
+export type RenamePasskeyError = RenamePasskeyErrors[keyof RenamePasskeyErrors];
 
-export type PatchApiV1AccountPasskeysByIdResponses = {
+export type RenamePasskeyResponses = {
     /**
      * OK
      */
     200: PasskeyItem;
 };
 
-export type PatchApiV1AccountPasskeysByIdResponse = PatchApiV1AccountPasskeysByIdResponses[keyof PatchApiV1AccountPasskeysByIdResponses];
+export type RenamePasskeyResponse = RenamePasskeyResponses[keyof RenamePasskeyResponses];
 
-export type GetApiV1TokensData = {
+export type ListTokensData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/tokens';
 };
 
-export type GetApiV1TokensErrors = {
+export type ListTokensErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2814,25 +2814,25 @@ export type GetApiV1TokensErrors = {
     default: Problem;
 };
 
-export type GetApiV1TokensError = GetApiV1TokensErrors[keyof GetApiV1TokensErrors];
+export type ListTokensError = ListTokensErrors[keyof ListTokensErrors];
 
-export type GetApiV1TokensResponses = {
+export type ListTokensResponses = {
     /**
      * OK
      */
     200: Array<TokenItem>;
 };
 
-export type GetApiV1TokensResponse = GetApiV1TokensResponses[keyof GetApiV1TokensResponses];
+export type ListTokensResponse = ListTokensResponses[keyof ListTokensResponses];
 
-export type PostApiV1TokensData = {
+export type CreateTokenData = {
     body: CreateTokenRequest;
     path?: never;
     query?: never;
     url: '/api/v1/tokens';
 };
 
-export type PostApiV1TokensErrors = {
+export type CreateTokenErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2847,18 +2847,18 @@ export type PostApiV1TokensErrors = {
     default: Problem;
 };
 
-export type PostApiV1TokensError = PostApiV1TokensErrors[keyof PostApiV1TokensErrors];
+export type CreateTokenError = CreateTokenErrors[keyof CreateTokenErrors];
 
-export type PostApiV1TokensResponses = {
+export type CreateTokenResponses = {
     /**
      * Created
      */
     201: CreatedToken;
 };
 
-export type PostApiV1TokensResponse = PostApiV1TokensResponses[keyof PostApiV1TokensResponses];
+export type CreateTokenResponse = CreateTokenResponses[keyof CreateTokenResponses];
 
-export type DeleteApiV1TokensByIdData = {
+export type RevokeTokenData = {
     body?: never;
     path: {
         id: string;
@@ -2867,7 +2867,7 @@ export type DeleteApiV1TokensByIdData = {
     url: '/api/v1/tokens/{id}';
 };
 
-export type DeleteApiV1TokensByIdErrors = {
+export type RevokeTokenErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2882,18 +2882,18 @@ export type DeleteApiV1TokensByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1TokensByIdError = DeleteApiV1TokensByIdErrors[keyof DeleteApiV1TokensByIdErrors];
+export type RevokeTokenError = RevokeTokenErrors[keyof RevokeTokenErrors];
 
-export type DeleteApiV1TokensByIdResponses = {
+export type RevokeTokenResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1TokensByIdResponse = DeleteApiV1TokensByIdResponses[keyof DeleteApiV1TokensByIdResponses];
+export type RevokeTokenResponse = RevokeTokenResponses[keyof RevokeTokenResponses];
 
-export type PutApiV1TokensByIdIntakeData = {
+export type SetTokenIntakeData = {
     body: TokenIntake;
     path: {
         id: string;
@@ -2902,7 +2902,7 @@ export type PutApiV1TokensByIdIntakeData = {
     url: '/api/v1/tokens/{id}/intake';
 };
 
-export type PutApiV1TokensByIdIntakeErrors = {
+export type SetTokenIntakeErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2917,25 +2917,25 @@ export type PutApiV1TokensByIdIntakeErrors = {
     default: Problem;
 };
 
-export type PutApiV1TokensByIdIntakeError = PutApiV1TokensByIdIntakeErrors[keyof PutApiV1TokensByIdIntakeErrors];
+export type SetTokenIntakeError = SetTokenIntakeErrors[keyof SetTokenIntakeErrors];
 
-export type PutApiV1TokensByIdIntakeResponses = {
+export type SetTokenIntakeResponses = {
     /**
      * OK
      */
     200: TokenIntake;
 };
 
-export type PutApiV1TokensByIdIntakeResponse = PutApiV1TokensByIdIntakeResponses[keyof PutApiV1TokensByIdIntakeResponses];
+export type SetTokenIntakeResponse = SetTokenIntakeResponses[keyof SetTokenIntakeResponses];
 
-export type GetApiV1UsersData = {
+export type ListUsersData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/users';
 };
 
-export type GetApiV1UsersErrors = {
+export type ListUsersErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2950,25 +2950,25 @@ export type GetApiV1UsersErrors = {
     default: Problem;
 };
 
-export type GetApiV1UsersError = GetApiV1UsersErrors[keyof GetApiV1UsersErrors];
+export type ListUsersError = ListUsersErrors[keyof ListUsersErrors];
 
-export type GetApiV1UsersResponses = {
+export type ListUsersResponses = {
     /**
      * OK
      */
     200: ItemListOfUserItem;
 };
 
-export type GetApiV1UsersResponse = GetApiV1UsersResponses[keyof GetApiV1UsersResponses];
+export type ListUsersResponse = ListUsersResponses[keyof ListUsersResponses];
 
-export type PostApiV1UsersData = {
+export type CreateUserData = {
     body: CreateUserRequest;
     path?: never;
     query?: never;
     url: '/api/v1/users';
 };
 
-export type PostApiV1UsersErrors = {
+export type CreateUserErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -2983,18 +2983,18 @@ export type PostApiV1UsersErrors = {
     default: Problem;
 };
 
-export type PostApiV1UsersError = PostApiV1UsersErrors[keyof PostApiV1UsersErrors];
+export type CreateUserError = CreateUserErrors[keyof CreateUserErrors];
 
-export type PostApiV1UsersResponses = {
+export type CreateUserResponses = {
     /**
      * Created
      */
     201: CreatedUser;
 };
 
-export type PostApiV1UsersResponse = PostApiV1UsersResponses[keyof PostApiV1UsersResponses];
+export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
 
-export type DeleteApiV1UsersByIdData = {
+export type DeleteUserData = {
     body?: never;
     path: {
         id: string;
@@ -3003,7 +3003,7 @@ export type DeleteApiV1UsersByIdData = {
     url: '/api/v1/users/{id}';
 };
 
-export type DeleteApiV1UsersByIdErrors = {
+export type DeleteUserErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3018,18 +3018,18 @@ export type DeleteApiV1UsersByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1UsersByIdError = DeleteApiV1UsersByIdErrors[keyof DeleteApiV1UsersByIdErrors];
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
 
-export type DeleteApiV1UsersByIdResponses = {
+export type DeleteUserResponses = {
     /**
      * OK
      */
     200: DeletedUser;
 };
 
-export type DeleteApiV1UsersByIdResponse = DeleteApiV1UsersByIdResponses[keyof DeleteApiV1UsersByIdResponses];
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
 
-export type PatchApiV1UsersByIdData = {
+export type UpdateUserData = {
     body: UpdateUserRequest;
     path: {
         id: string;
@@ -3038,7 +3038,7 @@ export type PatchApiV1UsersByIdData = {
     url: '/api/v1/users/{id}';
 };
 
-export type PatchApiV1UsersByIdErrors = {
+export type UpdateUserErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3053,18 +3053,18 @@ export type PatchApiV1UsersByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1UsersByIdError = PatchApiV1UsersByIdErrors[keyof PatchApiV1UsersByIdErrors];
+export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
 
-export type PatchApiV1UsersByIdResponses = {
+export type UpdateUserResponses = {
     /**
      * OK
      */
     200: UserItem;
 };
 
-export type PatchApiV1UsersByIdResponse = PatchApiV1UsersByIdResponses[keyof PatchApiV1UsersByIdResponses];
+export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
 
-export type PostApiV1UsersByIdSetupLinkData = {
+export type CreateSetupLinkData = {
     body?: never;
     path: {
         id: string;
@@ -3073,7 +3073,7 @@ export type PostApiV1UsersByIdSetupLinkData = {
     url: '/api/v1/users/{id}/setup-link';
 };
 
-export type PostApiV1UsersByIdSetupLinkErrors = {
+export type CreateSetupLinkErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3088,18 +3088,18 @@ export type PostApiV1UsersByIdSetupLinkErrors = {
     default: Problem;
 };
 
-export type PostApiV1UsersByIdSetupLinkError = PostApiV1UsersByIdSetupLinkErrors[keyof PostApiV1UsersByIdSetupLinkErrors];
+export type CreateSetupLinkError = CreateSetupLinkErrors[keyof CreateSetupLinkErrors];
 
-export type PostApiV1UsersByIdSetupLinkResponses = {
+export type CreateSetupLinkResponses = {
     /**
      * OK
      */
     200: SetupLinkResult;
 };
 
-export type PostApiV1UsersByIdSetupLinkResponse = PostApiV1UsersByIdSetupLinkResponses[keyof PostApiV1UsersByIdSetupLinkResponses];
+export type CreateSetupLinkResponse = CreateSetupLinkResponses[keyof CreateSetupLinkResponses];
 
-export type GetApiV1UsersAuditData = {
+export type ListAuditLogData = {
     body?: never;
     path?: never;
     query?: {
@@ -3108,7 +3108,7 @@ export type GetApiV1UsersAuditData = {
     url: '/api/v1/users/audit';
 };
 
-export type GetApiV1UsersAuditErrors = {
+export type ListAuditLogErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3123,75 +3123,75 @@ export type GetApiV1UsersAuditErrors = {
     default: Problem;
 };
 
-export type GetApiV1UsersAuditError = GetApiV1UsersAuditErrors[keyof GetApiV1UsersAuditErrors];
+export type ListAuditLogError = ListAuditLogErrors[keyof ListAuditLogErrors];
 
-export type GetApiV1UsersAuditResponses = {
+export type ListAuditLogResponses = {
     /**
      * OK
      */
     200: ItemListOfAuditItem;
 };
 
-export type GetApiV1UsersAuditResponse = GetApiV1UsersAuditResponses[keyof GetApiV1UsersAuditResponses];
+export type ListAuditLogResponse = ListAuditLogResponses[keyof ListAuditLogResponses];
 
-export type PostApiV1AccountSetupCheckData = {
+export type CheckAccountSetupData = {
     body: AccountSetupCheckRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account-setup/check';
 };
 
-export type PostApiV1AccountSetupCheckErrors = {
+export type CheckAccountSetupErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AccountSetupCheckError = PostApiV1AccountSetupCheckErrors[keyof PostApiV1AccountSetupCheckErrors];
+export type CheckAccountSetupError = CheckAccountSetupErrors[keyof CheckAccountSetupErrors];
 
-export type PostApiV1AccountSetupCheckResponses = {
+export type CheckAccountSetupResponses = {
     /**
      * OK
      */
     200: CheckResult;
 };
 
-export type PostApiV1AccountSetupCheckResponse = PostApiV1AccountSetupCheckResponses[keyof PostApiV1AccountSetupCheckResponses];
+export type CheckAccountSetupResponse = CheckAccountSetupResponses[keyof CheckAccountSetupResponses];
 
-export type PostApiV1AccountSetupData = {
+export type CompleteAccountSetupData = {
     body: CompleteRequest;
     path?: never;
     query?: never;
     url: '/api/v1/account-setup';
 };
 
-export type PostApiV1AccountSetupErrors = {
+export type CompleteAccountSetupErrors = {
     /**
      * Problem Details with a stable `code`.
      */
     default: Problem;
 };
 
-export type PostApiV1AccountSetupError = PostApiV1AccountSetupErrors[keyof PostApiV1AccountSetupErrors];
+export type CompleteAccountSetupError = CompleteAccountSetupErrors[keyof CompleteAccountSetupErrors];
 
-export type PostApiV1AccountSetupResponses = {
+export type CompleteAccountSetupResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1AccountSetupResponse = PostApiV1AccountSetupResponses[keyof PostApiV1AccountSetupResponses];
+export type CompleteAccountSetupResponse = CompleteAccountSetupResponses[keyof CompleteAccountSetupResponses];
 
-export type GetApiV1UploadSessionsData = {
+export type ListUploadSessionsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/upload-sessions';
 };
 
-export type GetApiV1UploadSessionsErrors = {
+export type ListUploadSessionsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3206,25 +3206,25 @@ export type GetApiV1UploadSessionsErrors = {
     default: Problem;
 };
 
-export type GetApiV1UploadSessionsError = GetApiV1UploadSessionsErrors[keyof GetApiV1UploadSessionsErrors];
+export type ListUploadSessionsError = ListUploadSessionsErrors[keyof ListUploadSessionsErrors];
 
-export type GetApiV1UploadSessionsResponses = {
+export type ListUploadSessionsResponses = {
     /**
      * OK
      */
     200: UploadSessionList;
 };
 
-export type GetApiV1UploadSessionsResponse = GetApiV1UploadSessionsResponses[keyof GetApiV1UploadSessionsResponses];
+export type ListUploadSessionsResponse = ListUploadSessionsResponses[keyof ListUploadSessionsResponses];
 
-export type PostApiV1UploadSessionsData = {
+export type CreateUploadSessionData = {
     body: CreateSessionRequest;
     path?: never;
     query?: never;
     url: '/api/v1/upload-sessions';
 };
 
-export type PostApiV1UploadSessionsErrors = {
+export type CreateUploadSessionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3239,18 +3239,18 @@ export type PostApiV1UploadSessionsErrors = {
     default: Problem;
 };
 
-export type PostApiV1UploadSessionsError = PostApiV1UploadSessionsErrors[keyof PostApiV1UploadSessionsErrors];
+export type CreateUploadSessionError = CreateUploadSessionErrors[keyof CreateUploadSessionErrors];
 
-export type PostApiV1UploadSessionsResponses = {
+export type CreateUploadSessionResponses = {
     /**
      * Created
      */
     201: UploadSessionResponse;
 };
 
-export type PostApiV1UploadSessionsResponse = PostApiV1UploadSessionsResponses[keyof PostApiV1UploadSessionsResponses];
+export type CreateUploadSessionResponse = CreateUploadSessionResponses[keyof CreateUploadSessionResponses];
 
-export type DeleteApiV1UploadSessionsByIdData = {
+export type CancelUploadSessionData = {
     body?: never;
     path: {
         id: string;
@@ -3259,7 +3259,7 @@ export type DeleteApiV1UploadSessionsByIdData = {
     url: '/api/v1/upload-sessions/{id}';
 };
 
-export type DeleteApiV1UploadSessionsByIdErrors = {
+export type CancelUploadSessionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3274,18 +3274,18 @@ export type DeleteApiV1UploadSessionsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1UploadSessionsByIdError = DeleteApiV1UploadSessionsByIdErrors[keyof DeleteApiV1UploadSessionsByIdErrors];
+export type CancelUploadSessionError = CancelUploadSessionErrors[keyof CancelUploadSessionErrors];
 
-export type DeleteApiV1UploadSessionsByIdResponses = {
+export type CancelUploadSessionResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1UploadSessionsByIdResponse = DeleteApiV1UploadSessionsByIdResponses[keyof DeleteApiV1UploadSessionsByIdResponses];
+export type CancelUploadSessionResponse = CancelUploadSessionResponses[keyof CancelUploadSessionResponses];
 
-export type GetApiV1UploadSessionsByIdData = {
+export type GetUploadSessionData = {
     body?: never;
     path: {
         id: string;
@@ -3294,7 +3294,7 @@ export type GetApiV1UploadSessionsByIdData = {
     url: '/api/v1/upload-sessions/{id}';
 };
 
-export type GetApiV1UploadSessionsByIdErrors = {
+export type GetUploadSessionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3309,18 +3309,18 @@ export type GetApiV1UploadSessionsByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1UploadSessionsByIdError = GetApiV1UploadSessionsByIdErrors[keyof GetApiV1UploadSessionsByIdErrors];
+export type GetUploadSessionError = GetUploadSessionErrors[keyof GetUploadSessionErrors];
 
-export type GetApiV1UploadSessionsByIdResponses = {
+export type GetUploadSessionResponses = {
     /**
      * OK
      */
     200: UploadSessionResponse;
 };
 
-export type GetApiV1UploadSessionsByIdResponse = GetApiV1UploadSessionsByIdResponses[keyof GetApiV1UploadSessionsByIdResponses];
+export type GetUploadSessionResponse = GetUploadSessionResponses[keyof GetUploadSessionResponses];
 
-export type PatchApiV1UploadSessionsByIdData = {
+export type UploadChunkData = {
     body: Blob | File;
     headers: {
         /**
@@ -3335,7 +3335,7 @@ export type PatchApiV1UploadSessionsByIdData = {
     url: '/api/v1/upload-sessions/{id}';
 };
 
-export type PatchApiV1UploadSessionsByIdErrors = {
+export type UploadChunkErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3350,18 +3350,18 @@ export type PatchApiV1UploadSessionsByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1UploadSessionsByIdError = PatchApiV1UploadSessionsByIdErrors[keyof PatchApiV1UploadSessionsByIdErrors];
+export type UploadChunkError = UploadChunkErrors[keyof UploadChunkErrors];
 
-export type PatchApiV1UploadSessionsByIdResponses = {
+export type UploadChunkResponses = {
     /**
      * OK
      */
     200: UploadSessionResponse;
 };
 
-export type PatchApiV1UploadSessionsByIdResponse = PatchApiV1UploadSessionsByIdResponses[keyof PatchApiV1UploadSessionsByIdResponses];
+export type UploadChunkResponse = UploadChunkResponses[keyof UploadChunkResponses];
 
-export type PostApiV1UploadSessionsByIdCompleteData = {
+export type CompleteUploadSessionData = {
     body?: never;
     path: {
         id: string;
@@ -3370,7 +3370,7 @@ export type PostApiV1UploadSessionsByIdCompleteData = {
     url: '/api/v1/upload-sessions/{id}/complete';
 };
 
-export type PostApiV1UploadSessionsByIdCompleteErrors = {
+export type CompleteUploadSessionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3385,9 +3385,9 @@ export type PostApiV1UploadSessionsByIdCompleteErrors = {
     default: Problem;
 };
 
-export type PostApiV1UploadSessionsByIdCompleteError = PostApiV1UploadSessionsByIdCompleteErrors[keyof PostApiV1UploadSessionsByIdCompleteErrors];
+export type CompleteUploadSessionError = CompleteUploadSessionErrors[keyof CompleteUploadSessionErrors];
 
-export type PostApiV1UploadSessionsByIdCompleteResponses = {
+export type CompleteUploadSessionResponses = {
     /**
      * OK
      */
@@ -3398,9 +3398,9 @@ export type PostApiV1UploadSessionsByIdCompleteResponses = {
     201: UploadResponse;
 };
 
-export type PostApiV1UploadSessionsByIdCompleteResponse = PostApiV1UploadSessionsByIdCompleteResponses[keyof PostApiV1UploadSessionsByIdCompleteResponses];
+export type CompleteUploadSessionResponse = CompleteUploadSessionResponses[keyof CompleteUploadSessionResponses];
 
-export type GetApiV1FilesData = {
+export type ListFilesData = {
     body?: never;
     path?: never;
     query?: {
@@ -3418,7 +3418,7 @@ export type GetApiV1FilesData = {
     url: '/api/v1/files';
 };
 
-export type GetApiV1FilesErrors = {
+export type ListFilesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3433,18 +3433,18 @@ export type GetApiV1FilesErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesError = GetApiV1FilesErrors[keyof GetApiV1FilesErrors];
+export type ListFilesError = ListFilesErrors[keyof ListFilesErrors];
 
-export type GetApiV1FilesResponses = {
+export type ListFilesResponses = {
     /**
      * OK
      */
     200: FileListPage;
 };
 
-export type GetApiV1FilesResponse = GetApiV1FilesResponses[keyof GetApiV1FilesResponses];
+export type ListFilesResponse = ListFilesResponses[keyof ListFilesResponses];
 
-export type GetApiV1FilesSearchQueryData = {
+export type ParseSearchQueryData = {
     body?: never;
     path?: never;
     query?: {
@@ -3453,7 +3453,7 @@ export type GetApiV1FilesSearchQueryData = {
     url: '/api/v1/files/search-query';
 };
 
-export type GetApiV1FilesSearchQueryErrors = {
+export type ParseSearchQueryErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3468,18 +3468,18 @@ export type GetApiV1FilesSearchQueryErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesSearchQueryError = GetApiV1FilesSearchQueryErrors[keyof GetApiV1FilesSearchQueryErrors];
+export type ParseSearchQueryError = ParseSearchQueryErrors[keyof ParseSearchQueryErrors];
 
-export type GetApiV1FilesSearchQueryResponses = {
+export type ParseSearchQueryResponses = {
     /**
      * OK
      */
     200: SearchQueryResult;
 };
 
-export type GetApiV1FilesSearchQueryResponse = GetApiV1FilesSearchQueryResponses[keyof GetApiV1FilesSearchQueryResponses];
+export type ParseSearchQueryResponse = ParseSearchQueryResponses[keyof ParseSearchQueryResponses];
 
-export type GetApiV1FilesAutomationData = {
+export type GetFilesAutomationData = {
     body?: never;
     path?: never;
     query?: {
@@ -3488,7 +3488,7 @@ export type GetApiV1FilesAutomationData = {
     url: '/api/v1/files/automation';
 };
 
-export type GetApiV1FilesAutomationErrors = {
+export type GetFilesAutomationErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3503,18 +3503,18 @@ export type GetApiV1FilesAutomationErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesAutomationError = GetApiV1FilesAutomationErrors[keyof GetApiV1FilesAutomationErrors];
+export type GetFilesAutomationError = GetFilesAutomationErrors[keyof GetFilesAutomationErrors];
 
-export type GetApiV1FilesAutomationResponses = {
+export type GetFilesAutomationResponses = {
     /**
      * OK
      */
     200: ItemListOfAutomationItem;
 };
 
-export type GetApiV1FilesAutomationResponse = GetApiV1FilesAutomationResponses[keyof GetApiV1FilesAutomationResponses];
+export type GetFilesAutomationResponse = GetFilesAutomationResponses[keyof GetFilesAutomationResponses];
 
-export type DeleteApiV1FilesByIdData = {
+export type TrashFileData = {
     body?: never;
     path: {
         id: string;
@@ -3523,7 +3523,7 @@ export type DeleteApiV1FilesByIdData = {
     url: '/api/v1/files/{id}';
 };
 
-export type DeleteApiV1FilesByIdErrors = {
+export type TrashFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3538,18 +3538,18 @@ export type DeleteApiV1FilesByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FilesByIdError = DeleteApiV1FilesByIdErrors[keyof DeleteApiV1FilesByIdErrors];
+export type TrashFileError = TrashFileErrors[keyof TrashFileErrors];
 
-export type DeleteApiV1FilesByIdResponses = {
+export type TrashFileResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1FilesByIdResponse = DeleteApiV1FilesByIdResponses[keyof DeleteApiV1FilesByIdResponses];
+export type TrashFileResponse = TrashFileResponses[keyof TrashFileResponses];
 
-export type GetApiV1FilesByIdData = {
+export type GetFileData = {
     body?: never;
     path: {
         id: string;
@@ -3558,7 +3558,7 @@ export type GetApiV1FilesByIdData = {
     url: '/api/v1/files/{id}';
 };
 
-export type GetApiV1FilesByIdErrors = {
+export type GetFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3573,18 +3573,18 @@ export type GetApiV1FilesByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByIdError = GetApiV1FilesByIdErrors[keyof GetApiV1FilesByIdErrors];
+export type GetFileError = GetFileErrors[keyof GetFileErrors];
 
-export type GetApiV1FilesByIdResponses = {
+export type GetFileResponses = {
     /**
      * OK
      */
     200: FileDetail;
 };
 
-export type GetApiV1FilesByIdResponse = GetApiV1FilesByIdResponses[keyof GetApiV1FilesByIdResponses];
+export type GetFileResponse = GetFileResponses[keyof GetFileResponses];
 
-export type PatchApiV1FilesByIdData = {
+export type RenameFileData = {
     body: UpdateFileRequest;
     path: {
         id: string;
@@ -3593,7 +3593,7 @@ export type PatchApiV1FilesByIdData = {
     url: '/api/v1/files/{id}';
 };
 
-export type PatchApiV1FilesByIdErrors = {
+export type RenameFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3608,18 +3608,18 @@ export type PatchApiV1FilesByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1FilesByIdError = PatchApiV1FilesByIdErrors[keyof PatchApiV1FilesByIdErrors];
+export type RenameFileError = RenameFileErrors[keyof RenameFileErrors];
 
-export type PatchApiV1FilesByIdResponses = {
+export type RenameFileResponses = {
     /**
      * OK
      */
     200: FileDetail;
 };
 
-export type PatchApiV1FilesByIdResponse = PatchApiV1FilesByIdResponses[keyof PatchApiV1FilesByIdResponses];
+export type RenameFileResponse = RenameFileResponses[keyof RenameFileResponses];
 
-export type PostApiV1FilesByIdMoveData = {
+export type MoveFileData = {
     body: MoveRequest;
     path: {
         id: string;
@@ -3628,7 +3628,7 @@ export type PostApiV1FilesByIdMoveData = {
     url: '/api/v1/files/{id}/move';
 };
 
-export type PostApiV1FilesByIdMoveErrors = {
+export type MoveFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3643,18 +3643,18 @@ export type PostApiV1FilesByIdMoveErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesByIdMoveError = PostApiV1FilesByIdMoveErrors[keyof PostApiV1FilesByIdMoveErrors];
+export type MoveFileError = MoveFileErrors[keyof MoveFileErrors];
 
-export type PostApiV1FilesByIdMoveResponses = {
+export type MoveFileResponses = {
     /**
      * OK
      */
     200: FileDetail;
 };
 
-export type PostApiV1FilesByIdMoveResponse = PostApiV1FilesByIdMoveResponses[keyof PostApiV1FilesByIdMoveResponses];
+export type MoveFileResponse = MoveFileResponses[keyof MoveFileResponses];
 
-export type GetApiV1FilesByIdContentData = {
+export type GetFileContentData = {
     body?: never;
     path: {
         id: string;
@@ -3663,7 +3663,7 @@ export type GetApiV1FilesByIdContentData = {
     url: '/api/v1/files/{id}/content';
 };
 
-export type GetApiV1FilesByIdContentErrors = {
+export type GetFileContentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3678,18 +3678,18 @@ export type GetApiV1FilesByIdContentErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByIdContentError = GetApiV1FilesByIdContentErrors[keyof GetApiV1FilesByIdContentErrors];
+export type GetFileContentError = GetFileContentErrors[keyof GetFileContentErrors];
 
-export type GetApiV1FilesByIdContentResponses = {
+export type GetFileContentResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1FilesByIdContentResponse = GetApiV1FilesByIdContentResponses[keyof GetApiV1FilesByIdContentResponses];
+export type GetFileContentResponse = GetFileContentResponses[keyof GetFileContentResponses];
 
-export type HeadApiV1FilesByIdContentData = {
+export type CheckFileContentData = {
     body?: never;
     path: {
         id: string;
@@ -3698,7 +3698,7 @@ export type HeadApiV1FilesByIdContentData = {
     url: '/api/v1/files/{id}/content';
 };
 
-export type HeadApiV1FilesByIdContentErrors = {
+export type CheckFileContentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3713,18 +3713,18 @@ export type HeadApiV1FilesByIdContentErrors = {
     default: Problem;
 };
 
-export type HeadApiV1FilesByIdContentError = HeadApiV1FilesByIdContentErrors[keyof HeadApiV1FilesByIdContentErrors];
+export type CheckFileContentError = CheckFileContentErrors[keyof CheckFileContentErrors];
 
-export type HeadApiV1FilesByIdContentResponses = {
+export type CheckFileContentResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type HeadApiV1FilesByIdContentResponse = HeadApiV1FilesByIdContentResponses[keyof HeadApiV1FilesByIdContentResponses];
+export type CheckFileContentResponse = CheckFileContentResponses[keyof CheckFileContentResponses];
 
-export type GetApiV1FilesByIdThumbnailData = {
+export type GetFileThumbnailData = {
     body?: never;
     path: {
         id: string;
@@ -3733,7 +3733,7 @@ export type GetApiV1FilesByIdThumbnailData = {
     url: '/api/v1/files/{id}/thumbnail';
 };
 
-export type GetApiV1FilesByIdThumbnailErrors = {
+export type GetFileThumbnailErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3748,18 +3748,18 @@ export type GetApiV1FilesByIdThumbnailErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByIdThumbnailError = GetApiV1FilesByIdThumbnailErrors[keyof GetApiV1FilesByIdThumbnailErrors];
+export type GetFileThumbnailError = GetFileThumbnailErrors[keyof GetFileThumbnailErrors];
 
-export type GetApiV1FilesByIdThumbnailResponses = {
+export type GetFileThumbnailResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1FilesByIdThumbnailResponse = GetApiV1FilesByIdThumbnailResponses[keyof GetApiV1FilesByIdThumbnailResponses];
+export type GetFileThumbnailResponse = GetFileThumbnailResponses[keyof GetFileThumbnailResponses];
 
-export type HeadApiV1FilesByIdThumbnailData = {
+export type CheckFileThumbnailData = {
     body?: never;
     path: {
         id: string;
@@ -3768,7 +3768,7 @@ export type HeadApiV1FilesByIdThumbnailData = {
     url: '/api/v1/files/{id}/thumbnail';
 };
 
-export type HeadApiV1FilesByIdThumbnailErrors = {
+export type CheckFileThumbnailErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3783,18 +3783,18 @@ export type HeadApiV1FilesByIdThumbnailErrors = {
     default: Problem;
 };
 
-export type HeadApiV1FilesByIdThumbnailError = HeadApiV1FilesByIdThumbnailErrors[keyof HeadApiV1FilesByIdThumbnailErrors];
+export type CheckFileThumbnailError = CheckFileThumbnailErrors[keyof CheckFileThumbnailErrors];
 
-export type HeadApiV1FilesByIdThumbnailResponses = {
+export type CheckFileThumbnailResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type HeadApiV1FilesByIdThumbnailResponse = HeadApiV1FilesByIdThumbnailResponses[keyof HeadApiV1FilesByIdThumbnailResponses];
+export type CheckFileThumbnailResponse = CheckFileThumbnailResponses[keyof CheckFileThumbnailResponses];
 
-export type PostApiV1FilesByIdReprocessData = {
+export type ReprocessFileData = {
     body?: never;
     path: {
         id: string;
@@ -3803,7 +3803,7 @@ export type PostApiV1FilesByIdReprocessData = {
     url: '/api/v1/files/{id}/reprocess';
 };
 
-export type PostApiV1FilesByIdReprocessErrors = {
+export type ReprocessFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3818,25 +3818,25 @@ export type PostApiV1FilesByIdReprocessErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesByIdReprocessError = PostApiV1FilesByIdReprocessErrors[keyof PostApiV1FilesByIdReprocessErrors];
+export type ReprocessFileError = ReprocessFileErrors[keyof ReprocessFileErrors];
 
-export type PostApiV1FilesByIdReprocessResponses = {
+export type ReprocessFileResponses = {
     /**
      * OK
      */
     200: FileDetail;
 };
 
-export type PostApiV1FilesByIdReprocessResponse = PostApiV1FilesByIdReprocessResponses[keyof PostApiV1FilesByIdReprocessResponses];
+export type ReprocessFileResponse = ReprocessFileResponses[keyof ReprocessFileResponses];
 
-export type DeleteApiV1TrashData = {
+export type EmptyTrashData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/trash';
 };
 
-export type DeleteApiV1TrashErrors = {
+export type EmptyTrashErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3851,18 +3851,18 @@ export type DeleteApiV1TrashErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1TrashError = DeleteApiV1TrashErrors[keyof DeleteApiV1TrashErrors];
+export type EmptyTrashError = EmptyTrashErrors[keyof EmptyTrashErrors];
 
-export type DeleteApiV1TrashResponses = {
+export type EmptyTrashResponses = {
     /**
      * OK
      */
     200: EmptyResult;
 };
 
-export type DeleteApiV1TrashResponse = DeleteApiV1TrashResponses[keyof DeleteApiV1TrashResponses];
+export type EmptyTrashResponse = EmptyTrashResponses[keyof EmptyTrashResponses];
 
-export type GetApiV1TrashData = {
+export type ListTrashData = {
     body?: never;
     path?: never;
     query?: {
@@ -3872,7 +3872,7 @@ export type GetApiV1TrashData = {
     url: '/api/v1/trash';
 };
 
-export type GetApiV1TrashErrors = {
+export type ListTrashErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3887,18 +3887,18 @@ export type GetApiV1TrashErrors = {
     default: Problem;
 };
 
-export type GetApiV1TrashError = GetApiV1TrashErrors[keyof GetApiV1TrashErrors];
+export type ListTrashError = ListTrashErrors[keyof ListTrashErrors];
 
-export type GetApiV1TrashResponses = {
+export type ListTrashResponses = {
     /**
      * OK
      */
     200: TrashPage;
 };
 
-export type GetApiV1TrashResponse = GetApiV1TrashResponses[keyof GetApiV1TrashResponses];
+export type ListTrashResponse = ListTrashResponses[keyof ListTrashResponses];
 
-export type PostApiV1TrashByIdRestoreData = {
+export type RestoreTrashItemData = {
     body?: never;
     path: {
         id: string;
@@ -3907,7 +3907,7 @@ export type PostApiV1TrashByIdRestoreData = {
     url: '/api/v1/trash/{id}/restore';
 };
 
-export type PostApiV1TrashByIdRestoreErrors = {
+export type RestoreTrashItemErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3922,18 +3922,18 @@ export type PostApiV1TrashByIdRestoreErrors = {
     default: Problem;
 };
 
-export type PostApiV1TrashByIdRestoreError = PostApiV1TrashByIdRestoreErrors[keyof PostApiV1TrashByIdRestoreErrors];
+export type RestoreTrashItemError = RestoreTrashItemErrors[keyof RestoreTrashItemErrors];
 
-export type PostApiV1TrashByIdRestoreResponses = {
+export type RestoreTrashItemResponses = {
     /**
      * OK
      */
     200: RestoreResult;
 };
 
-export type PostApiV1TrashByIdRestoreResponse = PostApiV1TrashByIdRestoreResponses[keyof PostApiV1TrashByIdRestoreResponses];
+export type RestoreTrashItemResponse = RestoreTrashItemResponses[keyof RestoreTrashItemResponses];
 
-export type DeleteApiV1TrashByIdData = {
+export type DeleteTrashItemData = {
     body?: never;
     path: {
         id: string;
@@ -3942,7 +3942,7 @@ export type DeleteApiV1TrashByIdData = {
     url: '/api/v1/trash/{id}';
 };
 
-export type DeleteApiV1TrashByIdErrors = {
+export type DeleteTrashItemErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3957,25 +3957,25 @@ export type DeleteApiV1TrashByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1TrashByIdError = DeleteApiV1TrashByIdErrors[keyof DeleteApiV1TrashByIdErrors];
+export type DeleteTrashItemError = DeleteTrashItemErrors[keyof DeleteTrashItemErrors];
 
-export type DeleteApiV1TrashByIdResponses = {
+export type DeleteTrashItemResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1TrashByIdResponse = DeleteApiV1TrashByIdResponses[keyof DeleteApiV1TrashByIdResponses];
+export type DeleteTrashItemResponse = DeleteTrashItemResponses[keyof DeleteTrashItemResponses];
 
-export type GetApiV1FoldersData = {
+export type ListFoldersData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/folders';
 };
 
-export type GetApiV1FoldersErrors = {
+export type ListFoldersErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -3990,25 +3990,25 @@ export type GetApiV1FoldersErrors = {
     default: Problem;
 };
 
-export type GetApiV1FoldersError = GetApiV1FoldersErrors[keyof GetApiV1FoldersErrors];
+export type ListFoldersError = ListFoldersErrors[keyof ListFoldersErrors];
 
-export type GetApiV1FoldersResponses = {
+export type ListFoldersResponses = {
     /**
      * OK
      */
     200: FolderList;
 };
 
-export type GetApiV1FoldersResponse = GetApiV1FoldersResponses[keyof GetApiV1FoldersResponses];
+export type ListFoldersResponse = ListFoldersResponses[keyof ListFoldersResponses];
 
-export type PostApiV1FoldersData = {
+export type CreateFolderData = {
     body: CreateFolderRequest;
     path?: never;
     query?: never;
     url: '/api/v1/folders';
 };
 
-export type PostApiV1FoldersErrors = {
+export type CreateFolderErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4023,18 +4023,18 @@ export type PostApiV1FoldersErrors = {
     default: Problem;
 };
 
-export type PostApiV1FoldersError = PostApiV1FoldersErrors[keyof PostApiV1FoldersErrors];
+export type CreateFolderError = CreateFolderErrors[keyof CreateFolderErrors];
 
-export type PostApiV1FoldersResponses = {
+export type CreateFolderResponses = {
     /**
      * Created
      */
     201: FolderItem;
 };
 
-export type PostApiV1FoldersResponse = PostApiV1FoldersResponses[keyof PostApiV1FoldersResponses];
+export type CreateFolderResponse = CreateFolderResponses[keyof CreateFolderResponses];
 
-export type DeleteApiV1FoldersByIdData = {
+export type TrashFolderData = {
     body?: never;
     path: {
         id: string;
@@ -4043,7 +4043,7 @@ export type DeleteApiV1FoldersByIdData = {
     url: '/api/v1/folders/{id}';
 };
 
-export type DeleteApiV1FoldersByIdErrors = {
+export type TrashFolderErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4058,18 +4058,18 @@ export type DeleteApiV1FoldersByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FoldersByIdError = DeleteApiV1FoldersByIdErrors[keyof DeleteApiV1FoldersByIdErrors];
+export type TrashFolderError = TrashFolderErrors[keyof TrashFolderErrors];
 
-export type DeleteApiV1FoldersByIdResponses = {
+export type TrashFolderResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1FoldersByIdResponse = DeleteApiV1FoldersByIdResponses[keyof DeleteApiV1FoldersByIdResponses];
+export type TrashFolderResponse = TrashFolderResponses[keyof TrashFolderResponses];
 
-export type PatchApiV1FoldersByIdData = {
+export type RenameFolderData = {
     body: RenameFolderRequest;
     path: {
         id: string;
@@ -4078,7 +4078,7 @@ export type PatchApiV1FoldersByIdData = {
     url: '/api/v1/folders/{id}';
 };
 
-export type PatchApiV1FoldersByIdErrors = {
+export type RenameFolderErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4093,18 +4093,18 @@ export type PatchApiV1FoldersByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1FoldersByIdError = PatchApiV1FoldersByIdErrors[keyof PatchApiV1FoldersByIdErrors];
+export type RenameFolderError = RenameFolderErrors[keyof RenameFolderErrors];
 
-export type PatchApiV1FoldersByIdResponses = {
+export type RenameFolderResponses = {
     /**
      * OK
      */
     200: FolderItem;
 };
 
-export type PatchApiV1FoldersByIdResponse = PatchApiV1FoldersByIdResponses[keyof PatchApiV1FoldersByIdResponses];
+export type RenameFolderResponse = RenameFolderResponses[keyof RenameFolderResponses];
 
-export type PostApiV1FoldersByIdMoveData = {
+export type MoveFolderData = {
     body: MoveRequest;
     path: {
         id: string;
@@ -4113,7 +4113,7 @@ export type PostApiV1FoldersByIdMoveData = {
     url: '/api/v1/folders/{id}/move';
 };
 
-export type PostApiV1FoldersByIdMoveErrors = {
+export type MoveFolderErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4128,25 +4128,25 @@ export type PostApiV1FoldersByIdMoveErrors = {
     default: Problem;
 };
 
-export type PostApiV1FoldersByIdMoveError = PostApiV1FoldersByIdMoveErrors[keyof PostApiV1FoldersByIdMoveErrors];
+export type MoveFolderError = MoveFolderErrors[keyof MoveFolderErrors];
 
-export type PostApiV1FoldersByIdMoveResponses = {
+export type MoveFolderResponses = {
     /**
      * OK
      */
     200: FolderItem;
 };
 
-export type PostApiV1FoldersByIdMoveResponse = PostApiV1FoldersByIdMoveResponses[keyof PostApiV1FoldersByIdMoveResponses];
+export type MoveFolderResponse = MoveFolderResponses[keyof MoveFolderResponses];
 
-export type GetApiV1TagsData = {
+export type ListTagsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/tags';
 };
 
-export type GetApiV1TagsErrors = {
+export type ListTagsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4161,25 +4161,25 @@ export type GetApiV1TagsErrors = {
     default: Problem;
 };
 
-export type GetApiV1TagsError = GetApiV1TagsErrors[keyof GetApiV1TagsErrors];
+export type ListTagsError = ListTagsErrors[keyof ListTagsErrors];
 
-export type GetApiV1TagsResponses = {
+export type ListTagsResponses = {
     /**
      * OK
      */
     200: TagList;
 };
 
-export type GetApiV1TagsResponse = GetApiV1TagsResponses[keyof GetApiV1TagsResponses];
+export type ListTagsResponse = ListTagsResponses[keyof ListTagsResponses];
 
-export type PostApiV1TagsData = {
+export type CreateTagData = {
     body: TagNameRequest;
     path?: never;
     query?: never;
     url: '/api/v1/tags';
 };
 
-export type PostApiV1TagsErrors = {
+export type CreateTagErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4194,18 +4194,18 @@ export type PostApiV1TagsErrors = {
     default: Problem;
 };
 
-export type PostApiV1TagsError = PostApiV1TagsErrors[keyof PostApiV1TagsErrors];
+export type CreateTagError = CreateTagErrors[keyof CreateTagErrors];
 
-export type PostApiV1TagsResponses = {
+export type CreateTagResponses = {
     /**
      * Created
      */
     201: TagItem;
 };
 
-export type PostApiV1TagsResponse = PostApiV1TagsResponses[keyof PostApiV1TagsResponses];
+export type CreateTagResponse = CreateTagResponses[keyof CreateTagResponses];
 
-export type DeleteApiV1TagsByIdData = {
+export type DeleteTagData = {
     body?: never;
     path: {
         id: string;
@@ -4214,7 +4214,7 @@ export type DeleteApiV1TagsByIdData = {
     url: '/api/v1/tags/{id}';
 };
 
-export type DeleteApiV1TagsByIdErrors = {
+export type DeleteTagErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4229,18 +4229,18 @@ export type DeleteApiV1TagsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1TagsByIdError = DeleteApiV1TagsByIdErrors[keyof DeleteApiV1TagsByIdErrors];
+export type DeleteTagError = DeleteTagErrors[keyof DeleteTagErrors];
 
-export type DeleteApiV1TagsByIdResponses = {
+export type DeleteTagResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1TagsByIdResponse = DeleteApiV1TagsByIdResponses[keyof DeleteApiV1TagsByIdResponses];
+export type DeleteTagResponse = DeleteTagResponses[keyof DeleteTagResponses];
 
-export type PatchApiV1TagsByIdData = {
+export type RenameTagData = {
     body: TagNameRequest;
     path: {
         id: string;
@@ -4249,7 +4249,7 @@ export type PatchApiV1TagsByIdData = {
     url: '/api/v1/tags/{id}';
 };
 
-export type PatchApiV1TagsByIdErrors = {
+export type RenameTagErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4264,18 +4264,18 @@ export type PatchApiV1TagsByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1TagsByIdError = PatchApiV1TagsByIdErrors[keyof PatchApiV1TagsByIdErrors];
+export type RenameTagError = RenameTagErrors[keyof RenameTagErrors];
 
-export type PatchApiV1TagsByIdResponses = {
+export type RenameTagResponses = {
     /**
      * OK
      */
     200: TagItem;
 };
 
-export type PatchApiV1TagsByIdResponse = PatchApiV1TagsByIdResponses[keyof PatchApiV1TagsByIdResponses];
+export type RenameTagResponse = RenameTagResponses[keyof RenameTagResponses];
 
-export type PostApiV1TagsByIdMergeData = {
+export type MergeTagData = {
     body: MergeRequest;
     path: {
         id: string;
@@ -4284,7 +4284,7 @@ export type PostApiV1TagsByIdMergeData = {
     url: '/api/v1/tags/{id}/merge';
 };
 
-export type PostApiV1TagsByIdMergeErrors = {
+export type MergeTagErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4299,18 +4299,18 @@ export type PostApiV1TagsByIdMergeErrors = {
     default: Problem;
 };
 
-export type PostApiV1TagsByIdMergeError = PostApiV1TagsByIdMergeErrors[keyof PostApiV1TagsByIdMergeErrors];
+export type MergeTagError = MergeTagErrors[keyof MergeTagErrors];
 
-export type PostApiV1TagsByIdMergeResponses = {
+export type MergeTagResponses = {
     /**
      * OK
      */
     200: TagItem;
 };
 
-export type PostApiV1TagsByIdMergeResponse = PostApiV1TagsByIdMergeResponses[keyof PostApiV1TagsByIdMergeResponses];
+export type MergeTagResponse = MergeTagResponses[keyof MergeTagResponses];
 
-export type PostApiV1FilesByFileIdTagsData = {
+export type TagFileData = {
     body: TagNameRequest;
     path: {
         fileId: string;
@@ -4319,7 +4319,7 @@ export type PostApiV1FilesByFileIdTagsData = {
     url: '/api/v1/files/{fileId}/tags';
 };
 
-export type PostApiV1FilesByFileIdTagsErrors = {
+export type TagFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4334,18 +4334,18 @@ export type PostApiV1FilesByFileIdTagsErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesByFileIdTagsError = PostApiV1FilesByFileIdTagsErrors[keyof PostApiV1FilesByFileIdTagsErrors];
+export type TagFileError = TagFileErrors[keyof TagFileErrors];
 
-export type PostApiV1FilesByFileIdTagsResponses = {
+export type TagFileResponses = {
     /**
      * OK
      */
     200: FileTags;
 };
 
-export type PostApiV1FilesByFileIdTagsResponse = PostApiV1FilesByFileIdTagsResponses[keyof PostApiV1FilesByFileIdTagsResponses];
+export type TagFileResponse = TagFileResponses[keyof TagFileResponses];
 
-export type DeleteApiV1FilesByFileIdTagsByTagIdData = {
+export type UntagFileData = {
     body?: never;
     path: {
         fileId: string;
@@ -4355,7 +4355,7 @@ export type DeleteApiV1FilesByFileIdTagsByTagIdData = {
     url: '/api/v1/files/{fileId}/tags/{tagId}';
 };
 
-export type DeleteApiV1FilesByFileIdTagsByTagIdErrors = {
+export type UntagFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4370,25 +4370,25 @@ export type DeleteApiV1FilesByFileIdTagsByTagIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FilesByFileIdTagsByTagIdError = DeleteApiV1FilesByFileIdTagsByTagIdErrors[keyof DeleteApiV1FilesByFileIdTagsByTagIdErrors];
+export type UntagFileError = UntagFileErrors[keyof UntagFileErrors];
 
-export type DeleteApiV1FilesByFileIdTagsByTagIdResponses = {
+export type UntagFileResponses = {
     /**
      * OK
      */
     200: FileTags;
 };
 
-export type DeleteApiV1FilesByFileIdTagsByTagIdResponse = DeleteApiV1FilesByFileIdTagsByTagIdResponses[keyof DeleteApiV1FilesByFileIdTagsByTagIdResponses];
+export type UntagFileResponse = UntagFileResponses[keyof UntagFileResponses];
 
-export type GetApiV1FieldsData = {
+export type ListFieldsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/fields';
 };
 
-export type GetApiV1FieldsErrors = {
+export type ListFieldsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4403,25 +4403,25 @@ export type GetApiV1FieldsErrors = {
     default: Problem;
 };
 
-export type GetApiV1FieldsError = GetApiV1FieldsErrors[keyof GetApiV1FieldsErrors];
+export type ListFieldsError = ListFieldsErrors[keyof ListFieldsErrors];
 
-export type GetApiV1FieldsResponses = {
+export type ListFieldsResponses = {
     /**
      * OK
      */
     200: Array<FieldItem>;
 };
 
-export type GetApiV1FieldsResponse = GetApiV1FieldsResponses[keyof GetApiV1FieldsResponses];
+export type ListFieldsResponse = ListFieldsResponses[keyof ListFieldsResponses];
 
-export type PostApiV1FieldsData = {
+export type CreateFieldData = {
     body: CreateFieldRequest;
     path?: never;
     query?: never;
     url: '/api/v1/fields';
 };
 
-export type PostApiV1FieldsErrors = {
+export type CreateFieldErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4436,18 +4436,18 @@ export type PostApiV1FieldsErrors = {
     default: Problem;
 };
 
-export type PostApiV1FieldsError = PostApiV1FieldsErrors[keyof PostApiV1FieldsErrors];
+export type CreateFieldError = CreateFieldErrors[keyof CreateFieldErrors];
 
-export type PostApiV1FieldsResponses = {
+export type CreateFieldResponses = {
     /**
      * Created
      */
     201: FieldItem;
 };
 
-export type PostApiV1FieldsResponse = PostApiV1FieldsResponses[keyof PostApiV1FieldsResponses];
+export type CreateFieldResponse = CreateFieldResponses[keyof CreateFieldResponses];
 
-export type DeleteApiV1FieldsByIdData = {
+export type DeleteFieldData = {
     body?: never;
     path: {
         id: string;
@@ -4456,7 +4456,7 @@ export type DeleteApiV1FieldsByIdData = {
     url: '/api/v1/fields/{id}';
 };
 
-export type DeleteApiV1FieldsByIdErrors = {
+export type DeleteFieldErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4471,18 +4471,18 @@ export type DeleteApiV1FieldsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FieldsByIdError = DeleteApiV1FieldsByIdErrors[keyof DeleteApiV1FieldsByIdErrors];
+export type DeleteFieldError = DeleteFieldErrors[keyof DeleteFieldErrors];
 
-export type DeleteApiV1FieldsByIdResponses = {
+export type DeleteFieldResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1FieldsByIdResponse = DeleteApiV1FieldsByIdResponses[keyof DeleteApiV1FieldsByIdResponses];
+export type DeleteFieldResponse = DeleteFieldResponses[keyof DeleteFieldResponses];
 
-export type PatchApiV1FieldsByIdData = {
+export type UpdateFieldData = {
     body: UpdateFieldRequest;
     path: {
         id: string;
@@ -4491,7 +4491,7 @@ export type PatchApiV1FieldsByIdData = {
     url: '/api/v1/fields/{id}';
 };
 
-export type PatchApiV1FieldsByIdErrors = {
+export type UpdateFieldErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4506,18 +4506,18 @@ export type PatchApiV1FieldsByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1FieldsByIdError = PatchApiV1FieldsByIdErrors[keyof PatchApiV1FieldsByIdErrors];
+export type UpdateFieldError = UpdateFieldErrors[keyof UpdateFieldErrors];
 
-export type PatchApiV1FieldsByIdResponses = {
+export type UpdateFieldResponses = {
     /**
      * OK
      */
     200: FieldItem;
 };
 
-export type PatchApiV1FieldsByIdResponse = PatchApiV1FieldsByIdResponses[keyof PatchApiV1FieldsByIdResponses];
+export type UpdateFieldResponse = UpdateFieldResponses[keyof UpdateFieldResponses];
 
-export type GetApiV1FilesByFileIdFieldsData = {
+export type ListFileFieldsData = {
     body?: never;
     path: {
         fileId: string;
@@ -4526,7 +4526,7 @@ export type GetApiV1FilesByFileIdFieldsData = {
     url: '/api/v1/files/{fileId}/fields';
 };
 
-export type GetApiV1FilesByFileIdFieldsErrors = {
+export type ListFileFieldsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4541,18 +4541,18 @@ export type GetApiV1FilesByFileIdFieldsErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByFileIdFieldsError = GetApiV1FilesByFileIdFieldsErrors[keyof GetApiV1FilesByFileIdFieldsErrors];
+export type ListFileFieldsError = ListFileFieldsErrors[keyof ListFileFieldsErrors];
 
-export type GetApiV1FilesByFileIdFieldsResponses = {
+export type ListFileFieldsResponses = {
     /**
      * OK
      */
     200: Array<FileFieldItem>;
 };
 
-export type GetApiV1FilesByFileIdFieldsResponse = GetApiV1FilesByFileIdFieldsResponses[keyof GetApiV1FilesByFileIdFieldsResponses];
+export type ListFileFieldsResponse = ListFileFieldsResponses[keyof ListFileFieldsResponses];
 
-export type DeleteApiV1FilesByFileIdFieldsByFieldIdData = {
+export type ClearFileFieldData = {
     body?: never;
     path: {
         fileId: string;
@@ -4562,7 +4562,7 @@ export type DeleteApiV1FilesByFileIdFieldsByFieldIdData = {
     url: '/api/v1/files/{fileId}/fields/{fieldId}';
 };
 
-export type DeleteApiV1FilesByFileIdFieldsByFieldIdErrors = {
+export type ClearFileFieldErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4577,18 +4577,18 @@ export type DeleteApiV1FilesByFileIdFieldsByFieldIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FilesByFileIdFieldsByFieldIdError = DeleteApiV1FilesByFileIdFieldsByFieldIdErrors[keyof DeleteApiV1FilesByFileIdFieldsByFieldIdErrors];
+export type ClearFileFieldError = ClearFileFieldErrors[keyof ClearFileFieldErrors];
 
-export type DeleteApiV1FilesByFileIdFieldsByFieldIdResponses = {
+export type ClearFileFieldResponses = {
     /**
      * OK
      */
     200: Array<FileFieldItem>;
 };
 
-export type DeleteApiV1FilesByFileIdFieldsByFieldIdResponse = DeleteApiV1FilesByFileIdFieldsByFieldIdResponses[keyof DeleteApiV1FilesByFileIdFieldsByFieldIdResponses];
+export type ClearFileFieldResponse = ClearFileFieldResponses[keyof ClearFileFieldResponses];
 
-export type PutApiV1FilesByFileIdFieldsByFieldIdData = {
+export type SetFileFieldData = {
     body: SetFieldRequest;
     path: {
         fileId: string;
@@ -4598,7 +4598,7 @@ export type PutApiV1FilesByFileIdFieldsByFieldIdData = {
     url: '/api/v1/files/{fileId}/fields/{fieldId}';
 };
 
-export type PutApiV1FilesByFileIdFieldsByFieldIdErrors = {
+export type SetFileFieldErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4613,18 +4613,18 @@ export type PutApiV1FilesByFileIdFieldsByFieldIdErrors = {
     default: Problem;
 };
 
-export type PutApiV1FilesByFileIdFieldsByFieldIdError = PutApiV1FilesByFileIdFieldsByFieldIdErrors[keyof PutApiV1FilesByFileIdFieldsByFieldIdErrors];
+export type SetFileFieldError = SetFileFieldErrors[keyof SetFileFieldErrors];
 
-export type PutApiV1FilesByFileIdFieldsByFieldIdResponses = {
+export type SetFileFieldResponses = {
     /**
      * OK
      */
     200: Array<FileFieldItem>;
 };
 
-export type PutApiV1FilesByFileIdFieldsByFieldIdResponse = PutApiV1FilesByFileIdFieldsByFieldIdResponses[keyof PutApiV1FilesByFileIdFieldsByFieldIdResponses];
+export type SetFileFieldResponse = SetFileFieldResponses[keyof SetFileFieldResponses];
 
-export type GetApiV1FilesByFileIdAttachmentsData = {
+export type ListAttachmentsData = {
     body?: never;
     path: {
         fileId: string;
@@ -4633,7 +4633,7 @@ export type GetApiV1FilesByFileIdAttachmentsData = {
     url: '/api/v1/files/{fileId}/attachments';
 };
 
-export type GetApiV1FilesByFileIdAttachmentsErrors = {
+export type ListAttachmentsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4648,18 +4648,18 @@ export type GetApiV1FilesByFileIdAttachmentsErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByFileIdAttachmentsError = GetApiV1FilesByFileIdAttachmentsErrors[keyof GetApiV1FilesByFileIdAttachmentsErrors];
+export type ListAttachmentsError = ListAttachmentsErrors[keyof ListAttachmentsErrors];
 
-export type GetApiV1FilesByFileIdAttachmentsResponses = {
+export type ListAttachmentsResponses = {
     /**
      * OK
      */
     200: Array<AttachmentItem>;
 };
 
-export type GetApiV1FilesByFileIdAttachmentsResponse = GetApiV1FilesByFileIdAttachmentsResponses[keyof GetApiV1FilesByFileIdAttachmentsResponses];
+export type ListAttachmentsResponse = ListAttachmentsResponses[keyof ListAttachmentsResponses];
 
-export type PostApiV1FilesByFileIdAttachmentsData = {
+export type CreateAttachmentData = {
     body: CreateAttachmentRequest;
     path: {
         fileId: string;
@@ -4668,7 +4668,7 @@ export type PostApiV1FilesByFileIdAttachmentsData = {
     url: '/api/v1/files/{fileId}/attachments';
 };
 
-export type PostApiV1FilesByFileIdAttachmentsErrors = {
+export type CreateAttachmentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4683,9 +4683,9 @@ export type PostApiV1FilesByFileIdAttachmentsErrors = {
     default: Problem;
 };
 
-export type PostApiV1FilesByFileIdAttachmentsError = PostApiV1FilesByFileIdAttachmentsErrors[keyof PostApiV1FilesByFileIdAttachmentsErrors];
+export type CreateAttachmentError = CreateAttachmentErrors[keyof CreateAttachmentErrors];
 
-export type PostApiV1FilesByFileIdAttachmentsResponses = {
+export type CreateAttachmentResponses = {
     /**
      * OK
      */
@@ -4696,9 +4696,9 @@ export type PostApiV1FilesByFileIdAttachmentsResponses = {
     201: AttachmentItem;
 };
 
-export type PostApiV1FilesByFileIdAttachmentsResponse = PostApiV1FilesByFileIdAttachmentsResponses[keyof PostApiV1FilesByFileIdAttachmentsResponses];
+export type CreateAttachmentResponse = CreateAttachmentResponses[keyof CreateAttachmentResponses];
 
-export type GetApiV1FilesByFileIdAttachmentsByIdContentData = {
+export type GetAttachmentContentData = {
     body?: never;
     path: {
         fileId: string;
@@ -4708,7 +4708,7 @@ export type GetApiV1FilesByFileIdAttachmentsByIdContentData = {
     url: '/api/v1/files/{fileId}/attachments/{id}/content';
 };
 
-export type GetApiV1FilesByFileIdAttachmentsByIdContentErrors = {
+export type GetAttachmentContentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4723,18 +4723,18 @@ export type GetApiV1FilesByFileIdAttachmentsByIdContentErrors = {
     default: Problem;
 };
 
-export type GetApiV1FilesByFileIdAttachmentsByIdContentError = GetApiV1FilesByFileIdAttachmentsByIdContentErrors[keyof GetApiV1FilesByFileIdAttachmentsByIdContentErrors];
+export type GetAttachmentContentError = GetAttachmentContentErrors[keyof GetAttachmentContentErrors];
 
-export type GetApiV1FilesByFileIdAttachmentsByIdContentResponses = {
+export type GetAttachmentContentResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1FilesByFileIdAttachmentsByIdContentResponse = GetApiV1FilesByFileIdAttachmentsByIdContentResponses[keyof GetApiV1FilesByFileIdAttachmentsByIdContentResponses];
+export type GetAttachmentContentResponse = GetAttachmentContentResponses[keyof GetAttachmentContentResponses];
 
-export type DeleteApiV1FilesByFileIdAttachmentsByIdData = {
+export type DeleteAttachmentData = {
     body?: never;
     path: {
         fileId: string;
@@ -4744,7 +4744,7 @@ export type DeleteApiV1FilesByFileIdAttachmentsByIdData = {
     url: '/api/v1/files/{fileId}/attachments/{id}';
 };
 
-export type DeleteApiV1FilesByFileIdAttachmentsByIdErrors = {
+export type DeleteAttachmentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4759,25 +4759,25 @@ export type DeleteApiV1FilesByFileIdAttachmentsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1FilesByFileIdAttachmentsByIdError = DeleteApiV1FilesByFileIdAttachmentsByIdErrors[keyof DeleteApiV1FilesByFileIdAttachmentsByIdErrors];
+export type DeleteAttachmentError = DeleteAttachmentErrors[keyof DeleteAttachmentErrors];
 
-export type DeleteApiV1FilesByFileIdAttachmentsByIdResponses = {
+export type DeleteAttachmentResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1FilesByFileIdAttachmentsByIdResponse = DeleteApiV1FilesByFileIdAttachmentsByIdResponses[keyof DeleteApiV1FilesByFileIdAttachmentsByIdResponses];
+export type DeleteAttachmentResponse = DeleteAttachmentResponses[keyof DeleteAttachmentResponses];
 
-export type GetApiV1InstanceData = {
+export type GetInstanceData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/instance';
 };
 
-export type GetApiV1InstanceErrors = {
+export type GetInstanceErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4792,25 +4792,25 @@ export type GetApiV1InstanceErrors = {
     default: Problem;
 };
 
-export type GetApiV1InstanceError = GetApiV1InstanceErrors[keyof GetApiV1InstanceErrors];
+export type GetInstanceError = GetInstanceErrors[keyof GetInstanceErrors];
 
-export type GetApiV1InstanceResponses = {
+export type GetInstanceResponses = {
     /**
      * OK
      */
     200: InstanceInfo;
 };
 
-export type GetApiV1InstanceResponse = GetApiV1InstanceResponses[keyof GetApiV1InstanceResponses];
+export type GetInstanceResponse = GetInstanceResponses[keyof GetInstanceResponses];
 
-export type PostApiV1InstanceStorageTestData = {
+export type TestStorageData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/instance/storage-test';
 };
 
-export type PostApiV1InstanceStorageTestErrors = {
+export type TestStorageErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4825,25 +4825,25 @@ export type PostApiV1InstanceStorageTestErrors = {
     default: Problem;
 };
 
-export type PostApiV1InstanceStorageTestError = PostApiV1InstanceStorageTestErrors[keyof PostApiV1InstanceStorageTestErrors];
+export type TestStorageError = TestStorageErrors[keyof TestStorageErrors];
 
-export type PostApiV1InstanceStorageTestResponses = {
+export type TestStorageResponses = {
     /**
      * OK
      */
     200: StorageTestResult;
 };
 
-export type PostApiV1InstanceStorageTestResponse = PostApiV1InstanceStorageTestResponses[keyof PostApiV1InstanceStorageTestResponses];
+export type TestStorageResponse = TestStorageResponses[keyof TestStorageResponses];
 
-export type GetApiV1JobsOverviewData = {
+export type GetJobOverviewData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/jobs/overview';
 };
 
-export type GetApiV1JobsOverviewErrors = {
+export type GetJobOverviewErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4858,18 +4858,18 @@ export type GetApiV1JobsOverviewErrors = {
     default: Problem;
 };
 
-export type GetApiV1JobsOverviewError = GetApiV1JobsOverviewErrors[keyof GetApiV1JobsOverviewErrors];
+export type GetJobOverviewError = GetJobOverviewErrors[keyof GetJobOverviewErrors];
 
-export type GetApiV1JobsOverviewResponses = {
+export type GetJobOverviewResponses = {
     /**
      * OK
      */
     200: Overview;
 };
 
-export type GetApiV1JobsOverviewResponse = GetApiV1JobsOverviewResponses[keyof GetApiV1JobsOverviewResponses];
+export type GetJobOverviewResponse = GetJobOverviewResponses[keyof GetJobOverviewResponses];
 
-export type GetApiV1JobsData = {
+export type ListJobsData = {
     body?: never;
     path?: never;
     query?: {
@@ -4879,7 +4879,7 @@ export type GetApiV1JobsData = {
     url: '/api/v1/jobs';
 };
 
-export type GetApiV1JobsErrors = {
+export type ListJobsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4894,18 +4894,18 @@ export type GetApiV1JobsErrors = {
     default: Problem;
 };
 
-export type GetApiV1JobsError = GetApiV1JobsErrors[keyof GetApiV1JobsErrors];
+export type ListJobsError = ListJobsErrors[keyof ListJobsErrors];
 
-export type GetApiV1JobsResponses = {
+export type ListJobsResponses = {
     /**
      * OK
      */
     200: ItemListOfJobItem;
 };
 
-export type GetApiV1JobsResponse = GetApiV1JobsResponses[keyof GetApiV1JobsResponses];
+export type ListJobsResponse = ListJobsResponses[keyof ListJobsResponses];
 
-export type PostApiV1JobsByIdRetryData = {
+export type RetryJobData = {
     body?: never;
     path: {
         id: string;
@@ -4914,7 +4914,7 @@ export type PostApiV1JobsByIdRetryData = {
     url: '/api/v1/jobs/{id}/retry';
 };
 
-export type PostApiV1JobsByIdRetryErrors = {
+export type RetryJobErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4929,18 +4929,18 @@ export type PostApiV1JobsByIdRetryErrors = {
     default: Problem;
 };
 
-export type PostApiV1JobsByIdRetryError = PostApiV1JobsByIdRetryErrors[keyof PostApiV1JobsByIdRetryErrors];
+export type RetryJobError = RetryJobErrors[keyof RetryJobErrors];
 
-export type PostApiV1JobsByIdRetryResponses = {
+export type RetryJobResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1JobsByIdRetryResponse = PostApiV1JobsByIdRetryResponses[keyof PostApiV1JobsByIdRetryResponses];
+export type RetryJobResponse = RetryJobResponses[keyof RetryJobResponses];
 
-export type DeleteApiV1JobsByIdData = {
+export type DeleteJobData = {
     body?: never;
     path: {
         id: string;
@@ -4949,7 +4949,7 @@ export type DeleteApiV1JobsByIdData = {
     url: '/api/v1/jobs/{id}';
 };
 
-export type DeleteApiV1JobsByIdErrors = {
+export type DeleteJobErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4964,18 +4964,18 @@ export type DeleteApiV1JobsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1JobsByIdError = DeleteApiV1JobsByIdErrors[keyof DeleteApiV1JobsByIdErrors];
+export type DeleteJobError = DeleteJobErrors[keyof DeleteJobErrors];
 
-export type DeleteApiV1JobsByIdResponses = {
+export type DeleteJobResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1JobsByIdResponse = DeleteApiV1JobsByIdResponses[keyof DeleteApiV1JobsByIdResponses];
+export type DeleteJobResponse = DeleteJobResponses[keyof DeleteJobResponses];
 
-export type PostApiV1JobsRecurringByTypeRunData = {
+export type RunRecurringJobData = {
     body?: never;
     path: {
         type: string;
@@ -4984,7 +4984,7 @@ export type PostApiV1JobsRecurringByTypeRunData = {
     url: '/api/v1/jobs/recurring/{type}/run';
 };
 
-export type PostApiV1JobsRecurringByTypeRunErrors = {
+export type RunRecurringJobErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -4999,25 +4999,25 @@ export type PostApiV1JobsRecurringByTypeRunErrors = {
     default: Problem;
 };
 
-export type PostApiV1JobsRecurringByTypeRunError = PostApiV1JobsRecurringByTypeRunErrors[keyof PostApiV1JobsRecurringByTypeRunErrors];
+export type RunRecurringJobError = RunRecurringJobErrors[keyof RunRecurringJobErrors];
 
-export type PostApiV1JobsRecurringByTypeRunResponses = {
+export type RunRecurringJobResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1JobsRecurringByTypeRunResponse = PostApiV1JobsRecurringByTypeRunResponses[keyof PostApiV1JobsRecurringByTypeRunResponses];
+export type RunRecurringJobResponse = RunRecurringJobResponses[keyof RunRecurringJobResponses];
 
-export type GetApiV1WorkflowsData = {
+export type ListWorkflowsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/workflows';
 };
 
-export type GetApiV1WorkflowsErrors = {
+export type ListWorkflowsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5032,25 +5032,25 @@ export type GetApiV1WorkflowsErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowsError = GetApiV1WorkflowsErrors[keyof GetApiV1WorkflowsErrors];
+export type ListWorkflowsError = ListWorkflowsErrors[keyof ListWorkflowsErrors];
 
-export type GetApiV1WorkflowsResponses = {
+export type ListWorkflowsResponses = {
     /**
      * OK
      */
     200: ItemListOfWorkflowItem;
 };
 
-export type GetApiV1WorkflowsResponse = GetApiV1WorkflowsResponses[keyof GetApiV1WorkflowsResponses];
+export type ListWorkflowsResponse = ListWorkflowsResponses[keyof ListWorkflowsResponses];
 
-export type PostApiV1WorkflowsData = {
+export type CreateWorkflowData = {
     body: WorkflowCreateRequest;
     path?: never;
     query?: never;
     url: '/api/v1/workflows';
 };
 
-export type PostApiV1WorkflowsErrors = {
+export type CreateWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5065,18 +5065,18 @@ export type PostApiV1WorkflowsErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsError = PostApiV1WorkflowsErrors[keyof PostApiV1WorkflowsErrors];
+export type CreateWorkflowError = CreateWorkflowErrors[keyof CreateWorkflowErrors];
 
-export type PostApiV1WorkflowsResponses = {
+export type CreateWorkflowResponses = {
     /**
      * Created
      */
     201: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsResponse = PostApiV1WorkflowsResponses[keyof PostApiV1WorkflowsResponses];
+export type CreateWorkflowResponse = CreateWorkflowResponses[keyof CreateWorkflowResponses];
 
-export type DeleteApiV1WorkflowsByIdData = {
+export type DeleteWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5085,7 +5085,7 @@ export type DeleteApiV1WorkflowsByIdData = {
     url: '/api/v1/workflows/{id}';
 };
 
-export type DeleteApiV1WorkflowsByIdErrors = {
+export type DeleteWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5100,18 +5100,18 @@ export type DeleteApiV1WorkflowsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1WorkflowsByIdError = DeleteApiV1WorkflowsByIdErrors[keyof DeleteApiV1WorkflowsByIdErrors];
+export type DeleteWorkflowError = DeleteWorkflowErrors[keyof DeleteWorkflowErrors];
 
-export type DeleteApiV1WorkflowsByIdResponses = {
+export type DeleteWorkflowResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1WorkflowsByIdResponse = DeleteApiV1WorkflowsByIdResponses[keyof DeleteApiV1WorkflowsByIdResponses];
+export type DeleteWorkflowResponse = DeleteWorkflowResponses[keyof DeleteWorkflowResponses];
 
-export type GetApiV1WorkflowsByIdData = {
+export type GetWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5120,7 +5120,7 @@ export type GetApiV1WorkflowsByIdData = {
     url: '/api/v1/workflows/{id}';
 };
 
-export type GetApiV1WorkflowsByIdErrors = {
+export type GetWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5135,18 +5135,18 @@ export type GetApiV1WorkflowsByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowsByIdError = GetApiV1WorkflowsByIdErrors[keyof GetApiV1WorkflowsByIdErrors];
+export type GetWorkflowError = GetWorkflowErrors[keyof GetWorkflowErrors];
 
-export type GetApiV1WorkflowsByIdResponses = {
+export type GetWorkflowResponses = {
     /**
      * OK
      */
     200: WorkflowDetail;
 };
 
-export type GetApiV1WorkflowsByIdResponse = GetApiV1WorkflowsByIdResponses[keyof GetApiV1WorkflowsByIdResponses];
+export type GetWorkflowResponse = GetWorkflowResponses[keyof GetWorkflowResponses];
 
-export type PatchApiV1WorkflowsByIdData = {
+export type RenameWorkflowData = {
     body: RenameRequest;
     path: {
         id: string;
@@ -5155,7 +5155,7 @@ export type PatchApiV1WorkflowsByIdData = {
     url: '/api/v1/workflows/{id}';
 };
 
-export type PatchApiV1WorkflowsByIdErrors = {
+export type RenameWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5170,18 +5170,18 @@ export type PatchApiV1WorkflowsByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1WorkflowsByIdError = PatchApiV1WorkflowsByIdErrors[keyof PatchApiV1WorkflowsByIdErrors];
+export type RenameWorkflowError = RenameWorkflowErrors[keyof RenameWorkflowErrors];
 
-export type PatchApiV1WorkflowsByIdResponses = {
+export type RenameWorkflowResponses = {
     /**
      * OK
      */
     200: WorkflowItem;
 };
 
-export type PatchApiV1WorkflowsByIdResponse = PatchApiV1WorkflowsByIdResponses[keyof PatchApiV1WorkflowsByIdResponses];
+export type RenameWorkflowResponse = RenameWorkflowResponses[keyof RenameWorkflowResponses];
 
-export type PutApiV1WorkflowsByIdDraftData = {
+export type SaveWorkflowDraftData = {
     body: WorkflowDraftRequest;
     path: {
         id: string;
@@ -5190,7 +5190,7 @@ export type PutApiV1WorkflowsByIdDraftData = {
     url: '/api/v1/workflows/{id}/draft';
 };
 
-export type PutApiV1WorkflowsByIdDraftErrors = {
+export type SaveWorkflowDraftErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5205,18 +5205,18 @@ export type PutApiV1WorkflowsByIdDraftErrors = {
     default: Problem;
 };
 
-export type PutApiV1WorkflowsByIdDraftError = PutApiV1WorkflowsByIdDraftErrors[keyof PutApiV1WorkflowsByIdDraftErrors];
+export type SaveWorkflowDraftError = SaveWorkflowDraftErrors[keyof SaveWorkflowDraftErrors];
 
-export type PutApiV1WorkflowsByIdDraftResponses = {
+export type SaveWorkflowDraftResponses = {
     /**
      * OK
      */
     200: ValidationResponse;
 };
 
-export type PutApiV1WorkflowsByIdDraftResponse = PutApiV1WorkflowsByIdDraftResponses[keyof PutApiV1WorkflowsByIdDraftResponses];
+export type SaveWorkflowDraftResponse = SaveWorkflowDraftResponses[keyof SaveWorkflowDraftResponses];
 
-export type PostApiV1WorkflowsByIdValidateData = {
+export type ValidateWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5225,7 +5225,7 @@ export type PostApiV1WorkflowsByIdValidateData = {
     url: '/api/v1/workflows/{id}/validate';
 };
 
-export type PostApiV1WorkflowsByIdValidateErrors = {
+export type ValidateWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5240,18 +5240,18 @@ export type PostApiV1WorkflowsByIdValidateErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdValidateError = PostApiV1WorkflowsByIdValidateErrors[keyof PostApiV1WorkflowsByIdValidateErrors];
+export type ValidateWorkflowError = ValidateWorkflowErrors[keyof ValidateWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdValidateResponses = {
+export type ValidateWorkflowResponses = {
     /**
      * OK
      */
     200: ValidationResponse;
 };
 
-export type PostApiV1WorkflowsByIdValidateResponse = PostApiV1WorkflowsByIdValidateResponses[keyof PostApiV1WorkflowsByIdValidateResponses];
+export type ValidateWorkflowResponse = ValidateWorkflowResponses[keyof ValidateWorkflowResponses];
 
-export type PostApiV1WorkflowsByIdPublishData = {
+export type PublishWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5260,7 +5260,7 @@ export type PostApiV1WorkflowsByIdPublishData = {
     url: '/api/v1/workflows/{id}/publish';
 };
 
-export type PostApiV1WorkflowsByIdPublishErrors = {
+export type PublishWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5275,18 +5275,18 @@ export type PostApiV1WorkflowsByIdPublishErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdPublishError = PostApiV1WorkflowsByIdPublishErrors[keyof PostApiV1WorkflowsByIdPublishErrors];
+export type PublishWorkflowError = PublishWorkflowErrors[keyof PublishWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdPublishResponses = {
+export type PublishWorkflowResponses = {
     /**
      * OK
      */
     200: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsByIdPublishResponse = PostApiV1WorkflowsByIdPublishResponses[keyof PostApiV1WorkflowsByIdPublishResponses];
+export type PublishWorkflowResponse = PublishWorkflowResponses[keyof PublishWorkflowResponses];
 
-export type PostApiV1WorkflowsByIdDiscardData = {
+export type DiscardWorkflowDraftData = {
     body?: never;
     path: {
         id: string;
@@ -5295,7 +5295,7 @@ export type PostApiV1WorkflowsByIdDiscardData = {
     url: '/api/v1/workflows/{id}/discard';
 };
 
-export type PostApiV1WorkflowsByIdDiscardErrors = {
+export type DiscardWorkflowDraftErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5310,18 +5310,18 @@ export type PostApiV1WorkflowsByIdDiscardErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdDiscardError = PostApiV1WorkflowsByIdDiscardErrors[keyof PostApiV1WorkflowsByIdDiscardErrors];
+export type DiscardWorkflowDraftError = DiscardWorkflowDraftErrors[keyof DiscardWorkflowDraftErrors];
 
-export type PostApiV1WorkflowsByIdDiscardResponses = {
+export type DiscardWorkflowDraftResponses = {
     /**
      * OK
      */
     200: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsByIdDiscardResponse = PostApiV1WorkflowsByIdDiscardResponses[keyof PostApiV1WorkflowsByIdDiscardResponses];
+export type DiscardWorkflowDraftResponse = DiscardWorkflowDraftResponses[keyof DiscardWorkflowDraftResponses];
 
-export type PostApiV1WorkflowsByIdEnableData = {
+export type EnableWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5330,7 +5330,7 @@ export type PostApiV1WorkflowsByIdEnableData = {
     url: '/api/v1/workflows/{id}/enable';
 };
 
-export type PostApiV1WorkflowsByIdEnableErrors = {
+export type EnableWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5345,18 +5345,18 @@ export type PostApiV1WorkflowsByIdEnableErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdEnableError = PostApiV1WorkflowsByIdEnableErrors[keyof PostApiV1WorkflowsByIdEnableErrors];
+export type EnableWorkflowError = EnableWorkflowErrors[keyof EnableWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdEnableResponses = {
+export type EnableWorkflowResponses = {
     /**
      * OK
      */
     200: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsByIdEnableResponse = PostApiV1WorkflowsByIdEnableResponses[keyof PostApiV1WorkflowsByIdEnableResponses];
+export type EnableWorkflowResponse = EnableWorkflowResponses[keyof EnableWorkflowResponses];
 
-export type PostApiV1WorkflowsByIdDisableData = {
+export type DisableWorkflowData = {
     body?: null | DisableRequest;
     path: {
         id: string;
@@ -5365,7 +5365,7 @@ export type PostApiV1WorkflowsByIdDisableData = {
     url: '/api/v1/workflows/{id}/disable';
 };
 
-export type PostApiV1WorkflowsByIdDisableErrors = {
+export type DisableWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5380,18 +5380,18 @@ export type PostApiV1WorkflowsByIdDisableErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdDisableError = PostApiV1WorkflowsByIdDisableErrors[keyof PostApiV1WorkflowsByIdDisableErrors];
+export type DisableWorkflowError = DisableWorkflowErrors[keyof DisableWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdDisableResponses = {
+export type DisableWorkflowResponses = {
     /**
      * OK
      */
     200: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsByIdDisableResponse = PostApiV1WorkflowsByIdDisableResponses[keyof PostApiV1WorkflowsByIdDisableResponses];
+export type DisableWorkflowResponse = DisableWorkflowResponses[keyof DisableWorkflowResponses];
 
-export type GetApiV1WorkflowsByIdRunsData = {
+export type ListWorkflowRunsData = {
     body?: never;
     path: {
         id: string;
@@ -5403,7 +5403,7 @@ export type GetApiV1WorkflowsByIdRunsData = {
     url: '/api/v1/workflows/{id}/runs';
 };
 
-export type GetApiV1WorkflowsByIdRunsErrors = {
+export type ListWorkflowRunsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5418,18 +5418,18 @@ export type GetApiV1WorkflowsByIdRunsErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowsByIdRunsError = GetApiV1WorkflowsByIdRunsErrors[keyof GetApiV1WorkflowsByIdRunsErrors];
+export type ListWorkflowRunsError = ListWorkflowRunsErrors[keyof ListWorkflowRunsErrors];
 
-export type GetApiV1WorkflowsByIdRunsResponses = {
+export type ListWorkflowRunsResponses = {
     /**
      * OK
      */
     200: ItemListOfRunItem;
 };
 
-export type GetApiV1WorkflowsByIdRunsResponse = GetApiV1WorkflowsByIdRunsResponses[keyof GetApiV1WorkflowsByIdRunsResponses];
+export type ListWorkflowRunsResponse = ListWorkflowRunsResponses[keyof ListWorkflowRunsResponses];
 
-export type PostApiV1WorkflowsByIdRunsData = {
+export type RunWorkflowData = {
     body: RunFilesRequest;
     path: {
         id: string;
@@ -5438,7 +5438,7 @@ export type PostApiV1WorkflowsByIdRunsData = {
     url: '/api/v1/workflows/{id}/runs';
 };
 
-export type PostApiV1WorkflowsByIdRunsErrors = {
+export type RunWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5453,18 +5453,18 @@ export type PostApiV1WorkflowsByIdRunsErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdRunsError = PostApiV1WorkflowsByIdRunsErrors[keyof PostApiV1WorkflowsByIdRunsErrors];
+export type RunWorkflowError = RunWorkflowErrors[keyof RunWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdRunsResponses = {
+export type RunWorkflowResponses = {
     /**
      * OK
      */
     200: RunFilesResponse;
 };
 
-export type PostApiV1WorkflowsByIdRunsResponse = PostApiV1WorkflowsByIdRunsResponses[keyof PostApiV1WorkflowsByIdRunsResponses];
+export type RunWorkflowResponse = RunWorkflowResponses[keyof RunWorkflowResponses];
 
-export type PostApiV1WorkflowsByIdTestData = {
+export type TestWorkflowData = {
     body: TestRequest;
     path: {
         id: string;
@@ -5473,7 +5473,7 @@ export type PostApiV1WorkflowsByIdTestData = {
     url: '/api/v1/workflows/{id}/test';
 };
 
-export type PostApiV1WorkflowsByIdTestErrors = {
+export type TestWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5488,18 +5488,18 @@ export type PostApiV1WorkflowsByIdTestErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsByIdTestError = PostApiV1WorkflowsByIdTestErrors[keyof PostApiV1WorkflowsByIdTestErrors];
+export type TestWorkflowError = TestWorkflowErrors[keyof TestWorkflowErrors];
 
-export type PostApiV1WorkflowsByIdTestResponses = {
+export type TestWorkflowResponses = {
     /**
      * OK
      */
     200: TestStarted;
 };
 
-export type PostApiV1WorkflowsByIdTestResponse = PostApiV1WorkflowsByIdTestResponses[keyof PostApiV1WorkflowsByIdTestResponses];
+export type TestWorkflowResponse = TestWorkflowResponses[keyof TestWorkflowResponses];
 
-export type GetApiV1WorkflowRunsByIdData = {
+export type GetWorkflowRunData = {
     body?: never;
     path: {
         id: string;
@@ -5508,7 +5508,7 @@ export type GetApiV1WorkflowRunsByIdData = {
     url: '/api/v1/workflow-runs/{id}';
 };
 
-export type GetApiV1WorkflowRunsByIdErrors = {
+export type GetWorkflowRunErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5523,18 +5523,18 @@ export type GetApiV1WorkflowRunsByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowRunsByIdError = GetApiV1WorkflowRunsByIdErrors[keyof GetApiV1WorkflowRunsByIdErrors];
+export type GetWorkflowRunError = GetWorkflowRunErrors[keyof GetWorkflowRunErrors];
 
-export type GetApiV1WorkflowRunsByIdResponses = {
+export type GetWorkflowRunResponses = {
     /**
      * OK
      */
     200: WorkflowRunDetail;
 };
 
-export type GetApiV1WorkflowRunsByIdResponse = GetApiV1WorkflowRunsByIdResponses[keyof GetApiV1WorkflowRunsByIdResponses];
+export type GetWorkflowRunResponse = GetWorkflowRunResponses[keyof GetWorkflowRunResponses];
 
-export type PostApiV1WorkflowRunsByIdCancelData = {
+export type CancelWorkflowRunData = {
     body?: never;
     path: {
         id: string;
@@ -5543,7 +5543,7 @@ export type PostApiV1WorkflowRunsByIdCancelData = {
     url: '/api/v1/workflow-runs/{id}/cancel';
 };
 
-export type PostApiV1WorkflowRunsByIdCancelErrors = {
+export type CancelWorkflowRunErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5558,18 +5558,18 @@ export type PostApiV1WorkflowRunsByIdCancelErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowRunsByIdCancelError = PostApiV1WorkflowRunsByIdCancelErrors[keyof PostApiV1WorkflowRunsByIdCancelErrors];
+export type CancelWorkflowRunError = CancelWorkflowRunErrors[keyof CancelWorkflowRunErrors];
 
-export type PostApiV1WorkflowRunsByIdCancelResponses = {
+export type CancelWorkflowRunResponses = {
     /**
      * OK
      */
     200: WorkflowRunItem;
 };
 
-export type PostApiV1WorkflowRunsByIdCancelResponse = PostApiV1WorkflowRunsByIdCancelResponses[keyof PostApiV1WorkflowRunsByIdCancelResponses];
+export type CancelWorkflowRunResponse = CancelWorkflowRunResponses[keyof CancelWorkflowRunResponses];
 
-export type PostApiV1WorkflowRunsByIdRetryData = {
+export type RetryWorkflowRunData = {
     body?: never;
     path: {
         id: string;
@@ -5578,7 +5578,7 @@ export type PostApiV1WorkflowRunsByIdRetryData = {
     url: '/api/v1/workflow-runs/{id}/retry';
 };
 
-export type PostApiV1WorkflowRunsByIdRetryErrors = {
+export type RetryWorkflowRunErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5593,18 +5593,18 @@ export type PostApiV1WorkflowRunsByIdRetryErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowRunsByIdRetryError = PostApiV1WorkflowRunsByIdRetryErrors[keyof PostApiV1WorkflowRunsByIdRetryErrors];
+export type RetryWorkflowRunError = RetryWorkflowRunErrors[keyof RetryWorkflowRunErrors];
 
-export type PostApiV1WorkflowRunsByIdRetryResponses = {
+export type RetryWorkflowRunResponses = {
     /**
      * OK
      */
     200: WorkflowRunItem;
 };
 
-export type PostApiV1WorkflowRunsByIdRetryResponse = PostApiV1WorkflowRunsByIdRetryResponses[keyof PostApiV1WorkflowRunsByIdRetryResponses];
+export type RetryWorkflowRunResponse = RetryWorkflowRunResponses[keyof RetryWorkflowRunResponses];
 
-export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmData = {
+export type ConfirmWorkflowStepData = {
     body: ConfirmRequest;
     path: {
         id: string;
@@ -5614,7 +5614,7 @@ export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmData = {
     url: '/api/v1/workflow-runs/{id}/steps/{stepId}/confirm';
 };
 
-export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmErrors = {
+export type ConfirmWorkflowStepErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5629,18 +5629,18 @@ export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmError = PostApiV1WorkflowRunsByIdStepsByStepIdConfirmErrors[keyof PostApiV1WorkflowRunsByIdStepsByStepIdConfirmErrors];
+export type ConfirmWorkflowStepError = ConfirmWorkflowStepErrors[keyof ConfirmWorkflowStepErrors];
 
-export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmResponses = {
+export type ConfirmWorkflowStepResponses = {
     /**
      * OK
      */
     200: WorkflowRunItem;
 };
 
-export type PostApiV1WorkflowRunsByIdStepsByStepIdConfirmResponse = PostApiV1WorkflowRunsByIdStepsByStepIdConfirmResponses[keyof PostApiV1WorkflowRunsByIdStepsByStepIdConfirmResponses];
+export type ConfirmWorkflowStepResponse = ConfirmWorkflowStepResponses[keyof ConfirmWorkflowStepResponses];
 
-export type DeleteApiV1WorkflowRunsByIdHistoryData = {
+export type DeleteWorkflowRunHistoryData = {
     body?: never;
     path: {
         id: string;
@@ -5649,7 +5649,7 @@ export type DeleteApiV1WorkflowRunsByIdHistoryData = {
     url: '/api/v1/workflow-runs/{id}/history';
 };
 
-export type DeleteApiV1WorkflowRunsByIdHistoryErrors = {
+export type DeleteWorkflowRunHistoryErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5664,25 +5664,25 @@ export type DeleteApiV1WorkflowRunsByIdHistoryErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1WorkflowRunsByIdHistoryError = DeleteApiV1WorkflowRunsByIdHistoryErrors[keyof DeleteApiV1WorkflowRunsByIdHistoryErrors];
+export type DeleteWorkflowRunHistoryError = DeleteWorkflowRunHistoryErrors[keyof DeleteWorkflowRunHistoryErrors];
 
-export type DeleteApiV1WorkflowRunsByIdHistoryResponses = {
+export type DeleteWorkflowRunHistoryResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1WorkflowRunsByIdHistoryResponse = DeleteApiV1WorkflowRunsByIdHistoryResponses[keyof DeleteApiV1WorkflowRunsByIdHistoryResponses];
+export type DeleteWorkflowRunHistoryResponse = DeleteWorkflowRunHistoryResponses[keyof DeleteWorkflowRunHistoryResponses];
 
-export type GetApiV1WorkflowTemplatesData = {
+export type ListWorkflowTemplatesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/workflow-templates';
 };
 
-export type GetApiV1WorkflowTemplatesErrors = {
+export type ListWorkflowTemplatesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5697,25 +5697,25 @@ export type GetApiV1WorkflowTemplatesErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowTemplatesError = GetApiV1WorkflowTemplatesErrors[keyof GetApiV1WorkflowTemplatesErrors];
+export type ListWorkflowTemplatesError = ListWorkflowTemplatesErrors[keyof ListWorkflowTemplatesErrors];
 
-export type GetApiV1WorkflowTemplatesResponses = {
+export type ListWorkflowTemplatesResponses = {
     /**
      * OK
      */
     200: ItemListOfTemplateItem;
 };
 
-export type GetApiV1WorkflowTemplatesResponse = GetApiV1WorkflowTemplatesResponses[keyof GetApiV1WorkflowTemplatesResponses];
+export type ListWorkflowTemplatesResponse = ListWorkflowTemplatesResponses[keyof ListWorkflowTemplatesResponses];
 
-export type PostApiV1WorkflowTemplatesInspectData = {
+export type InspectWorkflowTemplateData = {
     body: InspectRequest;
     path?: never;
     query?: never;
     url: '/api/v1/workflow-templates/inspect';
 };
 
-export type PostApiV1WorkflowTemplatesInspectErrors = {
+export type InspectWorkflowTemplateErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5730,25 +5730,25 @@ export type PostApiV1WorkflowTemplatesInspectErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowTemplatesInspectError = PostApiV1WorkflowTemplatesInspectErrors[keyof PostApiV1WorkflowTemplatesInspectErrors];
+export type InspectWorkflowTemplateError = InspectWorkflowTemplateErrors[keyof InspectWorkflowTemplateErrors];
 
-export type PostApiV1WorkflowTemplatesInspectResponses = {
+export type InspectWorkflowTemplateResponses = {
     /**
      * OK
      */
     200: TemplateItem;
 };
 
-export type PostApiV1WorkflowTemplatesInspectResponse = PostApiV1WorkflowTemplatesInspectResponses[keyof PostApiV1WorkflowTemplatesInspectResponses];
+export type InspectWorkflowTemplateResponse = InspectWorkflowTemplateResponses[keyof InspectWorkflowTemplateResponses];
 
-export type PostApiV1WorkflowsImportData = {
+export type ImportWorkflowData = {
     body: ImportRequest;
     path?: never;
     query?: never;
     url: '/api/v1/workflows/import';
 };
 
-export type PostApiV1WorkflowsImportErrors = {
+export type ImportWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5763,18 +5763,18 @@ export type PostApiV1WorkflowsImportErrors = {
     default: Problem;
 };
 
-export type PostApiV1WorkflowsImportError = PostApiV1WorkflowsImportErrors[keyof PostApiV1WorkflowsImportErrors];
+export type ImportWorkflowError = ImportWorkflowErrors[keyof ImportWorkflowErrors];
 
-export type PostApiV1WorkflowsImportResponses = {
+export type ImportWorkflowResponses = {
     /**
      * Created
      */
     201: WorkflowItem;
 };
 
-export type PostApiV1WorkflowsImportResponse = PostApiV1WorkflowsImportResponses[keyof PostApiV1WorkflowsImportResponses];
+export type ImportWorkflowResponse = ImportWorkflowResponses[keyof ImportWorkflowResponses];
 
-export type GetApiV1WorkflowsByIdTemplateData = {
+export type ExportWorkflowData = {
     body?: never;
     path: {
         id: string;
@@ -5783,7 +5783,7 @@ export type GetApiV1WorkflowsByIdTemplateData = {
     url: '/api/v1/workflows/{id}/template';
 };
 
-export type GetApiV1WorkflowsByIdTemplateErrors = {
+export type ExportWorkflowErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5798,25 +5798,25 @@ export type GetApiV1WorkflowsByIdTemplateErrors = {
     default: Problem;
 };
 
-export type GetApiV1WorkflowsByIdTemplateError = GetApiV1WorkflowsByIdTemplateErrors[keyof GetApiV1WorkflowsByIdTemplateErrors];
+export type ExportWorkflowError = ExportWorkflowErrors[keyof ExportWorkflowErrors];
 
-export type GetApiV1WorkflowsByIdTemplateResponses = {
+export type ExportWorkflowResponses = {
     /**
      * OK
      */
     200: JsonObject;
 };
 
-export type GetApiV1WorkflowsByIdTemplateResponse = GetApiV1WorkflowsByIdTemplateResponses[keyof GetApiV1WorkflowsByIdTemplateResponses];
+export type ExportWorkflowResponse = ExportWorkflowResponses[keyof ExportWorkflowResponses];
 
-export type GetApiV1ConnectionsData = {
+export type ListConnectionsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/connections';
 };
 
-export type GetApiV1ConnectionsErrors = {
+export type ListConnectionsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5831,25 +5831,25 @@ export type GetApiV1ConnectionsErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsError = GetApiV1ConnectionsErrors[keyof GetApiV1ConnectionsErrors];
+export type ListConnectionsError = ListConnectionsErrors[keyof ListConnectionsErrors];
 
-export type GetApiV1ConnectionsResponses = {
+export type ListConnectionsResponses = {
     /**
      * OK
      */
     200: ItemListOfConnectionItem;
 };
 
-export type GetApiV1ConnectionsResponse = GetApiV1ConnectionsResponses[keyof GetApiV1ConnectionsResponses];
+export type ListConnectionsResponse = ListConnectionsResponses[keyof ListConnectionsResponses];
 
-export type PostApiV1ConnectionsData = {
+export type CreateConnectionData = {
     body: ConnectionCreateRequest;
     path?: never;
     query?: never;
     url: '/api/v1/connections';
 };
 
-export type PostApiV1ConnectionsErrors = {
+export type CreateConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5864,18 +5864,18 @@ export type PostApiV1ConnectionsErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsError = PostApiV1ConnectionsErrors[keyof PostApiV1ConnectionsErrors];
+export type CreateConnectionError = CreateConnectionErrors[keyof CreateConnectionErrors];
 
-export type PostApiV1ConnectionsResponses = {
+export type CreateConnectionResponses = {
     /**
      * Created
      */
     201: ConnectionItem;
 };
 
-export type PostApiV1ConnectionsResponse = PostApiV1ConnectionsResponses[keyof PostApiV1ConnectionsResponses];
+export type CreateConnectionResponse = CreateConnectionResponses[keyof CreateConnectionResponses];
 
-export type DeleteApiV1ConnectionsByIdData = {
+export type DeleteConnectionData = {
     body?: never;
     path: {
         id: string;
@@ -5884,7 +5884,7 @@ export type DeleteApiV1ConnectionsByIdData = {
     url: '/api/v1/connections/{id}';
 };
 
-export type DeleteApiV1ConnectionsByIdErrors = {
+export type DeleteConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5899,18 +5899,18 @@ export type DeleteApiV1ConnectionsByIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1ConnectionsByIdError = DeleteApiV1ConnectionsByIdErrors[keyof DeleteApiV1ConnectionsByIdErrors];
+export type DeleteConnectionError = DeleteConnectionErrors[keyof DeleteConnectionErrors];
 
-export type DeleteApiV1ConnectionsByIdResponses = {
+export type DeleteConnectionResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1ConnectionsByIdResponse = DeleteApiV1ConnectionsByIdResponses[keyof DeleteApiV1ConnectionsByIdResponses];
+export type DeleteConnectionResponse = DeleteConnectionResponses[keyof DeleteConnectionResponses];
 
-export type GetApiV1ConnectionsByIdData = {
+export type GetConnectionData = {
     body?: never;
     path: {
         id: string;
@@ -5919,7 +5919,7 @@ export type GetApiV1ConnectionsByIdData = {
     url: '/api/v1/connections/{id}';
 };
 
-export type GetApiV1ConnectionsByIdErrors = {
+export type GetConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5934,18 +5934,18 @@ export type GetApiV1ConnectionsByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsByIdError = GetApiV1ConnectionsByIdErrors[keyof GetApiV1ConnectionsByIdErrors];
+export type GetConnectionError = GetConnectionErrors[keyof GetConnectionErrors];
 
-export type GetApiV1ConnectionsByIdResponses = {
+export type GetConnectionResponses = {
     /**
      * OK
      */
     200: ConnectionItem;
 };
 
-export type GetApiV1ConnectionsByIdResponse = GetApiV1ConnectionsByIdResponses[keyof GetApiV1ConnectionsByIdResponses];
+export type GetConnectionResponse = GetConnectionResponses[keyof GetConnectionResponses];
 
-export type PatchApiV1ConnectionsByIdData = {
+export type UpdateConnectionData = {
     body: UpdateRequest;
     path: {
         id: string;
@@ -5954,7 +5954,7 @@ export type PatchApiV1ConnectionsByIdData = {
     url: '/api/v1/connections/{id}';
 };
 
-export type PatchApiV1ConnectionsByIdErrors = {
+export type UpdateConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -5969,18 +5969,18 @@ export type PatchApiV1ConnectionsByIdErrors = {
     default: Problem;
 };
 
-export type PatchApiV1ConnectionsByIdError = PatchApiV1ConnectionsByIdErrors[keyof PatchApiV1ConnectionsByIdErrors];
+export type UpdateConnectionError = UpdateConnectionErrors[keyof UpdateConnectionErrors];
 
-export type PatchApiV1ConnectionsByIdResponses = {
+export type UpdateConnectionResponses = {
     /**
      * OK
      */
     200: ConnectionItem;
 };
 
-export type PatchApiV1ConnectionsByIdResponse = PatchApiV1ConnectionsByIdResponses[keyof PatchApiV1ConnectionsByIdResponses];
+export type UpdateConnectionResponse = UpdateConnectionResponses[keyof UpdateConnectionResponses];
 
-export type PostApiV1ConnectionsByIdTestData = {
+export type TestConnectionData = {
     body?: never;
     path: {
         id: string;
@@ -5989,7 +5989,7 @@ export type PostApiV1ConnectionsByIdTestData = {
     url: '/api/v1/connections/{id}/test';
 };
 
-export type PostApiV1ConnectionsByIdTestErrors = {
+export type TestConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6004,18 +6004,18 @@ export type PostApiV1ConnectionsByIdTestErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsByIdTestError = PostApiV1ConnectionsByIdTestErrors[keyof PostApiV1ConnectionsByIdTestErrors];
+export type TestConnectionError = TestConnectionErrors[keyof TestConnectionErrors];
 
-export type PostApiV1ConnectionsByIdTestResponses = {
+export type TestConnectionResponses = {
     /**
      * OK
      */
     200: ConnectionItem;
 };
 
-export type PostApiV1ConnectionsByIdTestResponse = PostApiV1ConnectionsByIdTestResponses[keyof PostApiV1ConnectionsByIdTestResponses];
+export type TestConnectionResponse = TestConnectionResponses[keyof TestConnectionResponses];
 
-export type PostApiV1ConnectionsByIdSendTestData = {
+export type SendConnectionTestData = {
     body?: never;
     path: {
         id: string;
@@ -6024,7 +6024,7 @@ export type PostApiV1ConnectionsByIdSendTestData = {
     url: '/api/v1/connections/{id}/send-test';
 };
 
-export type PostApiV1ConnectionsByIdSendTestErrors = {
+export type SendConnectionTestErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6039,18 +6039,18 @@ export type PostApiV1ConnectionsByIdSendTestErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsByIdSendTestError = PostApiV1ConnectionsByIdSendTestErrors[keyof PostApiV1ConnectionsByIdSendTestErrors];
+export type SendConnectionTestError = SendConnectionTestErrors[keyof SendConnectionTestErrors];
 
-export type PostApiV1ConnectionsByIdSendTestResponses = {
+export type SendConnectionTestResponses = {
     /**
      * OK
      */
     200: SendTestResponse;
 };
 
-export type PostApiV1ConnectionsByIdSendTestResponse = PostApiV1ConnectionsByIdSendTestResponses[keyof PostApiV1ConnectionsByIdSendTestResponses];
+export type SendConnectionTestResponse = SendConnectionTestResponses[keyof SendConnectionTestResponses];
 
-export type GetApiV1ConnectionsByIdUsageData = {
+export type GetConnectionUsageData = {
     body?: never;
     path: {
         id: string;
@@ -6061,7 +6061,7 @@ export type GetApiV1ConnectionsByIdUsageData = {
     url: '/api/v1/connections/{id}/usage';
 };
 
-export type GetApiV1ConnectionsByIdUsageErrors = {
+export type GetConnectionUsageErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6076,25 +6076,25 @@ export type GetApiV1ConnectionsByIdUsageErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsByIdUsageError = GetApiV1ConnectionsByIdUsageErrors[keyof GetApiV1ConnectionsByIdUsageErrors];
+export type GetConnectionUsageError = GetConnectionUsageErrors[keyof GetConnectionUsageErrors];
 
-export type GetApiV1ConnectionsByIdUsageResponses = {
+export type GetConnectionUsageResponses = {
     /**
      * OK
      */
     200: ItemListOfUsageItem;
 };
 
-export type GetApiV1ConnectionsByIdUsageResponse = GetApiV1ConnectionsByIdUsageResponses[keyof GetApiV1ConnectionsByIdUsageResponses];
+export type GetConnectionUsageResponse = GetConnectionUsageResponses[keyof GetConnectionUsageResponses];
 
-export type PostApiV1ConnectionsDraftTestData = {
+export type TestDraftConnectionData = {
     body: ConnectionDraftRequest;
     path?: never;
     query?: never;
     url: '/api/v1/connections/draft/test';
 };
 
-export type PostApiV1ConnectionsDraftTestErrors = {
+export type TestDraftConnectionErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6109,18 +6109,18 @@ export type PostApiV1ConnectionsDraftTestErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsDraftTestError = PostApiV1ConnectionsDraftTestErrors[keyof PostApiV1ConnectionsDraftTestErrors];
+export type TestDraftConnectionError = TestDraftConnectionErrors[keyof TestDraftConnectionErrors];
 
-export type PostApiV1ConnectionsDraftTestResponses = {
+export type TestDraftConnectionResponses = {
     /**
      * OK
      */
     200: TestItem;
 };
 
-export type PostApiV1ConnectionsDraftTestResponse = PostApiV1ConnectionsDraftTestResponses[keyof PostApiV1ConnectionsDraftTestResponses];
+export type TestDraftConnectionResponse = TestDraftConnectionResponses[keyof TestDraftConnectionResponses];
 
-export type GetApiV1ConnectionsByIdModelsData = {
+export type ListConnectionModelsData = {
     body?: never;
     path: {
         id: string;
@@ -6129,7 +6129,7 @@ export type GetApiV1ConnectionsByIdModelsData = {
     url: '/api/v1/connections/{id}/models';
 };
 
-export type GetApiV1ConnectionsByIdModelsErrors = {
+export type ListConnectionModelsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6144,18 +6144,18 @@ export type GetApiV1ConnectionsByIdModelsErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsByIdModelsError = GetApiV1ConnectionsByIdModelsErrors[keyof GetApiV1ConnectionsByIdModelsErrors];
+export type ListConnectionModelsError = ListConnectionModelsErrors[keyof ListConnectionModelsErrors];
 
-export type GetApiV1ConnectionsByIdModelsResponses = {
+export type ListConnectionModelsResponses = {
     /**
      * OK
      */
     200: AiCatalogItem;
 };
 
-export type GetApiV1ConnectionsByIdModelsResponse = GetApiV1ConnectionsByIdModelsResponses[keyof GetApiV1ConnectionsByIdModelsResponses];
+export type ListConnectionModelsResponse = ListConnectionModelsResponses[keyof ListConnectionModelsResponses];
 
-export type PostApiV1ConnectionsByIdModelsRefreshData = {
+export type RefreshConnectionModelsData = {
     body?: never;
     path: {
         id: string;
@@ -6164,7 +6164,7 @@ export type PostApiV1ConnectionsByIdModelsRefreshData = {
     url: '/api/v1/connections/{id}/models/refresh';
 };
 
-export type PostApiV1ConnectionsByIdModelsRefreshErrors = {
+export type RefreshConnectionModelsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6179,18 +6179,18 @@ export type PostApiV1ConnectionsByIdModelsRefreshErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsByIdModelsRefreshError = PostApiV1ConnectionsByIdModelsRefreshErrors[keyof PostApiV1ConnectionsByIdModelsRefreshErrors];
+export type RefreshConnectionModelsError = RefreshConnectionModelsErrors[keyof RefreshConnectionModelsErrors];
 
-export type PostApiV1ConnectionsByIdModelsRefreshResponses = {
+export type RefreshConnectionModelsResponses = {
     /**
      * OK
      */
     200: AiCatalogItem;
 };
 
-export type PostApiV1ConnectionsByIdModelsRefreshResponse = PostApiV1ConnectionsByIdModelsRefreshResponses[keyof PostApiV1ConnectionsByIdModelsRefreshResponses];
+export type RefreshConnectionModelsResponse = RefreshConnectionModelsResponses[keyof RefreshConnectionModelsResponses];
 
-export type PutApiV1ConnectionsByIdModelsFeaturesData = {
+export type SetModelFeaturesData = {
     body: FeaturesRequest;
     path: {
         id: string;
@@ -6199,7 +6199,7 @@ export type PutApiV1ConnectionsByIdModelsFeaturesData = {
     url: '/api/v1/connections/{id}/models/features';
 };
 
-export type PutApiV1ConnectionsByIdModelsFeaturesErrors = {
+export type SetModelFeaturesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6214,18 +6214,18 @@ export type PutApiV1ConnectionsByIdModelsFeaturesErrors = {
     default: Problem;
 };
 
-export type PutApiV1ConnectionsByIdModelsFeaturesError = PutApiV1ConnectionsByIdModelsFeaturesErrors[keyof PutApiV1ConnectionsByIdModelsFeaturesErrors];
+export type SetModelFeaturesError = SetModelFeaturesErrors[keyof SetModelFeaturesErrors];
 
-export type PutApiV1ConnectionsByIdModelsFeaturesResponses = {
+export type SetModelFeaturesResponses = {
     /**
      * OK
      */
     200: AiCatalogItem;
 };
 
-export type PutApiV1ConnectionsByIdModelsFeaturesResponse = PutApiV1ConnectionsByIdModelsFeaturesResponses[keyof PutApiV1ConnectionsByIdModelsFeaturesResponses];
+export type SetModelFeaturesResponse = SetModelFeaturesResponses[keyof SetModelFeaturesResponses];
 
-export type PostApiV1ConnectionsByIdModelsCheckData = {
+export type CheckModelFeaturesData = {
     body: AiCheckRequest;
     path: {
         id: string;
@@ -6234,7 +6234,7 @@ export type PostApiV1ConnectionsByIdModelsCheckData = {
     url: '/api/v1/connections/{id}/models/check';
 };
 
-export type PostApiV1ConnectionsByIdModelsCheckErrors = {
+export type CheckModelFeaturesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6249,18 +6249,18 @@ export type PostApiV1ConnectionsByIdModelsCheckErrors = {
     default: Problem;
 };
 
-export type PostApiV1ConnectionsByIdModelsCheckError = PostApiV1ConnectionsByIdModelsCheckErrors[keyof PostApiV1ConnectionsByIdModelsCheckErrors];
+export type CheckModelFeaturesError = CheckModelFeaturesErrors[keyof CheckModelFeaturesErrors];
 
-export type PostApiV1ConnectionsByIdModelsCheckResponses = {
+export type CheckModelFeaturesResponses = {
     /**
      * OK
      */
     200: CheckResponse;
 };
 
-export type PostApiV1ConnectionsByIdModelsCheckResponse = PostApiV1ConnectionsByIdModelsCheckResponses[keyof PostApiV1ConnectionsByIdModelsCheckResponses];
+export type CheckModelFeaturesResponse = CheckModelFeaturesResponses[keyof CheckModelFeaturesResponses];
 
-export type GetApiV1ConnectionsByIdInheritingData = {
+export type ListInheritingWorkflowsData = {
     body?: never;
     path: {
         id: string;
@@ -6271,7 +6271,7 @@ export type GetApiV1ConnectionsByIdInheritingData = {
     url: '/api/v1/connections/{id}/inheriting';
 };
 
-export type GetApiV1ConnectionsByIdInheritingErrors = {
+export type ListInheritingWorkflowsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6286,25 +6286,25 @@ export type GetApiV1ConnectionsByIdInheritingErrors = {
     default: Problem;
 };
 
-export type GetApiV1ConnectionsByIdInheritingError = GetApiV1ConnectionsByIdInheritingErrors[keyof GetApiV1ConnectionsByIdInheritingErrors];
+export type ListInheritingWorkflowsError = ListInheritingWorkflowsErrors[keyof ListInheritingWorkflowsErrors];
 
-export type GetApiV1ConnectionsByIdInheritingResponses = {
+export type ListInheritingWorkflowsResponses = {
     /**
      * OK
      */
     200: ItemListOfInheritingItem;
 };
 
-export type GetApiV1ConnectionsByIdInheritingResponse = GetApiV1ConnectionsByIdInheritingResponses[keyof GetApiV1ConnectionsByIdInheritingResponses];
+export type ListInheritingWorkflowsResponse = ListInheritingWorkflowsResponses[keyof ListInheritingWorkflowsResponses];
 
-export type GetApiV1QuarantineData = {
+export type ListQuarantineData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/quarantine';
 };
 
-export type GetApiV1QuarantineErrors = {
+export type ListQuarantineErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6319,18 +6319,18 @@ export type GetApiV1QuarantineErrors = {
     default: Problem;
 };
 
-export type GetApiV1QuarantineError = GetApiV1QuarantineErrors[keyof GetApiV1QuarantineErrors];
+export type ListQuarantineError = ListQuarantineErrors[keyof ListQuarantineErrors];
 
-export type GetApiV1QuarantineResponses = {
+export type ListQuarantineResponses = {
     /**
      * OK
      */
     200: Array<QuarantineItem>;
 };
 
-export type GetApiV1QuarantineResponse = GetApiV1QuarantineResponses[keyof GetApiV1QuarantineResponses];
+export type ListQuarantineResponse = ListQuarantineResponses[keyof ListQuarantineResponses];
 
-export type GetApiV1QuarantineByFileIdContentData = {
+export type GetQuarantinedContentData = {
     body?: never;
     path: {
         fileId: string;
@@ -6339,7 +6339,7 @@ export type GetApiV1QuarantineByFileIdContentData = {
     url: '/api/v1/quarantine/{fileId}/content';
 };
 
-export type GetApiV1QuarantineByFileIdContentErrors = {
+export type GetQuarantinedContentErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6354,18 +6354,18 @@ export type GetApiV1QuarantineByFileIdContentErrors = {
     default: Problem;
 };
 
-export type GetApiV1QuarantineByFileIdContentError = GetApiV1QuarantineByFileIdContentErrors[keyof GetApiV1QuarantineByFileIdContentErrors];
+export type GetQuarantinedContentError = GetQuarantinedContentErrors[keyof GetQuarantinedContentErrors];
 
-export type GetApiV1QuarantineByFileIdContentResponses = {
+export type GetQuarantinedContentResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1QuarantineByFileIdContentResponse = GetApiV1QuarantineByFileIdContentResponses[keyof GetApiV1QuarantineByFileIdContentResponses];
+export type GetQuarantinedContentResponse = GetQuarantinedContentResponses[keyof GetQuarantinedContentResponses];
 
-export type PostApiV1QuarantineByFileIdReleaseData = {
+export type ReleaseQuarantinedFileData = {
     body?: never;
     path: {
         fileId: string;
@@ -6374,7 +6374,7 @@ export type PostApiV1QuarantineByFileIdReleaseData = {
     url: '/api/v1/quarantine/{fileId}/release';
 };
 
-export type PostApiV1QuarantineByFileIdReleaseErrors = {
+export type ReleaseQuarantinedFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6389,18 +6389,18 @@ export type PostApiV1QuarantineByFileIdReleaseErrors = {
     default: Problem;
 };
 
-export type PostApiV1QuarantineByFileIdReleaseError = PostApiV1QuarantineByFileIdReleaseErrors[keyof PostApiV1QuarantineByFileIdReleaseErrors];
+export type ReleaseQuarantinedFileError = ReleaseQuarantinedFileErrors[keyof ReleaseQuarantinedFileErrors];
 
-export type PostApiV1QuarantineByFileIdReleaseResponses = {
+export type ReleaseQuarantinedFileResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1QuarantineByFileIdReleaseResponse = PostApiV1QuarantineByFileIdReleaseResponses[keyof PostApiV1QuarantineByFileIdReleaseResponses];
+export type ReleaseQuarantinedFileResponse = ReleaseQuarantinedFileResponses[keyof ReleaseQuarantinedFileResponses];
 
-export type DeleteApiV1QuarantineByFileIdData = {
+export type DeleteQuarantinedFileData = {
     body?: never;
     path: {
         fileId: string;
@@ -6409,7 +6409,7 @@ export type DeleteApiV1QuarantineByFileIdData = {
     url: '/api/v1/quarantine/{fileId}';
 };
 
-export type DeleteApiV1QuarantineByFileIdErrors = {
+export type DeleteQuarantinedFileErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6424,25 +6424,25 @@ export type DeleteApiV1QuarantineByFileIdErrors = {
     default: Problem;
 };
 
-export type DeleteApiV1QuarantineByFileIdError = DeleteApiV1QuarantineByFileIdErrors[keyof DeleteApiV1QuarantineByFileIdErrors];
+export type DeleteQuarantinedFileError = DeleteQuarantinedFileErrors[keyof DeleteQuarantinedFileErrors];
 
-export type DeleteApiV1QuarantineByFileIdResponses = {
+export type DeleteQuarantinedFileResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiV1QuarantineByFileIdResponse = DeleteApiV1QuarantineByFileIdResponses[keyof DeleteApiV1QuarantineByFileIdResponses];
+export type DeleteQuarantinedFileResponse = DeleteQuarantinedFileResponses[keyof DeleteQuarantinedFileResponses];
 
-export type GetApiV1ImportsCapabilitiesData = {
+export type GetImportCapabilitiesData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/imports/capabilities';
 };
 
-export type GetApiV1ImportsCapabilitiesErrors = {
+export type GetImportCapabilitiesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6457,25 +6457,25 @@ export type GetApiV1ImportsCapabilitiesErrors = {
     default: Problem;
 };
 
-export type GetApiV1ImportsCapabilitiesError = GetApiV1ImportsCapabilitiesErrors[keyof GetApiV1ImportsCapabilitiesErrors];
+export type GetImportCapabilitiesError = GetImportCapabilitiesErrors[keyof GetImportCapabilitiesErrors];
 
-export type GetApiV1ImportsCapabilitiesResponses = {
+export type GetImportCapabilitiesResponses = {
     /**
      * OK
      */
     200: Capabilities;
 };
 
-export type GetApiV1ImportsCapabilitiesResponse = GetApiV1ImportsCapabilitiesResponses[keyof GetApiV1ImportsCapabilitiesResponses];
+export type GetImportCapabilitiesResponse = GetImportCapabilitiesResponses[keyof GetImportCapabilitiesResponses];
 
-export type GetApiV1ImportsData = {
+export type ListImportsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/imports';
 };
 
-export type GetApiV1ImportsErrors = {
+export type ListImportsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6490,25 +6490,25 @@ export type GetApiV1ImportsErrors = {
     default: Problem;
 };
 
-export type GetApiV1ImportsError = GetApiV1ImportsErrors[keyof GetApiV1ImportsErrors];
+export type ListImportsError = ListImportsErrors[keyof ListImportsErrors];
 
-export type GetApiV1ImportsResponses = {
+export type ListImportsResponses = {
     /**
      * OK
      */
     200: Array<ImportRunItem>;
 };
 
-export type GetApiV1ImportsResponse = GetApiV1ImportsResponses[keyof GetApiV1ImportsResponses];
+export type ListImportsResponse = ListImportsResponses[keyof ListImportsResponses];
 
-export type PostApiV1ImportsData = {
+export type CreateImportData = {
     body: CreateImportRequest;
     path?: never;
     query?: never;
     url: '/api/v1/imports';
 };
 
-export type PostApiV1ImportsErrors = {
+export type CreateImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6523,18 +6523,18 @@ export type PostApiV1ImportsErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsError = PostApiV1ImportsErrors[keyof PostApiV1ImportsErrors];
+export type CreateImportError = CreateImportErrors[keyof CreateImportErrors];
 
-export type PostApiV1ImportsResponses = {
+export type CreateImportResponses = {
     /**
      * Created
      */
     201: ImportRunItem;
 };
 
-export type PostApiV1ImportsResponse = PostApiV1ImportsResponses[keyof PostApiV1ImportsResponses];
+export type CreateImportResponse = CreateImportResponses[keyof CreateImportResponses];
 
-export type PostApiV1ImportsZiplineExportsData = {
+export type ReadZiplineExportData = {
     body: {
         [key: string]: unknown;
     };
@@ -6543,7 +6543,7 @@ export type PostApiV1ImportsZiplineExportsData = {
     url: '/api/v1/imports/zipline/exports';
 };
 
-export type PostApiV1ImportsZiplineExportsErrors = {
+export type ReadZiplineExportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6558,25 +6558,25 @@ export type PostApiV1ImportsZiplineExportsErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsZiplineExportsError = PostApiV1ImportsZiplineExportsErrors[keyof PostApiV1ImportsZiplineExportsErrors];
+export type ReadZiplineExportError = ReadZiplineExportErrors[keyof ReadZiplineExportErrors];
 
-export type PostApiV1ImportsZiplineExportsResponses = {
+export type ReadZiplineExportResponses = {
     /**
      * OK
      */
     200: ZiplineExportSummary;
 };
 
-export type PostApiV1ImportsZiplineExportsResponse = PostApiV1ImportsZiplineExportsResponses[keyof PostApiV1ImportsZiplineExportsResponses];
+export type ReadZiplineExportResponse = ReadZiplineExportResponses[keyof ReadZiplineExportResponses];
 
-export type PostApiV1ImportsXbackboneInspectData = {
+export type InspectXBackBoneDatabaseData = {
     body: XBackBoneDatabaseRequest;
     path?: never;
     query?: never;
     url: '/api/v1/imports/xbackbone/inspect';
 };
 
-export type PostApiV1ImportsXbackboneInspectErrors = {
+export type InspectXBackBoneDatabaseErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6591,18 +6591,18 @@ export type PostApiV1ImportsXbackboneInspectErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsXbackboneInspectError = PostApiV1ImportsXbackboneInspectErrors[keyof PostApiV1ImportsXbackboneInspectErrors];
+export type InspectXBackBoneDatabaseError = InspectXBackBoneDatabaseErrors[keyof InspectXBackBoneDatabaseErrors];
 
-export type PostApiV1ImportsXbackboneInspectResponses = {
+export type InspectXBackBoneDatabaseResponses = {
     /**
      * OK
      */
     200: XBackBoneDatabaseSummary;
 };
 
-export type PostApiV1ImportsXbackboneInspectResponse = PostApiV1ImportsXbackboneInspectResponses[keyof PostApiV1ImportsXbackboneInspectResponses];
+export type InspectXBackBoneDatabaseResponse = InspectXBackBoneDatabaseResponses[keyof InspectXBackBoneDatabaseResponses];
 
-export type GetApiV1ImportsByIdData = {
+export type GetImportData = {
     body?: never;
     path: {
         id: string;
@@ -6611,7 +6611,7 @@ export type GetApiV1ImportsByIdData = {
     url: '/api/v1/imports/{id}';
 };
 
-export type GetApiV1ImportsByIdErrors = {
+export type GetImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6626,18 +6626,18 @@ export type GetApiV1ImportsByIdErrors = {
     default: Problem;
 };
 
-export type GetApiV1ImportsByIdError = GetApiV1ImportsByIdErrors[keyof GetApiV1ImportsByIdErrors];
+export type GetImportError = GetImportErrors[keyof GetImportErrors];
 
-export type GetApiV1ImportsByIdResponses = {
+export type GetImportResponses = {
     /**
      * OK
      */
     200: ImportRunDetail;
 };
 
-export type GetApiV1ImportsByIdResponse = GetApiV1ImportsByIdResponses[keyof GetApiV1ImportsByIdResponses];
+export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
 
-export type GetApiV1ImportsByIdItemsData = {
+export type ListImportItemsData = {
     body?: never;
     path: {
         id: string;
@@ -6653,7 +6653,7 @@ export type GetApiV1ImportsByIdItemsData = {
     url: '/api/v1/imports/{id}/items';
 };
 
-export type GetApiV1ImportsByIdItemsErrors = {
+export type ListImportItemsErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6668,18 +6668,18 @@ export type GetApiV1ImportsByIdItemsErrors = {
     default: Problem;
 };
 
-export type GetApiV1ImportsByIdItemsError = GetApiV1ImportsByIdItemsErrors[keyof GetApiV1ImportsByIdItemsErrors];
+export type ListImportItemsError = ListImportItemsErrors[keyof ListImportItemsErrors];
 
-export type GetApiV1ImportsByIdItemsResponses = {
+export type ListImportItemsResponses = {
     /**
      * OK
      */
     200: ItemPage;
 };
 
-export type GetApiV1ImportsByIdItemsResponse = GetApiV1ImportsByIdItemsResponses[keyof GetApiV1ImportsByIdItemsResponses];
+export type ListImportItemsResponse = ListImportItemsResponses[keyof ListImportItemsResponses];
 
-export type GetApiV1ImportsByIdReportCsvData = {
+export type GetImportReportData = {
     body?: never;
     path: {
         id: string;
@@ -6688,7 +6688,7 @@ export type GetApiV1ImportsByIdReportCsvData = {
     url: '/api/v1/imports/{id}/report.csv';
 };
 
-export type GetApiV1ImportsByIdReportCsvErrors = {
+export type GetImportReportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6703,18 +6703,18 @@ export type GetApiV1ImportsByIdReportCsvErrors = {
     default: Problem;
 };
 
-export type GetApiV1ImportsByIdReportCsvError = GetApiV1ImportsByIdReportCsvErrors[keyof GetApiV1ImportsByIdReportCsvErrors];
+export type GetImportReportError = GetImportReportErrors[keyof GetImportReportErrors];
 
-export type GetApiV1ImportsByIdReportCsvResponses = {
+export type GetImportReportResponses = {
     /**
      * OK
      */
     200: Stream;
 };
 
-export type GetApiV1ImportsByIdReportCsvResponse = GetApiV1ImportsByIdReportCsvResponses[keyof GetApiV1ImportsByIdReportCsvResponses];
+export type GetImportReportResponse = GetImportReportResponses[keyof GetImportReportResponses];
 
-export type PostApiV1ImportsByIdStartData = {
+export type StartImportData = {
     body?: never;
     path: {
         id: string;
@@ -6723,7 +6723,7 @@ export type PostApiV1ImportsByIdStartData = {
     url: '/api/v1/imports/{id}/start';
 };
 
-export type PostApiV1ImportsByIdStartErrors = {
+export type StartImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6738,18 +6738,18 @@ export type PostApiV1ImportsByIdStartErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdStartError = PostApiV1ImportsByIdStartErrors[keyof PostApiV1ImportsByIdStartErrors];
+export type StartImportError = StartImportErrors[keyof StartImportErrors];
 
-export type PostApiV1ImportsByIdStartResponses = {
+export type StartImportResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdStartResponse = PostApiV1ImportsByIdStartResponses[keyof PostApiV1ImportsByIdStartResponses];
+export type StartImportResponse = StartImportResponses[keyof StartImportResponses];
 
-export type PostApiV1ImportsByIdPauseData = {
+export type PauseImportData = {
     body?: never;
     path: {
         id: string;
@@ -6758,7 +6758,7 @@ export type PostApiV1ImportsByIdPauseData = {
     url: '/api/v1/imports/{id}/pause';
 };
 
-export type PostApiV1ImportsByIdPauseErrors = {
+export type PauseImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6773,18 +6773,18 @@ export type PostApiV1ImportsByIdPauseErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdPauseError = PostApiV1ImportsByIdPauseErrors[keyof PostApiV1ImportsByIdPauseErrors];
+export type PauseImportError = PauseImportErrors[keyof PauseImportErrors];
 
-export type PostApiV1ImportsByIdPauseResponses = {
+export type PauseImportResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdPauseResponse = PostApiV1ImportsByIdPauseResponses[keyof PostApiV1ImportsByIdPauseResponses];
+export type PauseImportResponse = PauseImportResponses[keyof PauseImportResponses];
 
-export type PostApiV1ImportsByIdResumeData = {
+export type ResumeImportData = {
     body?: never;
     path: {
         id: string;
@@ -6793,7 +6793,7 @@ export type PostApiV1ImportsByIdResumeData = {
     url: '/api/v1/imports/{id}/resume';
 };
 
-export type PostApiV1ImportsByIdResumeErrors = {
+export type ResumeImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6808,18 +6808,18 @@ export type PostApiV1ImportsByIdResumeErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdResumeError = PostApiV1ImportsByIdResumeErrors[keyof PostApiV1ImportsByIdResumeErrors];
+export type ResumeImportError = ResumeImportErrors[keyof ResumeImportErrors];
 
-export type PostApiV1ImportsByIdResumeResponses = {
+export type ResumeImportResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdResumeResponse = PostApiV1ImportsByIdResumeResponses[keyof PostApiV1ImportsByIdResumeResponses];
+export type ResumeImportResponse = ResumeImportResponses[keyof ResumeImportResponses];
 
-export type PostApiV1ImportsByIdCancelData = {
+export type CancelImportData = {
     body?: never;
     path: {
         id: string;
@@ -6828,7 +6828,7 @@ export type PostApiV1ImportsByIdCancelData = {
     url: '/api/v1/imports/{id}/cancel';
 };
 
-export type PostApiV1ImportsByIdCancelErrors = {
+export type CancelImportErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6843,18 +6843,18 @@ export type PostApiV1ImportsByIdCancelErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdCancelError = PostApiV1ImportsByIdCancelErrors[keyof PostApiV1ImportsByIdCancelErrors];
+export type CancelImportError = CancelImportErrors[keyof CancelImportErrors];
 
-export type PostApiV1ImportsByIdCancelResponses = {
+export type CancelImportResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdCancelResponse = PostApiV1ImportsByIdCancelResponses[keyof PostApiV1ImportsByIdCancelResponses];
+export type CancelImportResponse = CancelImportResponses[keyof CancelImportResponses];
 
-export type PostApiV1ImportsByIdRetryFailedData = {
+export type RetryImportFailedData = {
     body?: never;
     path: {
         id: string;
@@ -6863,7 +6863,7 @@ export type PostApiV1ImportsByIdRetryFailedData = {
     url: '/api/v1/imports/{id}/retry-failed';
 };
 
-export type PostApiV1ImportsByIdRetryFailedErrors = {
+export type RetryImportFailedErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6878,18 +6878,18 @@ export type PostApiV1ImportsByIdRetryFailedErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdRetryFailedError = PostApiV1ImportsByIdRetryFailedErrors[keyof PostApiV1ImportsByIdRetryFailedErrors];
+export type RetryImportFailedError = RetryImportFailedErrors[keyof RetryImportFailedErrors];
 
-export type PostApiV1ImportsByIdRetryFailedResponses = {
+export type RetryImportFailedResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdRetryFailedResponse = PostApiV1ImportsByIdRetryFailedResponses[keyof PostApiV1ImportsByIdRetryFailedResponses];
+export type RetryImportFailedResponse = RetryImportFailedResponses[keyof RetryImportFailedResponses];
 
-export type PostApiV1ImportsByIdRemoveLinksData = {
+export type RemoveImportLinksData = {
     body?: never;
     path: {
         id: string;
@@ -6898,7 +6898,7 @@ export type PostApiV1ImportsByIdRemoveLinksData = {
     url: '/api/v1/imports/{id}/remove-links';
 };
 
-export type PostApiV1ImportsByIdRemoveLinksErrors = {
+export type RemoveImportLinksErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6913,18 +6913,18 @@ export type PostApiV1ImportsByIdRemoveLinksErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdRemoveLinksError = PostApiV1ImportsByIdRemoveLinksErrors[keyof PostApiV1ImportsByIdRemoveLinksErrors];
+export type RemoveImportLinksError = RemoveImportLinksErrors[keyof RemoveImportLinksErrors];
 
-export type PostApiV1ImportsByIdRemoveLinksResponses = {
+export type RemoveImportLinksResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdRemoveLinksResponse = PostApiV1ImportsByIdRemoveLinksResponses[keyof PostApiV1ImportsByIdRemoveLinksResponses];
+export type RemoveImportLinksResponse = RemoveImportLinksResponses[keyof RemoveImportLinksResponses];
 
-export type PostApiV1ImportsByIdRevokeSharesData = {
+export type RevokeImportSharesData = {
     body?: never;
     path: {
         id: string;
@@ -6933,7 +6933,7 @@ export type PostApiV1ImportsByIdRevokeSharesData = {
     url: '/api/v1/imports/{id}/revoke-shares';
 };
 
-export type PostApiV1ImportsByIdRevokeSharesErrors = {
+export type RevokeImportSharesErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6948,18 +6948,18 @@ export type PostApiV1ImportsByIdRevokeSharesErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsByIdRevokeSharesError = PostApiV1ImportsByIdRevokeSharesErrors[keyof PostApiV1ImportsByIdRevokeSharesErrors];
+export type RevokeImportSharesError = RevokeImportSharesErrors[keyof RevokeImportSharesErrors];
 
-export type PostApiV1ImportsByIdRevokeSharesResponses = {
+export type RevokeImportSharesResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type PostApiV1ImportsByIdRevokeSharesResponse = PostApiV1ImportsByIdRevokeSharesResponses[keyof PostApiV1ImportsByIdRevokeSharesResponses];
+export type RevokeImportSharesResponse = RevokeImportSharesResponses[keyof RevokeImportSharesResponses];
 
-export type PostApiV1ImportsSourcesBySourceIdRunsData = {
+export type RunImportSourceData = {
     body: ImportNewRequest;
     path: {
         sourceId: string;
@@ -6968,7 +6968,7 @@ export type PostApiV1ImportsSourcesBySourceIdRunsData = {
     url: '/api/v1/imports/sources/{sourceId}/runs';
 };
 
-export type PostApiV1ImportsSourcesBySourceIdRunsErrors = {
+export type RunImportSourceErrors = {
     /**
      * Not signed in, or the token is missing or revoked.
      */
@@ -6983,13 +6983,13 @@ export type PostApiV1ImportsSourcesBySourceIdRunsErrors = {
     default: Problem;
 };
 
-export type PostApiV1ImportsSourcesBySourceIdRunsError = PostApiV1ImportsSourcesBySourceIdRunsErrors[keyof PostApiV1ImportsSourcesBySourceIdRunsErrors];
+export type RunImportSourceError = RunImportSourceErrors[keyof RunImportSourceErrors];
 
-export type PostApiV1ImportsSourcesBySourceIdRunsResponses = {
+export type RunImportSourceResponses = {
     /**
      * Created
      */
     201: ImportRunItem;
 };
 
-export type PostApiV1ImportsSourcesBySourceIdRunsResponse = PostApiV1ImportsSourcesBySourceIdRunsResponses[keyof PostApiV1ImportsSourcesBySourceIdRunsResponses];
+export type RunImportSourceResponse = RunImportSourceResponses[keyof RunImportSourceResponses];
