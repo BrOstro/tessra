@@ -61,7 +61,7 @@ word       = one or more characters other than space and '"'
 
 Text field filters use the search index when the field is included in search, and match words as prefixes like the search box. For a field left out of search they match the value as a substring, ignoring case, so structured filters work either way, as phase 1 promised.
 
-A filter key that is also a reserved key cannot be used for a field. New fields never get a reserved key: an automatic key skips it (`type-2`), and a typed one is rejected. An existing field with such a key keeps working everywhere except the syntax and builder, which show that its key needs changing.
+A filter key that is also a reserved key cannot be used for a field. New fields never get a reserved key: an automatic key becomes `type-field`, and a typed one is rejected. An existing field with such a key keeps working everywhere except the syntax and builder, which show that its key needs changing.
 
 ### Edge cases
 
