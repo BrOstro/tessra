@@ -460,7 +460,7 @@ public static class FileEndpoints
     }
 
     /// <summary>What workflows are doing with the given files. Files with nothing to show are left out.</summary>
-    private static async Task<IResult> AutomationAsync(Guid[]? id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> AutomationAsync([FromQuery] Guid[]? id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
         var ids = (id ?? []).Distinct().Take(200).ToList();
         var runs = await FileAutomation.RunsAsync(db, OwnerId(user), ids, ct);
