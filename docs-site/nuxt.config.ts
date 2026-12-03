@@ -2,10 +2,11 @@ import { redirects } from './redirects'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
-  modules: ['@nuxt/ui', '@nuxt/content'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/content'],
   css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
   devtools: { enabled: false },
   typescript: { strict: true },
+  eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
 
   ui: { fonts: false },
   icon: {

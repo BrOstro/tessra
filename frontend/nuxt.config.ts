@@ -7,12 +7,13 @@ const docsUrl = process.env.AVENVAIL_DOCS_URL ?? 'https://docs.avenvail.dev'
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   ssr: false,
-  modules: ['@nuxt/ui', '@nuxtjs/i18n'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/i18n'],
   css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
   devtools: { enabled: false },
   // Dev server is unauthenticated and exposes source; keep it off the network.
   devServer: { host: 'localhost' },
   typescript: { strict: true },
+  eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
 
   // Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
   ui: { fonts: false },
