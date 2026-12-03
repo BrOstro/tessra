@@ -62,13 +62,13 @@ async function seed(page: Page) {
   await expect(detail).toBeHidden()
 
   const routes = [fileUrl, folderUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/users', '/settings/operations', '/settings/imports', '/settings/imports/new', '/settings/security', '/settings/tags', '/settings/fields', '/automations', '/automations/connections', '/automations/quarantine', shareUrl.pathname, '/s/does-not-exist']
-  return { name, fileUrl, routes }
+  return { run, name, fileUrl, routes }
 }
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`pages pass axe in ${scheme}`, async ({ page, browser }, info) => {
     test.setTimeout(120_000)
-    const { name, fileUrl, routes } = await seed(page)
+    const { run, name, fileUrl, routes } = await seed(page)
     const detail = page.getByTestId('file-detail')
     await page.emulateMedia({ colorScheme: scheme })
     for (const route of routes) {
@@ -96,7 +96,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
 
     await page.keyboard.press('ControlOrMeta+k')
-    await page.getByRole('dialog', { name: 'Search' }).getByRole('textbox').fill(name)
+    await page.getByRole('dialog', { name: 'Search' }).getByRole('textbox').fill(run)
     await expect(page.getByRole('option').filter({ hasText: name })).toBeVisible()
     await audit(page, `search palette (${scheme})`, info)
     await page.keyboard.press('Escape')
