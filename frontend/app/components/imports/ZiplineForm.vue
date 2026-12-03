@@ -80,7 +80,7 @@ watch(file, async (value) => {
 
 const userItems = computed(() => (summary.value?.users ?? []).map(u => ({
   value: u.id,
-  label: t('imports.zipline.userItem', { name: u.username, files: u.files, size: formatBytes(u.bytes) }),
+  label: t('imports.zipline.userItem', { name: u.username, files: u.files, size: formatBytes(u.bytes) }, u.files),
 })))
 const storageItems = computed(() => [
   { value: 'local', label: t('imports.zipline.storageLocal'), description: t('imports.zipline.storageLocalHelp'), disabled: props.roots.length === 0 },
@@ -147,7 +147,7 @@ watchEffect(() => {
     <UAlert v-if="readError" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="readError" data-testid="zipline-export-error" />
 
     <template v-if="summary">
-      <UAlert color="neutral" variant="subtle" icon="i-lucide-file-check" :description="t('imports.zipline.exportRead', { version: summary.version, users: summary.users.length })" />
+      <UAlert color="neutral" variant="subtle" icon="i-lucide-file-check" :description="t('imports.zipline.exportRead', { version: summary.version, users: summary.users.length }, summary.users.length)" />
 
       <UFormField :label="t('imports.zipline.userLabel')" :help="t('imports.zipline.userHelp')" name="ziplineUser" required>
         <USelect v-model="userId" :items="userItems" class="w-full" data-testid="zipline-user" />

@@ -314,7 +314,7 @@ const percent = (done: number, total: number) => total > 0 ? Math.round(done / t
                   ·
                 </template>
                 <template v-if="item.linkCount > 0">
-                  {{ t('imports.itemLinks', { count: item.linkCount }) }}
+                  {{ t('imports.itemLinks', { count: item.linkCount }, item.linkCount) }}
                 </template>
               </p>
             </div>
