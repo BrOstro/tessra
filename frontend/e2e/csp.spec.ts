@@ -1,7 +1,16 @@
-// Uses the plain test: this spec triggers a violation on purpose.
-import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './base'
 
-test('the dashboard runs under a hash-based Content-Security-Policy', async ({ page }) => {
+async function injectInlineScript(page: Page) {
+	await page.evaluate(() => {
+		const script = document.createElement('script')
+		script.textContent = 'window.__injected = true'
+		document.body.append(script)
+	})
+	expect(await page.evaluate(() => (window as { __injected?: boolean }).__injected)).toBeUndefined()
+}
+
+test('the dashboard runs under a hash-based Content-Security-Policy', async ({ page, cspViolations }) => {
 	const response = await page.goto('/')
 	const headers = response!.headers()
 	expect(headers['content-security-policy']).toContain('frame-ancestors \'none\'')
@@ -14,12 +23,18 @@ test('the dashboard runs under a hash-based Content-Security-Policy', async ({ p
 	expect(meta).not.toContain('\'unsafe-eval\'')
 	await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
 
-	const violation = page.waitForEvent('console', m => m.type() === 'error' && m.text().includes('Content Security Policy'))
-	await page.evaluate(() => {
-		const script = document.createElement('script')
-		script.textContent = 'window.__injected = true'
-		document.body.append(script)
-	})
-	await violation
-	expect(await page.evaluate(() => (window as { __injected?: boolean }).__injected)).toBeUndefined()
+	await injectInlineScript(page)
+	await expect.poll(() => cspViolations.length).toBe(1)
+	cspViolations.length = 0
+})
+
+test('the guard also hears violations in contexts a test opens itself', async ({ browser, cspViolations }) => {
+	const guest = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+	const page = await guest.newPage()
+	await page.goto('/login')
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+	await injectInlineScript(page)
+	await expect.poll(() => cspViolations.length).toBe(1)
+	cspViolations.length = 0
+	await guest.close()
 })
