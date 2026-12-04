@@ -73,24 +73,7 @@
 				{{ t('fileDetail.previewPending') }}
 			</p>
 
-			<ul v-if="runs.length" class="flex flex-col gap-2" :aria-label="t('fileDetail.runs.label')" data-testid="file-runs">
-				<li v-for="run in runs" :key="run.runId ?? `waiting-${run.createdAt}`" class="flex items-start gap-2 text-meta">
-					<UIcon :name="runIcon(run).name" class="size-4 shrink-0 mt-0.5" :class="runIcon(run).class" />
-					<div class="min-w-0 flex-1">
-						<p class="truncate text-default">
-							{{ run.workflowName ?? t('fileDetail.runs.starting') }}
-						</p>
-						<p v-if="run.runId" class="text-muted line-clamp-3">
-							{{ t(`automations.runStates.${run.state}`) }}<template v-if="run.errorMessage && !isRunningState(run.state)">
-								· <span class="break-words">{{ run.errorMessage }}</span>
-							</template>
-						</p>
-					</div>
-					<UButton v-if="run.runId" :to="`/automations/runs/${run.runId}`" size="xs" color="neutral" variant="link" class="px-0 shrink-0" data-testid="file-run-link">
-						{{ t('fileDetail.runs.view') }}
-					</UButton>
-				</li>
-			</ul>
+			<FilesFileRuns v-if="runs.length" :runs="runs" />
 
 			<div class="flex gap-2">
 				<UButton
@@ -180,49 +163,7 @@
 
 			<USeparator />
 
-			<section class="flex flex-col gap-2">
-				<div class="flex items-center justify-between gap-2">
-					<h3 class="font-semibold text-highlighted">
-						{{ t('fileDetail.shareLinks') }}
-					</h3>
-					<UButton icon="i-lucide-plus" color="neutral" variant="outline" size="xs" @click="shareOpen = true">
-						{{ t('fileDetail.newLink') }}
-					</UButton>
-				</div>
-				<SharingShareDialog v-model:open="shareOpen" :file="file" @created="onShareCreated" />
-				<p v-if="visibleShares.length === 0" class="text-sm text-muted">
-					{{ t('fileDetail.noLinks') }}
-				</p>
-				<ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
-					<li v-for="s in visibleShares" :key="s.id" class="p-2 flex items-center gap-2">
-						<div class="min-w-0 flex-1">
-							<code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
-							<p class="text-meta text-muted mt-0.5 tabular-nums">
-								<template v-if="s.revokedAt">
-									{{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
-								</template>
-								<template v-else-if="s.expiresAt">
-									{{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
-								</template>
-								<template v-else>
-									{{ t('fileDetail.expiry.never') }}
-								</template>
-							</p>
-						</div>
-						<template v-if="s.active">
-							<UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
-							<UButton icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
-						</template>
-					</li>
-				</ul>
-				<UButton
-					v-if="revokedCount" color="neutral" variant="link" size="xs" class="self-start px-0"
-					:trailing-icon="showRevoked ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-					:aria-expanded="showRevoked" @click="showRevoked = !showRevoked"
-				>
-					{{ showRevoked ? t('fileDetail.hideRevoked') : t('fileDetail.showRevoked', { n: revokedCount }) }}
-				</UButton>
-			</section>
+			<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
 		</div>
 		<div v-else class="py-10 grid place-items-center">
 			<UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
@@ -231,56 +172,32 @@
 		<template v-if="file">
 			<FilesMoveDialog v-model:open="moveOpen" :title="t('move.title')" :description="file.name" :current-id="file.folderId" :busy="moving" @select="moveTo" />
 
-			<UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">
-				<template #body>
-					<div class="text-sm space-y-2">
-						<i18n-t v-if="retentionDays" keypath="fileDetail.trashBody" tag="p" :plural="retentionDays">
-							<template #name>
-								<strong class="break-all">{{ file.name }}</strong>
-							</template>
-							<template #days>
-								{{ retentionDays }}
-							</template>
-						</i18n-t>
-						<i18n-t v-else keypath="fileDetail.deleteBody" tag="p">
-							<template #name>
-								<strong class="break-all">{{ file.name }}</strong>
-							</template>
-						</i18n-t>
-						<p v-if="activeShares.length">
-							{{ t(retentionDays ? 'fileDetail.trashActiveLinks' : 'fileDetail.deleteActiveLinks', activeShares.length) }}
-						</p>
-					</div>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="deleteOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="deleting" @click="remove">
-							{{ retentionDays ? t('fileDetail.moveToTrash') : t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
-
-			<UModal v-model:open="revokeOpen" :title="t('fileDetail.revokeTitle')">
-				<template #body>
-					<p class="text-sm">
-						{{ t('fileDetail.revokeBody') }}
+			<AppConfirmDialog
+				v-model:open="deleteOpen"
+				:title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')"
+				:confirm-label="retentionDays ? t('fileDetail.moveToTrash') : t('common.delete')"
+				:busy="deleting"
+				@confirm="remove"
+			>
+				<div class="text-sm space-y-2">
+					<i18n-t v-if="retentionDays" keypath="fileDetail.trashBody" tag="p" :plural="retentionDays">
+						<template #name>
+							<strong class="break-all">{{ file.name }}</strong>
+						</template>
+						<template #days>
+							{{ retentionDays }}
+						</template>
+					</i18n-t>
+					<i18n-t v-else keypath="fileDetail.deleteBody" tag="p">
+						<template #name>
+							<strong class="break-all">{{ file.name }}</strong>
+						</template>
+					</i18n-t>
+					<p v-if="activeShares.length">
+						{{ t(retentionDays ? 'fileDetail.trashActiveLinks' : 'fileDetail.deleteActiveLinks', activeShares.length) }}
 					</p>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="revoking = null">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" @click="revoke">
-							{{ t('common.revoke') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+				</div>
+			</AppConfirmDialog>
 		</template>
 	</div>
 </template>
@@ -293,129 +210,15 @@ const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail
 
 const { t } = useI18n()
 const toast = useToast()
-const file = ref<FileDetail | null>(null)
-const loadError = ref<string | null>(null)
-const textPreview = ref<string | null>(null)
-
-const previewBytes = 64 * 1024
-
-async function load() {
-	loadError.value = null
-	try {
-		file.value = (await Api.getFile({ path: { id: props.id } })).data as FileDetail
-		loadText()
-	}
-	catch (e) {
-		file.value = null
-		loadError.value = problemMessage(e)
-	}
-}
-
-async function loadText() {
-	textPreview.value = null
-	const f = file.value
-	if (!f || !isText(f.mimeType)) return
-	const text = await textSnippet(f.id, f.contentUrl, previewBytes)
-	if (file.value?.id === f.id) textPreview.value = text
-}
-
-watch(() => props.id, load, { immediate: true })
-
-const previewFailed = computed(() => file.value?.processing.find(r => r.state === 'failed') ?? null)
-const previewPending = computed(() => file.value?.processing.some(r => r.state === 'queued') ?? false)
+const notifyError = useErrorToast()
+const renaming = ref(false)
+const { file, loadError, textPreview, previewBytes, previewFailed, previewPending, runs, load } = useFileDetail({
+	id: () => props.id,
+	automation: () => props.automation,
+	paused: () => renaming.value,
+	onChanged: fresh => emit('changed', fresh),
+})
 const reprocessing = ref(false)
-
-const live = useLiveEvents()
-let pollTimer: ReturnType<typeof setTimeout> | undefined
-let polls = 0
-watch([previewPending, live.connected], ([pending, connected]) => {
-	clearTimeout(pollTimer)
-	if (!pending) {
-		polls = 0
-		return
-	}
-	if (connected || polls++ >= 24) return
-	pollTimer = setTimeout(async () => {
-		const id = props.id
-		try {
-			const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
-			if (file.value?.id === id) file.value = fresh
-			if (!fresh.processing.some(r => r.state === 'queued')) emit('changed', fresh)
-		}
-		catch { /* the next load shows the error */ }
-	}, 5000)
-}, { immediate: true })
-onBeforeUnmount(() => clearTimeout(pollTimer))
-
-const runs = computed(() => file.value?.runs ?? [])
-const runsKey = computed(() => automationKey(automationOf(runs.value)))
-
-async function refresh(notify: boolean) {
-	const id = props.id
-	const before = file.value
-	try {
-		const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
-		if (file.value?.id !== id) return
-		file.value = fresh
-		if (before?.revision !== fresh.revision) loadText()
-		if (notify) emit('changed', fresh)
-	}
-	catch { /* the next load shows the error */ }
-}
-
-watch(() => automationKey(props.automation), (key) => {
-	if (file.value?.id === props.id && key !== runsKey.value) refresh(false)
-})
-
-let runTimer: ReturnType<typeof setTimeout> | undefined
-let runDelay = 2000
-
-function pollRuns() {
-	clearTimeout(runTimer)
-	if (live.connected.value || !runsKey.value.startsWith('running')) return
-	const id = props.id
-	runTimer = setTimeout(async () => {
-		try {
-			const status = (await fetchAutomation([id])).get(id)
-			if (props.id !== id) return
-			if (automationKey(status) !== runsKey.value) await refresh(true)
-		}
-		catch { /* try again on the next poll */ }
-		runDelay = Math.min(runDelay * 1.5, 5000)
-		pollRuns()
-	}, runDelay)
-}
-
-watch([() => props.id, runsKey, live.connected], () => {
-	runDelay = 2000
-	pollRuns()
-}, { immediate: true })
-onBeforeUnmount(() => clearTimeout(runTimer))
-
-let staleWhileRenaming = false
-function liveRefresh() {
-	if (!file.value || file.value.id !== props.id) return
-	if (renaming.value) {
-		staleWhileRenaming = true
-		return
-	}
-	refresh(false)
-}
-const mentions = (change: LiveChange) => change.fileIds?.includes(props.id) ?? false
-live.on('files.changed', (change) => { if (mentions(change)) liveRefresh() })
-live.on('runs.changed', (change) => { if (mentions(change)) liveRefresh() })
-live.on('files.removed', (change) => {
-	if (!mentions(change) || file.value?.id !== props.id) return
-	file.value = null
-	loadError.value = t('fileDetail.removed')
-})
-live.onResync(liveRefresh)
-
-function runIcon(run: FileRunItem) {
-	if (isRunningState(run.state)) return { name: 'i-lucide-loader-circle', class: 'text-muted animate-spin motion-reduce:animate-none' }
-	if (run.state === 'needs_attention') return { name: 'i-lucide-hand', class: 'text-warning' }
-	return { name: 'i-lucide-circle-alert', class: 'text-error' }
-}
 
 async function reprocess() {
 	const f = file.value
@@ -425,7 +228,7 @@ async function reprocess() {
 		file.value = (await Api.reprocessFile({ path: { id: f.id } })).data as FileDetail
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		reprocessing.value = false
@@ -462,7 +265,7 @@ async function setTags(names: string[]) {
 		emit('changed', f)
 	}
 	catch (e) {
-		toast.add({ title: t('fileDetail.tagError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.tagError'), e)
 		await load()
 	}
 	finally {
@@ -476,18 +279,7 @@ function onCreateTag(name: string) {
 }
 
 const activeShares = computed(() => file.value?.shares.filter(s => s.active) ?? [])
-const shares = computed(() => [...(file.value?.shares ?? [])].reverse())
-const showRevoked = ref(false)
-const revokedCount = computed(() => shares.value.filter(s => s.revokedAt).length)
-const visibleShares = computed(() => showRevoked.value ? shares.value : shares.value.filter(s => !s.revokedAt))
-watch(() => props.id, () => { showRevoked.value = false })
 
-const renaming = ref(false)
-watch(renaming, (now) => {
-	if (now || !staleWhileRenaming) return
-	staleWhileRenaming = false
-	liveRefresh()
-})
 const newName = ref('')
 const renameError = ref<string | null>(null)
 const conflict = ref(false)
@@ -534,38 +326,11 @@ async function reloadAfterConflict() {
 	renameError.value = null
 }
 
-const shareOpen = ref(false)
-
 function onShareCreated(share: Share) {
 	const f = file.value
 	if (!f) return
 	f.shares.push(share)
 	emit('changed', f)
-}
-
-const revoking = ref<Share | null>(null)
-const revokeOpen = computed({
-	get: () => !!revoking.value,
-	set: (v) => { if (!v) revoking.value = null },
-})
-
-async function revoke() {
-	const share = revoking.value
-	const f = file.value
-	if (!share || !f) return
-	try {
-		await Api.revokeShare({ path: { id: share.id } })
-		share.active = false
-		share.revokedAt = new Date().toISOString()
-		emit('changed', f)
-		toast.add({ title: t('fileDetail.linkRevoked'), color: 'success', icon: 'i-lucide-check' })
-	}
-	catch (e) {
-		toast.add({ title: t('fileDetail.revokeLinkError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		revoking.value = null
-	}
 }
 
 const { path } = useFolders()
@@ -585,7 +350,7 @@ async function moveTo(destination: string | null) {
 		emit('moved', file.value)
 	}
 	catch (e) {
-		toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('move.error'), e)
 	}
 	finally {
 		moving.value = false
@@ -607,7 +372,7 @@ async function remove() {
 		emit('deleted', f, retentionDays.value > 0)
 	}
 	catch (e) {
-		toast.add({ title: t('fileDetail.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.deleteError'), e)
 	}
 	finally {
 		deleting.value = false
