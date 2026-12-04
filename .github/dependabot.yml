@@ -1,4 +1,4 @@
-# Version updates: once a month, minor and patch only, one grouped pull request per ecosystem.
+# Version updates: weekly on Mondays, minor and patch only, one grouped pull request per ecosystem.
 # Majors are left to a person. Security fixes come separately from Dependabot security updates,
 # which these rules don't hold back.
 version: 2
@@ -6,7 +6,7 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: monthly }
+    schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     ignore:
@@ -18,7 +18,7 @@ updates:
 
   - package-ecosystem: nuget
     directory: /
-    schedule: { interval: monthly }
+    schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     ignore:
@@ -30,7 +30,7 @@ updates:
 
   - package-ecosystem: npm
     directories: [/frontend, /docs-site, /website]
-    schedule: { interval: monthly }
+    schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     versioning-strategy: increase
@@ -43,7 +43,7 @@ updates:
 
   - package-ecosystem: docker
     directories: [/, /workers/ocr]
-    schedule: { interval: monthly }
+    schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     ignore:
@@ -55,7 +55,7 @@ updates:
 
   - package-ecosystem: docker-compose
     directories: [/, /deployments/dev]
-    schedule: { interval: monthly }
+    schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
     ignore:
