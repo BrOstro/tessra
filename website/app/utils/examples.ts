@@ -44,7 +44,7 @@ export const examples: Example[] = [
 		steps: [
 			{ name: 'File uploaded', detail: 'JPEG images in Photos', icon: 'i-lucide-upload' },
 			{ name: 'Load content', detail: 'The uploaded file', icon: 'i-lucide-file-down' },
-			{ name: 'Compress image', detail: 'Quality 82', icon: 'i-lucide-shrink' },
+			{ name: 'Compress image', detail: 'Quality 82', icon: 'i-lucide-file-archive' },
 			{ name: 'Strip metadata', detail: 'Removes EXIF, including location', icon: 'i-lucide-eraser' },
 			{ name: 'Copy to WebDAV', detail: 'Home NAS, Photos/2026', icon: 'i-lucide-hard-drive-upload' },
 		],
@@ -83,8 +83,8 @@ export const examples: Example[] = [
 			{ name: 'File uploaded', detail: 'Images', icon: 'i-lucide-upload' },
 			{ name: 'Load content', detail: 'The uploaded file', icon: 'i-lucide-file-down' },
 			{ name: 'AI detect', detail: 'Is this a receipt, invoice or order confirmation?', icon: 'i-lucide-scan-search' },
-			{ name: 'AI extract', detail: 'Merchant, date and total', icon: 'i-lucide-text-cursor-input' },
-			{ name: 'Set field', detail: 'Three fields from the extracted values', icon: 'i-lucide-list-plus' },
+			{ name: 'AI extract', detail: 'Merchant, date and total', icon: 'i-lucide-scan-text' },
+			{ name: 'Set field', detail: 'Three fields from the extracted values', icon: 'i-lucide-text-cursor-input' },
 			{ name: 'Move to folder', detail: 'Receipts', icon: 'i-lucide-folder-input' },
 		],
 		result: [

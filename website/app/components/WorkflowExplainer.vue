@@ -1,10 +1,9 @@
 <template>
-	<div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+	<div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-8">
 		<div
 			role="tablist"
 			aria-label="Workflow examples"
-			aria-orientation="vertical"
-			class="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:col-span-3 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:p-0"
+			class="grid min-w-0 grid-cols-2 gap-2 lg:col-span-3 lg:flex lg:flex-col lg:gap-1.5"
 			@keydown="onKeydown"
 		>
 			<button
@@ -17,81 +16,91 @@
 				:aria-selected="index === active"
 				:aria-controls="`example-panel-${example.id}`"
 				:tabindex="index === active ? 0 : -1"
-				class="group flex shrink-0 items-center gap-3 rounded-lg border px-4 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:shrink"
-				:class="index === active ? 'border-(--ui-border-accented) bg-default' : 'border-transparent hover:bg-default/60'"
+				class="group relative flex items-center gap-3 overflow-hidden rounded-lg border px-3.5 py-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-4"
+				:class="index === active ? 'border-(--ui-border-accented) bg-elevated' : 'border-default hover:border-(--ui-border-accented) hover:bg-elevated/50 lg:border-transparent'"
 				@click="active = index"
 			>
-				<span class="font-mono text-xs" :class="index === active ? 'text-primary' : 'text-dimmed'">{{ String(index + 1).padStart(2, '0') }}</span>
-				<span class="text-[0.9375rem] font-medium whitespace-nowrap" :class="index === active ? 'text-highlighted' : 'text-muted group-hover:text-highlighted'">{{ example.label }}</span>
-				<span v-if="example.ai" class="ms-auto rounded border border-default px-1.5 font-mono text-[0.6875rem] leading-5 text-muted">AI</span>
+				<span v-if="index === active" class="absolute inset-y-0 left-0 w-[3px] bg-primary" aria-hidden="true" />
+				<span class="hidden font-mono text-xs sm:inline" :class="index === active ? 'text-primary' : 'text-dimmed'">{{ String(index + 1).padStart(2, '0') }}</span>
+				<span class="min-w-0 text-[0.9375rem] font-medium" :class="index === active ? 'text-highlighted' : 'text-toned group-hover:text-highlighted'">{{ example.label }}</span>
+				<span v-if="example.ai" class="ms-auto rounded border border-(--ui-border-accented) px-1.5 font-mono text-[0.6875rem] leading-5 text-toned">AI</span>
 			</button>
 		</div>
 
-		<div
-			:id="`example-panel-${current.id}`"
-			:key="current.id"
-			role="tabpanel"
-			:aria-labelledby="`example-tab-${current.id}`"
-			class="grid min-w-0 overflow-hidden rounded-xl border border-default bg-default lg:col-span-9 lg:grid-cols-[1.25fr_1fr]"
-		>
-			<div class="p-6 sm:p-8">
-				<p class="text-xs font-medium tracking-wide text-dimmed uppercase">
-					Arrives
-				</p>
-				<div class="mt-3 flex items-center gap-3 rounded-lg border border-default bg-muted px-4 py-3">
-					<UIcon :name="current.incoming.icon" class="size-5 shrink-0 text-muted" />
-					<div class="min-w-0">
-						<p class="truncate font-mono text-sm text-highlighted">
-							{{ current.incoming.name }}
-						</p>
-						<p class="text-xs text-muted">
-							{{ current.incoming.detail }}
-						</p>
-					</div>
-				</div>
-
-				<ol class="mt-2">
-					<li v-for="(step, index) in current.steps" :key="step.name + index" class="relative flex gap-4 pt-4">
-						<span class="absolute top-0 bottom-0 left-[1.0625rem] w-px bg-(--ui-border-accented)" :class="{ 'bottom-auto h-4': index === current.steps.length - 1 }" aria-hidden="true" />
-						<span class="relative grid size-9 shrink-0 place-items-center rounded-md border border-default bg-default">
-							<UIcon :name="step.icon" class="size-4 text-toned" />
-						</span>
-						<div class="min-w-0 pt-0.5">
-							<p class="text-sm font-medium text-highlighted">
-								{{ step.name }}
+		<div class="grid min-w-0 grid-cols-1 lg:col-span-9">
+			<div
+				v-for="(example, index) in examples"
+				:id="`example-panel-${example.id}`"
+				:key="example.id"
+				role="tabpanel"
+				:aria-labelledby="`example-tab-${example.id}`"
+				:aria-hidden="index !== active"
+				class="grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-(--ui-border-accented) bg-default [grid-area:1/1] lg:grid-cols-[1.2fr_1fr]"
+				:class="index === active ? '' : 'invisible'"
+			>
+				<div class="min-w-0 p-5 sm:p-7">
+					<p class="text-xs font-medium tracking-wide text-muted uppercase">
+						Input
+					</p>
+					<div class="mt-3 flex items-center gap-3 rounded-lg border border-dashed border-(--ui-border-accented) px-4 py-3">
+						<UIcon :name="example.incoming.icon" class="size-5 shrink-0 text-toned" />
+						<div class="min-w-0">
+							<p class="truncate font-mono text-sm text-highlighted">
+								{{ example.incoming.name }}
 							</p>
 							<p class="text-sm text-muted">
-								{{ step.detail }}
+								{{ example.incoming.detail }}
 							</p>
 						</div>
-					</li>
-				</ol>
-			</div>
-
-			<div class="flex flex-col gap-5 border-t border-default bg-muted p-6 sm:p-8 lg:border-t-0 lg:border-s">
-				<p class="text-xs font-medium tracking-wide text-dimmed uppercase">
-					Result
-				</p>
-				<p class="text-lg leading-snug text-highlighted">
-					{{ current.summary }}
-				</p>
-				<dl class="divide-y divide-(--ui-border) rounded-lg border border-(--ui-border-accented) bg-default">
-					<div v-for="row in current.result" :key="row.label" class="grid gap-0.5 px-4 py-3">
-						<dt class="text-xs text-muted">
-							{{ row.label }}
-						</dt>
-						<dd class="text-sm break-words text-highlighted">
-							{{ row.value }}
-						</dd>
 					</div>
-				</dl>
-				<p class="flex items-start gap-2 text-sm text-toned">
-					<UIcon :name="current.ai ? 'i-lucide-plug' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" />
-					<span>{{ current.ai || 'No AI connection needed.' }}</span>
-				</p>
-				<a :href="current.docs" class="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-					Build it with the guide <UIcon name="i-lucide-arrow-right" class="size-4" />
-				</a>
+
+					<p class="mt-7 text-xs font-medium tracking-wide text-muted uppercase">
+						Steps
+					</p>
+					<ol class="mt-1">
+						<li v-for="(step, i) in example.steps" :key="step.name + i" class="relative flex gap-4 pt-3">
+							<span v-if="i > 0" class="absolute top-0 left-[1.1875rem] h-3 w-px bg-(--ui-border-accented)" aria-hidden="true" />
+							<span v-if="i < example.steps.length - 1" class="absolute top-[3.25rem] bottom-0 left-[1.1875rem] w-px bg-(--ui-border-accented)" aria-hidden="true" />
+							<span class="grid size-10 shrink-0 place-items-center rounded-lg border border-(--ui-border-accented) bg-elevated">
+								<UIcon :name="step.icon" class="size-[1.125rem] text-highlighted" />
+							</span>
+							<div class="min-w-0 pt-0.5">
+								<p class="font-medium text-highlighted">
+									{{ step.name }}
+								</p>
+								<p class="text-sm text-toned">
+									{{ step.detail }}
+								</p>
+							</div>
+						</li>
+					</ol>
+				</div>
+
+				<div class="flex flex-col gap-5 border-t border-default bg-muted p-5 sm:p-7 lg:border-t-0 lg:border-s">
+					<p class="text-xs font-medium tracking-wide text-muted uppercase">
+						Result
+					</p>
+					<dl class="divide-y divide-(--ui-border) overflow-hidden rounded-lg border border-(--ui-border-accented) bg-default">
+						<div v-for="row in example.result" :key="row.label" class="grid gap-0.5 px-4 py-3">
+							<dt class="text-sm text-muted">
+								{{ row.label }}
+							</dt>
+							<dd class="font-medium break-words text-highlighted">
+								{{ row.value }}
+							</dd>
+						</div>
+					</dl>
+					<p class="leading-relaxed text-toned">
+						{{ example.summary }}
+					</p>
+					<p class="flex items-start gap-2 text-sm text-toned">
+						<UIcon :name="example.ai ? 'i-lucide-plug' : 'i-lucide-check'" class="mt-0.5 size-4 shrink-0" />
+						<span>{{ example.ai || 'No AI connection needed.' }}</span>
+					</p>
+					<a :href="example.docs" :tabindex="index === active ? 0 : -1" class="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+						Build it with the guide <UIcon name="i-lucide-arrow-right" class="size-4" />
+					</a>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -101,7 +110,6 @@
 import { examples } from '~/utils/examples'
 
 const active = ref(0)
-const current = computed(() => examples[active.value]!)
 const tabs = useTemplateRef<HTMLButtonElement[]>('tabs')
 
 function onKeydown(event: KeyboardEvent) {

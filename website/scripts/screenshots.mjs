@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Seeds a throwaway Avenvail instance with demo data, runs real workflows and saves the website screenshots.
-// Usage: pnpm screenshots [--keep]   (--keep leaves the containers running)
+// Usage: pnpm screenshots [--keep]   (--keep leaves the containers running; --reuse shoots a kept instance again without seeding)
 // Optional live AI run: set SHOTS_AI_CONNECTION to a connection create request as JSON.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -19,7 +19,8 @@ const local = 'http://localhost:8090'
 const base = 'http://files.home.arpa'
 const launch = { args: ['--host-resolver-rules=MAP files.home.arpa:80 127.0.0.1:8090'] }
 const user = { userName: 'maya', password: 'website screenshots password' }
-const keep = process.argv.includes('--keep')
+const reuse = process.argv.includes('--reuse')
+const keep = reuse || process.argv.includes('--keep')
 const ai = process.env.SHOTS_AI_CONNECTION ? JSON.parse(process.env.SHOTS_AI_CONNECTION) : null
 const photos = JSON.parse(readFileSync(join(shotsDir, 'photos.json'), 'utf8'))
 
@@ -82,7 +83,21 @@ const editorLayout = {
 	'other': { x: 560, y: 84 },
 	'move': { x: 840, y: 0 },
 }
-const editorZoom = 1.2
+const editorZoom = 1.24
+const showcase = [
+	'Screenshot 2026-11-28 at 09.14.52.png',
+	'receipt-greenway-hardware.png',
+	'Chateau Frontenac at dusk.jpg',
+	'poster-night-market.png',
+	'Garden plan 2027.pdf',
+	'Screenshot 2026-11-29 at 18.40.07.png',
+	'specimen-serif-display.png',
+	'Dog on the pier.jpg',
+	'receipt-north-street-market.png',
+	'palette-pine-and-clay.png',
+	'Screenshot 2026-11-30 at 21.02.33.png',
+	'Tea with lemon.jpg',
+]
 
 async function seed(browser, request) {
 	const a = api(request)
@@ -166,17 +181,12 @@ async function seed(browser, request) {
 	const tagged = async (file, tags) => {
 		for (const name of tags) await a.post(`/api/v1/files/${file.id}/tags`, { name })
 	}
-	for (const entry of photos) {
+	const uploadPhoto = async (entry) => {
 		const file = await a.upload(folders.Photos, entry.name, 'image/jpeg', await photo(entry))
 		await tagged(file, entry.tags)
-		files[entry.name] = file
+		return file
 	}
-	const screenshots = samples.filter(sample => sample.name.startsWith('Screenshot'))
-	for (const sample of [...samples.filter(sample => !screenshots.includes(sample)), ...screenshots]) {
-		if (sample === screenshots[0]) {
-			await settled()
-			await organize()
-		}
+	const uploadSample = async (sample) => {
 		const buffer = await render(browser, sample)
 		const isReceipt = !!sample.fields
 		const folder = sample.folder && !(isReceipt && ai) ? folders[sample.folder] : null
@@ -185,10 +195,26 @@ async function seed(browser, request) {
 		if (isReceipt && !ai) {
 			for (const [key, value] of Object.entries(sample.fields)) await a.put(`/api/v1/files/${file.id}/fields/${fields[key]}`, { value })
 		}
-		files[sample.name] = file
+		return file
 	}
 
+	// "All files" lists the newest first, so the showcase is uploaded last, oldest of it first.
+	const entries = [...photos.map(item => ({ item, photo: true })), ...samples.map(item => ({ item }))]
+	const order = [...showcase].reverse().map(name => entries.find(entry => entry.item.name === name))
+	const uploads = [...entries.filter(entry => !order.includes(entry)), ...order]
+	let organizing = false
+	for (const { item, photo } of uploads) {
+		const isScreenshot = item.name.startsWith('Screenshot')
+		if (isScreenshot !== organizing) {
+			await settled()
+			if (!workflows['Organize screenshots']) await organize()
+			else await a.post(`/api/v1/workflows/${workflows['Organize screenshots']}/${isScreenshot ? 'enable' : 'disable'}`, isScreenshot ? undefined : { cancelRuns: false })
+			organizing = isScreenshot
+		}
+		files[item.name] = await (photo ? uploadPhoto(item) : uploadSample(item))
+	}
 	await settled()
+	if (!organizing) await a.post(`/api/v1/workflows/${workflows['Organize screenshots']}/enable`)
 
 	const shares = []
 	for (const name of ['Chateau Frontenac at dusk.jpg', 'poster-night-market.png', 'Garden plan 2027.pdf']) {
@@ -209,6 +235,11 @@ async function seed(browser, request) {
 			return true
 		}, 'workflow runs', 300_000)
 	}
+}
+
+function crop(png, { x, y, width, height }) {
+	const scale = 2
+	return sharp(png).extract({ left: Math.round(x * scale), top: Math.round(y * scale), width: Math.round(width * scale), height: Math.round(height * scale) }).png().toBuffer()
 }
 
 async function save(name, theme, png) {
@@ -239,14 +270,29 @@ async function shoot(browser, data, theme) {
 		await page.evaluate(() => document.fonts.ready)
 		await page.waitForTimeout(400)
 	}
-	const photoId = data.files['Chateau Frontenac at dusk.jpg']?.id ?? Object.values(data.files)[0].id
 	const receipt = data.files['receipt-greenway-hardware.png']
 
-	await page.goto(`/?folder=${data.folders.Photos}&file=${photoId}`)
+	await page.goto(`/?file=${receipt.id}`)
 	await settle()
+	await page.getByRole('button', { name: 'Hide folders' }).first().click()
+	await settle()
+	await page.evaluate(() => {
+		const label = [...document.querySelectorAll('h3')].find(el => el.textContent.trim() === 'Files')
+		let scroller = label?.parentElement
+		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY !== 'visible')) scroller = scroller.parentElement
+		if (scroller) scroller.scrollTop += label.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16
+	})
+	await page.evaluate(() => {
+		const label = [...document.querySelectorAll('[id*="file-inspector"] *')].find(el => el.childElementCount === 0 && el.textContent.trim() === 'Tags')
+		let scroller = label?.parentElement
+		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY !== 'visible')) scroller = scroller.parentElement
+		if (scroller) scroller.scrollTop += label.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 260
+	})
+	await page.waitForTimeout(300)
 	const library = await page.screenshot()
 	await save('library', theme, library)
 	if (theme === 'dark') await sharp(library).resize({ width: 1200 }).extract({ left: 0, top: 0, width: 1200, height: 630 }).png().toFile(join(root, 'public', 'og.png'))
+	await page.getByRole('button', { name: 'Show folders' }).first().click()
 
 	await page.goto(`/?folder=${data.folders.Receipts}&file=${receipt.id}`)
 	await settle()
@@ -259,16 +305,23 @@ async function shoot(browser, data, theme) {
 	await save('inspector', theme, await page.screenshot({ clip: { x: panel.x, y: top.y - 20, width: panel.width, height: bottom.y - top.y } }))
 	await page.setViewportSize({ width: 1440, height: 900 })
 
-	const results = { x: 464, y: 56, width: 976, height: 440 }
+	const searchClip = async () => {
+		const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
+		const filters = await page.getByRole('button', { name: /^Filters/ }).first().boundingBox()
+		const card = await page.getByText(/\.(png|jpe?g|pdf)$/).filter({ visible: true }).last().boundingBox()
+		const x = heading.x - 24
+		const y = heading.y - 24
+		return { x, y, width: filters.x + filters.width + 32 - x, height: card.y + card.height + 48 - y }
+	}
 	await page.goto(`/?q=${encodeURIComponent('tag:receipts total>25')}`)
 	await settle()
-	await save('search', theme, await page.screenshot({ clip: results }))
+	await save('search', theme, await page.screenshot({ clip: await searchClip() }))
 
 	await page.goto(`/?q=${encodeURIComponent('plum jam')}`)
 	await settle()
-	await save('search-ocr', theme, await page.screenshot({ clip: results }))
+	await save('search-ocr', theme, await page.screenshot({ clip: await searchClip() }))
 
-	await page.setViewportSize({ width: 1440, height: 560 })
+	await page.setViewportSize({ width: 1440, height: 480 })
 	const workflowId = data.workflows['Organize screenshots']
 	await page.goto(`/automations/${workflowId}`)
 	await settle()
@@ -278,23 +331,33 @@ async function shoot(browser, data, theme) {
 	const xs = Object.values(editorLayout).map(p => p.x)
 	const ys = Object.values(editorLayout).map(p => p.y)
 	const graph = { width: Math.max(...xs) + 240, height: Math.max(...ys) + 60 }
-	await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [`avenvail:workflow-viewport:${workflowId}`, {
+	const view = {
 		x: Math.round((canvas.width - graph.width * editorZoom) / 2),
 		y: Math.round((canvas.height - graph.height * editorZoom) / 2),
 		zoom: editorZoom,
-	}])
+	}
+	await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [`avenvail:workflow-viewport:${workflowId}`, view])
 	await page.reload()
 	await settle()
-	await save('editor', theme, await page.screenshot())
+	const editor = await page.screenshot()
+	await save('editor', theme, editor)
+	const at = (x, y) => ({ x: canvas.x + view.x + x * editorZoom, y: canvas.y + view.y + y * editorZoom })
+	const from = at(editorLayout['is-screenshot'].x, editorLayout.rename.y)
+	const to = at(editorLayout.rename.x + 240, editorLayout.other.y + 60)
+	await save('editor-small', theme, await crop(editor, { x: from.x - 20, y: from.y - 20, width: to.x - from.x + 40, height: to.y - from.y + 40 }))
 
 	await page.setViewportSize({ width: 1024, height: 1600 })
 	await page.goto(`/automations/runs/${data.backupRun}`)
 	await settle()
 	await page.getByRole('button', { name: /settings and outputs/i }).last().click()
 	await settle()
+	await page.addStyleTag({ content: 'pre { max-height: 9.5rem; overflow: hidden !important; }' })
+	await page.waitForTimeout(200)
 	const steps = await page.getByText('Steps', { exact: true }).first().boundingBox()
 	const last = await page.getByRole('button', { name: /settings and outputs/i }).last().locator('xpath=ancestor::*[contains(@class,"rounded")][1]').boundingBox()
-	await save('run', theme, await page.screenshot({ clip: { x: 64, y: steps.y - 24, width: 960, height: last.y + last.height - steps.y + 48 } }))
+	const run = await page.screenshot({ clip: { x: 64, y: steps.y - 24, width: 960, height: last.y + last.height - steps.y + 48 } })
+	await save('run', theme, run)
+	await save('run-small', theme, await crop(run, { x: 0, y: 0, width: 440, height: 408 }))
 	await page.setViewportSize({ width: 1440, height: 900 })
 	await page.getByRole('button', { name: /expand sidebar/i }).first().click()
 
@@ -305,7 +368,13 @@ async function shoot(browser, data, theme) {
 	const share = data.shares.find(s => s.name.endsWith('.png')) ?? data.shares[0]
 	await page.goto(share.url)
 	await settle()
-	await save('share-page', theme, await page.screenshot())
+	const card = await page.locator('img').filter({ visible: true }).last().evaluate((img) => {
+		let el = img
+		while (el.parentElement && el.parentElement.getBoundingClientRect().height < window.innerHeight * 0.95) el = el.parentElement
+		const r = el.getBoundingClientRect()
+		return { x: r.x, y: r.y, width: r.width, height: r.height }
+	})
+	await save('share-page', theme, await page.screenshot({ clip: { x: Math.max(0, card.x - 32), y: Math.max(0, card.y - 24), width: Math.min(1440, card.width + 64), height: Math.min(900, card.height + 48) } }))
 
 	const mobile = await browser.newContext({ baseURL: base, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: theme, isMobile: true, hasTouch: true })
 	await mobile.addInitScript(mode => localStorage.setItem('nuxt-color-mode', mode), theme)
@@ -315,12 +384,34 @@ async function shoot(browser, data, theme) {
 	await phone.waitForLoadState('networkidle')
 	await phone.waitForTimeout(400)
 	await save('mobile-library', theme, await phone.screenshot())
+	await phone.goto('/')
+	await phone.waitForLoadState('networkidle')
+	await phone.evaluate(() => {
+		const label = [...document.querySelectorAll('h3')].find(el => el.textContent.trim() === 'Files')
+		let scroller = label?.parentElement
+		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY !== 'visible')) scroller = scroller.parentElement
+		;(scroller ?? document.scrollingElement).scrollTop += label.getBoundingClientRect().top - 72
+	})
+	await phone.waitForTimeout(400)
+	await save('library-small', theme, await phone.screenshot({ clip: { x: 0, y: 0, width: 390, height: 640 } }))
 
 	await mobile.close()
 	await desktop.close()
 }
 
-if (!process.argv.includes('--no-compose')) {
+async function recover(request) {
+	const a = api(request)
+	await a.post('/api/v1/auth/login', user)
+	const byName = items => Object.fromEntries(items.map(item => [item.name, item.id]))
+	const folders = byName((await a.get('/api/v1/folders')).items.filter(folder => !folder.parentId))
+	const files = Object.fromEntries((await a.get('/api/v1/files?pageSize=200')).items.map(file => [file.name, file]))
+	const workflows = byName((await a.get('/api/v1/workflows')).items)
+	const shares = (await a.get('/api/v1/shares')).items.map(share => ({ ...share, name: share.file.name }))
+	const backupRun = (await a.get(`/api/v1/workflows/${workflows['Back up photos']}/runs`)).items[0].id
+	return { folders, files, workflows, shares, backupRun }
+}
+
+if (!reuse) {
 	compose('down', '--volumes', '--remove-orphans')
 	compose('up', '--detach', '--wait')
 }
@@ -328,7 +419,7 @@ try {
 	await waitFor(async () => (await fetch(`${local}/health/ready`)).ok, 'Avenvail')
 	const browser = await chromium.launch(launch)
 	const context = await browser.newContext()
-	const data = await seed(browser, context.request)
+	const data = reuse ? await recover(context.request) : await seed(browser, context.request)
 	for (const theme of ['light', 'dark']) await shoot(browser, data, theme)
 	await browser.close()
 	console.log(`Screenshots written to ${outDir}`)
