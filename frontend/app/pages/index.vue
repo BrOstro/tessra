@@ -323,30 +323,26 @@
 				</div>
 			</AppConfirmDialog>
 
-			<UModal v-model:open="sendTo.replaceOpen.value" :title="t('automations.send.replace.title', { n: sendTo.replacing.value?.fileIds.length ?? 0, name: sendTo.replacing.value?.workflow.name }, sendTo.replacing.value?.fileIds.length ?? 0)">
-				<template #body>
-					<div class="text-sm space-y-2">
-						<p>{{ t('automations.send.replace.body', { name: sendTo.replacing.value?.workflow.name }) }}</p>
-						<p>
-							{{ (info?.trashRetentionDays ?? 0) > 0
-								? t('automations.send.replace.trash', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
-								: t('automations.send.replace.delete') }}
-						</p>
-						<p>{{ t('automations.send.replace.data') }}</p>
-						<p>{{ t('automations.send.replace.kept') }}</p>
-					</div>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="sendTo.replaceOpen.value = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton :loading="sendTo.replaceBusy.value" data-testid="send-replace-confirm" @click="sendTo.confirmReplace">
-							{{ t('automations.send.replace.confirm') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="sendTo.replaceOpen.value"
+				:title="t('automations.send.replace.title', { n: sendTo.replacing.value?.fileIds.length ?? 0, name: sendTo.replacing.value?.workflow.name }, sendTo.replacing.value?.fileIds.length ?? 0)"
+				:confirm-label="t('automations.send.replace.confirm')"
+				color="primary"
+				:busy="sendTo.replaceBusy.value"
+				confirm-testid="send-replace-confirm"
+				@confirm="sendTo.confirmReplace"
+			>
+				<div class="text-sm space-y-2">
+					<p>{{ t('automations.send.replace.body', { name: sendTo.replacing.value?.workflow.name }) }}</p>
+					<p>
+						{{ (info?.trashRetentionDays ?? 0) > 0
+							? t('automations.send.replace.trash', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
+							: t('automations.send.replace.delete') }}
+					</p>
+					<p>{{ t('automations.send.replace.data') }}</p>
+					<p>{{ t('automations.send.replace.kept') }}</p>
+				</div>
+			</AppConfirmDialog>
 
 			<FilesFilePreview v-if="previewId" :id="previewId" :items="previewItems" @navigate="openPreview" @close="closePreview" @details="previewDetails" />
 
