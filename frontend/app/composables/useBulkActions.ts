@@ -12,6 +12,7 @@ interface BulkActionsOptions {
 /** Tagging, trashing and running workflows on the selected files. */
 export function useBulkActions(o: BulkActionsOptions) {
 	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 	const { tags: allTags } = useTags()
 
@@ -22,7 +23,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 			return (await Api.bulkFiles({ body: { ids: [...o.selection.ids.value], ...body } })).data
 		}
 		catch (e) {
-			toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('bulk.error'), e)
 			await o.afterBulk()
 			return null
 		}
@@ -124,7 +125,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 			await o.afterBulk()
 		}
 		catch (e) {
-			toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('files.restoreError'), e)
 		}
 	}
 
@@ -148,7 +149,7 @@ export function useBulkActions(o: BulkActionsOptions) {
 			})
 		}
 		catch (e) {
-			toast.add({ title: t('automations.runError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.runError'), e)
 		}
 	}
 
