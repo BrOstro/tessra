@@ -19,7 +19,7 @@ export const examples: Example[] = [
 	{
 		id: 'screenshots',
 		label: 'Sort screenshots',
-		summary: 'Screenshots from ShareX land in a dated folder with a readable name and a tag.',
+		summary: 'Screenshots from ShareX get a readable name and land in a folder for the month. Anything else gets a “to sort” tag.',
 		ai: false,
 		incoming: { name: 'Screenshot 2026-12-02 at 16.21.40.png', detail: 'Uploaded from ShareX', icon: 'i-lucide-image' },
 		steps: [
@@ -27,12 +27,11 @@ export const examples: Example[] = [
 			{ name: 'Condition', detail: 'Name starts with “Screenshot”', icon: 'i-lucide-split' },
 			{ name: 'Rename', detail: 'screenshot {{ upload date and time }}', icon: 'i-lucide-pencil' },
 			{ name: 'Move to folder', detail: 'Screenshots, in a subfolder per month', icon: 'i-lucide-folder-input' },
-			{ name: 'Add tags', detail: 'screenshot', icon: 'i-lucide-tag' },
 		],
 		result: [
 			{ label: 'Name', value: 'screenshot 2026-12-02 162140.png' },
 			{ label: 'Folder', value: 'Screenshots / 2026-12' },
-			{ label: 'Tags', value: 'screenshot' },
+			{ label: 'Any other PNG', value: 'Stays put, tagged “to sort”' },
 		],
 		docs: 'https://docs.avenvail.dev/automations/first-workflow',
 	},

@@ -31,12 +31,13 @@ const props = defineProps<{
 	height: number
 	sizes?: string
 	eager?: boolean
+	theme?: 'light' | 'dark'
 }>()
 
 const colorMode = useColorMode()
 const mounted = ref(false)
 onMounted(() => mounted.value = true)
-const mode = computed(() => mounted.value && colorMode.preference !== 'system' ? colorMode.value as 'light' | 'dark' : null)
+const mode = computed(() => props.theme ?? (mounted.value && colorMode.preference !== 'system' ? colorMode.value as 'light' | 'dark' : null))
 
 function srcset(theme: string, format: string) {
 	const file = `/screenshots/${props.name}-${theme}`

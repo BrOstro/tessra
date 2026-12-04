@@ -1,6 +1,6 @@
 <template>
 	<header class="sticky top-0 z-40 border-b border-transparent bg-default/90 backdrop-blur-sm transition-colors" :class="{ 'border-default!': scrolled }">
-		<div class="mx-auto flex h-14 max-w-(--site-wide) items-center gap-6 px-4 sm:px-6">
+		<div class="mx-auto flex h-14 max-w-[calc(var(--site-wide)+3rem)] items-center gap-6 px-4 sm:px-6">
 			<NuxtLink to="/" aria-label="Avenvail home" class="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
 				<AppLogo />
 			</NuxtLink>

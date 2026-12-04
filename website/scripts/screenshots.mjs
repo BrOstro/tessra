@@ -75,6 +75,15 @@ function api(request) {
 
 const ref = path => ({ ref: path })
 
+const editorLayout = {
+	'trigger': { x: 0, y: 42 },
+	'is-screenshot': { x: 280, y: 42 },
+	'rename': { x: 560, y: 0 },
+	'other': { x: 560, y: 84 },
+	'move': { x: 840, y: 0 },
+}
+const editorZoom = 1.2
+
 async function seed(browser, request) {
 	const a = api(request)
 	await a.post('/api/v1/setup', { bootstrapSecret: 'website-screenshots-bootstrap-secret', ...user })
@@ -93,22 +102,22 @@ async function seed(browser, request) {
 	const nas = await a.post('/api/v1/connections', { typeId: 'avenvail.webdav.server', name: 'Home NAS', settings: { url: 'http://webdav:8080/', username: 'photos', password: 'website-screenshots' } })
 
 	const workflows = {}
-	async function publish(name, definition) {
+	async function publish(name, definition, layout) {
 		const created = await a.post('/api/v1/workflows', { name, definition })
+		if (layout) await a.put(`/api/v1/workflows/${created.id}/draft`, { definition, layout })
 		await a.post(`/api/v1/workflows/${created.id}/publish`)
 		await a.post(`/api/v1/workflows/${created.id}/enable`)
 		workflows[name] = created.id
 	}
 
-	await publish('Organize screenshots', {
+	const organize = () => publish('Organize screenshots', {
 		schemaVersion: 1,
 		kind: 'library',
 		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/png'] } },
 		steps: [
 			{ id: 'is-screenshot', type: 'avenvail.core.condition@1', settings: { match: 'all', rules: [{ value: ref('trigger.file.name'), operator: 'starts-with', operand: 'Screenshot' }] } },
-			{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: 'screenshot {{ trigger.file.createdAt | date: \'yyyy-MM-dd HHmmss\' }}', keepExtension: true } },
-			{ id: 'move', type: 'avenvail.core.move-to-folder@1', settings: { folder: { id: folders.Screenshots }, createPath: '{{ trigger.file.createdAt | date: \'yyyy-MM\' }}' } },
-			{ id: 'tag', type: 'avenvail.core.add-tags@1', settings: { names: ['screenshot'] } },
+			{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: { template: 'screenshot {{ trigger.file.createdAt | date: \'yyyy-MM-dd HHmmss\' }}' }, keepExtension: true } },
+			{ id: 'move', type: 'avenvail.core.move-to-folder@1', settings: { folder: { id: folders.Screenshots }, createPath: { template: '{{ trigger.file.createdAt | date: \'yyyy-MM\' }}' } } },
 			{ id: 'other', type: 'avenvail.core.add-tags@1', settings: { names: ['to sort'] } },
 		],
 		edges: [
@@ -116,9 +125,8 @@ async function seed(browser, request) {
 			{ from: 'is-screenshot', port: 'true', to: 'rename' },
 			{ from: 'is-screenshot', port: 'false', to: 'other' },
 			{ from: 'rename', to: 'move' },
-			{ from: 'move', to: 'tag' },
 		],
-	})
+	}, { positions: editorLayout })
 
 	await publish('Back up photos', {
 		schemaVersion: 1,
@@ -128,7 +136,7 @@ async function seed(browser, request) {
 			{ id: 'load', type: 'avenvail.core.load-content@1', settings: {} },
 			{ id: 'compress', type: 'avenvail.images.compress@1', settings: { content: ref('steps.load.content'), quality: 82 } },
 			{ id: 'strip', type: 'avenvail.images.strip-metadata@1', settings: { content: ref('steps.compress.content') } },
-			{ id: 'copy', type: 'avenvail.webdav.copy@1', settings: { connection: { id: nas.id }, content: ref('steps.strip.content'), folder: 'Photos/{{ trigger.file.createdAt | date: \'yyyy\' }}' } },
+			{ id: 'copy', type: 'avenvail.webdav.copy@1', settings: { connection: { id: nas.id }, content: ref('steps.strip.content'), folder: { template: 'Photos/{{ trigger.file.createdAt | date: \'yyyy\' }}' } } },
 		],
 		edges: [
 			{ from: 'trigger', to: 'load' },
@@ -163,7 +171,12 @@ async function seed(browser, request) {
 		await tagged(file, entry.tags)
 		files[entry.name] = file
 	}
-	for (const sample of samples) {
+	const screenshots = samples.filter(sample => sample.name.startsWith('Screenshot'))
+	for (const sample of [...samples.filter(sample => !screenshots.includes(sample)), ...screenshots]) {
+		if (sample === screenshots[0]) {
+			await settled()
+			await organize()
+		}
 		const buffer = await render(browser, sample)
 		const isReceipt = !!sample.fields
 		const folder = sample.folder && !(isReceipt && ai) ? folders[sample.folder] : null
@@ -175,13 +188,7 @@ async function seed(browser, request) {
 		files[sample.name] = file
 	}
 
-	await waitFor(async () => {
-		for (const id of Object.values(workflows)) {
-			const { items } = await a.get(`/api/v1/workflows/${id}/runs`)
-			if (items.some(run => !run.completedAt)) return false
-		}
-		return true
-	}, 'workflow runs', 300_000)
+	await settled()
 
 	const shares = []
 	for (const name of ['Chateau Frontenac at dusk.jpg', 'poster-night-market.png', 'Garden plan 2027.pdf']) {
@@ -191,6 +198,17 @@ async function seed(browser, request) {
 	}
 	const backupRun = (await a.get(`/api/v1/workflows/${workflows['Back up photos']}/runs`)).items[0].id
 	return { folders, files, workflows, shares, backupRun }
+
+	async function settled() {
+		await new Promise(r => setTimeout(r, 3000))
+		await waitFor(async () => {
+			for (const id of Object.values(workflows)) {
+				const { items } = await a.get(`/api/v1/workflows/${id}/runs`)
+				if (items.some(run => !run.completedAt)) return false
+			}
+			return true
+		}, 'workflow runs', 300_000)
+	}
 }
 
 async function save(name, theme, png) {
@@ -232,9 +250,13 @@ async function shoot(browser, data, theme) {
 
 	await page.goto(`/?folder=${data.folders.Receipts}&file=${receipt.id}`)
 	await settle()
-	await page.setViewportSize({ width: 1440, height: 1180 })
+	await page.setViewportSize({ width: 1440, height: 1400 })
 	await settle()
-	await save('inspector', theme, await page.locator('[id*="file-inspector"]').first().screenshot())
+	const inspector = page.locator('[id*="file-inspector"]').first()
+	const panel = await inspector.boundingBox()
+	const top = await inspector.getByText('Tags', { exact: true }).first().boundingBox()
+	const bottom = await inspector.getByText('Share links', { exact: true }).first().boundingBox()
+	await save('inspector', theme, await page.screenshot({ clip: { x: panel.x, y: top.y - 20, width: panel.width, height: bottom.y - top.y } }))
 	await page.setViewportSize({ width: 1440, height: 900 })
 
 	const results = { x: 464, y: 56, width: 976, height: 440 }
@@ -246,17 +268,35 @@ async function shoot(browser, data, theme) {
 	await settle()
 	await save('search-ocr', theme, await page.screenshot({ clip: results }))
 
-	await page.goto(`/automations/${data.workflows['Organize screenshots']}`)
+	await page.setViewportSize({ width: 1440, height: 560 })
+	const workflowId = data.workflows['Organize screenshots']
+	await page.goto(`/automations/${workflowId}`)
 	await settle()
 	await page.getByRole('button', { name: /collapse sidebar/i }).first().click()
 	await page.waitForTimeout(400)
-	await page.getByRole('button', { name: 'Fit to screen' }).click()
+	const canvas = await page.getByTestId('workflow-canvas').boundingBox()
+	const xs = Object.values(editorLayout).map(p => p.x)
+	const ys = Object.values(editorLayout).map(p => p.y)
+	const graph = { width: Math.max(...xs) + 240, height: Math.max(...ys) + 60 }
+	await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [`avenvail:workflow-viewport:${workflowId}`, {
+		x: Math.round((canvas.width - graph.width * editorZoom) / 2),
+		y: Math.round((canvas.height - graph.height * editorZoom) / 2),
+		zoom: editorZoom,
+	}])
+	await page.reload()
 	await settle()
 	await save('editor', theme, await page.screenshot())
 
+	await page.setViewportSize({ width: 1024, height: 1600 })
 	await page.goto(`/automations/runs/${data.backupRun}`)
 	await settle()
-	await save('run', theme, await page.screenshot())
+	await page.getByRole('button', { name: /settings and outputs/i }).last().click()
+	await settle()
+	const steps = await page.getByText('Steps', { exact: true }).first().boundingBox()
+	const last = await page.getByRole('button', { name: /settings and outputs/i }).last().locator('xpath=ancestor::*[contains(@class,"rounded")][1]').boundingBox()
+	await save('run', theme, await page.screenshot({ clip: { x: 64, y: steps.y - 24, width: 960, height: last.y + last.height - steps.y + 48 } }))
+	await page.setViewportSize({ width: 1440, height: 900 })
+	await page.getByRole('button', { name: /expand sidebar/i }).first().click()
 
 	await page.goto('/shares')
 	await settle()
