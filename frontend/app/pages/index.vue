@@ -201,12 +201,12 @@
 					</li>
 				</ul>
 
-				<div v-if="liveList.incoming.value.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
+				<div v-if="incoming.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
 					<UButton
 						size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-up" class="pointer-events-auto shadow-sm bg-default" data-testid="new-files"
 						@click="showNewFiles"
 					>
-						{{ t('files.newFiles', { n: liveList.incoming.value.length }, liveList.incoming.value.length) }}
+						{{ t('files.newFiles', { n: incoming.length }, incoming.length) }}
 					</UButton>
 				</div>
 
@@ -557,145 +557,26 @@
 
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
-const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { t, te } = useI18n()
+const { t } = useI18n()
 
-function stored(key: string) {
-	try {
-		return localStorage.getItem(key)
-	}
-	catch {
-		return null
-	}
-}
-function remember(key: string, value: string) {
-	try {
-		localStorage.setItem(key, value)
-	}
-	catch { /* storage unavailable */ }
-}
-
-const sortValues = ['newest', 'oldest', 'name-asc', 'name-desc', 'size-asc', 'size-desc']
-const typeValues = ['image', 'video', 'audio', 'document', 'text', 'archive', 'other']
-
-const remembered = sortValues.find(v => v === stored('avenvail.files.sort')) ?? 'newest'
-const view = ref<'grid' | 'list'>(stored('avenvail.files.view') === 'list' ? 'list' : 'grid')
-watch(view, v => remember('avenvail.files.view', v))
+const workspace = ref<HTMLElement>()
+const { view, wide, treeWide, treeOpen, explorerOpen, explorerWidth, explorerMin, explorerMax, toggleExplorer, resizeExplorer, startResize, onResizeKey, gutter } = useFilesLayout(workspace)
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
 const { loaded: fieldsLoaded, refresh: refreshFields } = useFields()
 
-const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
+const filters = useFileFilters({ tags: { loaded: tagsLoaded, byId: tagsById } })
+const { folderId, filtered, recursive, includeSubfolders, includeSubfoldersFilter, sort, sortOptions, search, parsed, filterParts, problemText, chipLabel, removePart, clearFilters, setFilters } = filters
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
 const breadcrumb = computed(() => [
 	{ label: t('files.title'), icon: 'i-lucide-files', to: { path: '/' } },
 	...path(folderId.value).map(f => ({ label: f.name, to: { path: '/', query: { folder: f.id } } })),
 ])
-
-const q = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
-const includeSubfolders = computed(() => route.query.recursive !== 'false')
-const filtered = computed(() => !!q.value)
-const recursive = computed(() => !!folderId.value && filtered.value && includeSubfolders.value)
-const words = computed(() => hasSearchWords(q.value))
-
-const sort = ref(words.value ? 'best' : remembered)
-let sortBeforeSearch = remembered
-watch(sort, (v) => {
-	if (v !== 'best') remember('avenvail.files.sort', v)
-})
-watch(words, (now) => {
-	if (now && sort.value !== 'best') {
-		sortBeforeSearch = sort.value
-		sort.value = 'best'
-	}
-	else if (!now && sort.value === 'best') {
-		sort.value = sortBeforeSearch
-	}
-})
-const sortOptions = computed(() => [...(words.value ? ['best'] : []), ...sortValues].map(value => ({ label: t(`files.sort.${value}`), value })))
-
-type QueryPatch = Record<string, string | string[] | undefined>
-function setFilters(patch: QueryPatch, replace = false) {
-	const query: QueryPatch = { ...route.query as QueryPatch, ...patch }
-	for (const key of Object.keys(query)) {
-		const value = query[key]
-		if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete query[key]
-	}
-	return replace ? router.replace({ query }) : router.push({ query })
-}
-
-const search = ref(q.value)
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, (v) => {
-	clearTimeout(searchTimer)
-	searchTimer = setTimeout(() => {
-		if (v.trim() !== q.value) setFilters({ q: v.trim() || undefined }, true)
-	}, 250)
-})
-watch(q, (v) => {
-	if (v !== search.value.trim()) {
-		clearTimeout(searchTimer)
-		search.value = v
-	}
-})
-
-/** Old links filtered with type=, tag= and match=; they now become search filters. */
-watch([() => route.query, tagsLoaded], () => {
-	const raw = route.query.tag
-	const tagList = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.length > 0)
-	const legacyType = typeValues.find(v => v === route.query.type)
-	if (!tagList.length && !route.query.type && !route.query.match) return
-	if (tagList.length && !tagsLoaded.value) return
-	const names = tagList.map(id => tagsById.value.get(id)?.name).filter((n): n is string => !!n)
-	const filters: SearchFilter[] = [
-		...(legacyType ? [{ key: 'type', op: ':' as const, negated: false, values: [legacyType] }] : []),
-		...(route.query.match === 'any' && names.length > 1
-			? [{ key: 'tag', op: ':' as const, negated: false, values: names }]
-			: names.map(name => ({ key: 'tag', op: ':' as const, negated: false, values: [name] }))),
-	]
-	const next = [q.value, ...filters.map(formatSearchFilter)].filter(Boolean).join(' ')
-	setFilters({ q: next || undefined, tag: undefined, type: undefined, match: undefined }, true)
-}, { immediate: true })
-
-const includeSubfoldersFilter = computed({
-	get: () => includeSubfolders.value,
-	set: (v: boolean | 'indeterminate') => setFilters({ recursive: v === false ? 'false' : undefined }),
-})
-
-const parsed = ref<SearchQueryResult & { q: string }>({ q: '', parts: [], problems: [] })
-let parseSeq = 0
-async function parse(text: string) {
-	const seq = ++parseSeq
-	const result = text
-		? await api<SearchQueryResult>('/api/v1/files/search-query', { query: { q: text } }).catch(() => ({ parts: [], problems: [] }))
-		: { parts: [], problems: [] }
-	if (seq === parseSeq) parsed.value = { q: text, ...result }
-}
-watch(q, v => parse(v), { immediate: true })
-const filterParts = computed(() => parsed.value.parts.filter(p => p.kind === 'filter'))
-
-function problemText(problem: SearchProblem) {
-	return te(`searchErrors.${problem.code}`) ? t(`searchErrors.${problem.code}`, problem.args) : problem.message
-}
-
-function chipLabel(part: SearchPart) {
-	if (part.problem) return parsed.value.q.slice(part.start, part.start + part.length)
-	const name = part.property === 'field' ? part.label ?? part.key : t(`search.property.${part.property}`)
-	const values = part.property === 'type' ? part.values.map(v => t(`files.type.${v.toLowerCase()}`)) : part.values
-	if (!values.length) return t(part.negated ? 'search.chip.none' : 'search.chip.any', { name })
-	if (part.op !== ':') return `${name} ${part.op} ${values[0]}`
-	return t(part.negated ? 'search.chip.not' : 'search.chip.is', { name, values: values.join(', ') })
-}
-
-function removePart(part: SearchPart) {
-	clearTimeout(searchTimer)
-	search.value = removeSearchParts(parsed.value.q, [part])
-	setFilters({ q: search.value || undefined })
-}
 
 const builder = ref<{ reset: () => void }>()
 const builderOpen = ref(false)
@@ -704,11 +585,18 @@ watch(builderOpen, async (open) => {
 	await Promise.all([
 		fieldsLoaded.value ? null : refreshFields().catch(() => {}),
 		tagsLoaded.value ? null : refreshTags().catch(() => {}),
-		parsed.value.q === search.value.trim() ? null : parse(search.value.trim()),
+		parsed.value.q === search.value.trim() ? null : filters.parse(search.value.trim()),
 	])
 	await nextTick()
 	builder.value?.reset()
 })
+
+const list = useFileList({
+	query: () => filters.query.value,
+	sort: () => sort.value,
+	atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
+})
+const { files, total, nextCursor, loading, loadingMore, error, incoming, load, loadMore } = list
 
 const invalidSearch = computed(() => {
 	const data = (error.value as { data?: Problem } | null)?.data
@@ -716,185 +604,24 @@ const invalidSearch = computed(() => {
 	return ((data.args?.problems ?? []) as SearchProblem[]).map(problemText)
 })
 
-function clearFilters() {
-	clearTimeout(searchTimer)
-	search.value = ''
-	setFilters({ q: undefined, recursive: undefined })
-}
-
-const files = ref<FileItem[]>([])
-const nextCursor = ref<string | null>(null)
-const total = ref<number | null>(null)
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref<unknown>(null)
-let requestSeq = 0
-let controller: AbortController | undefined
-
-function params(cursor?: string) {
-	return {
-		q: q.value || undefined,
-		sort: sort.value === 'newest' ? undefined : sort.value,
-		folder: folderId.value ?? undefined,
-		recursive: recursive.value ? 'true' : undefined,
-		cursor,
-	}
-}
-
-async function load() {
-	const seq = ++requestSeq
-	liveList.reset()
-	controller?.abort()
-	controller = new AbortController()
-	loading.value = true
-	try {
-		const page = await api<FilePage>('/api/v1/files', { query: params(), signal: controller.signal })
-		if (seq !== requestSeq) return
-		files.value = page.items
-		nextCursor.value = page.nextCursor
-		total.value = page.total ?? null
-		error.value = null
-	}
-	catch (e) {
-		if (seq === requestSeq) error.value = e
-	}
-	finally {
-		if (seq === requestSeq) loading.value = false
-	}
-}
-
-async function loadMore() {
-	if (!nextCursor.value) return
-	const seq = requestSeq
-	loadingMore.value = true
-	try {
-		const page = await api<FilePage>('/api/v1/files', { query: params(nextCursor.value) })
-		if (seq !== requestSeq) return
-		const seen = new Set(files.value.map(f => f.id))
-		files.value.push(...page.items.filter(f => !seen.has(f.id)))
-		nextCursor.value = page.nextCursor
-	}
-	catch (e) {
-		toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		loadingMore.value = false
-	}
-}
-
-async function matching(id: string) {
-	const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id, limit: 1 } })
-	return page.items[0] ?? null
-}
-
-async function reconcile(id: string) {
-	const seq = requestSeq
-	try {
-		const fresh = await matching(id)
-		if (seq !== requestSeq) return
-		const index = files.value.findIndex(f => f.id === id)
-		if (index < 0) return
-		if (fresh) {
-			files.value[index] = fresh
-		}
-		else {
-			files.value.splice(index, 1)
-			if (total.value) total.value--
-		}
-	}
-	catch { /* the next full load corrects the list */ }
-}
-
-let pendingQuery: QueryPatch | null = null
-let writingQuery = false
-async function patchQuery(patch: QueryPatch) {
-	pendingQuery = { ...pendingQuery, ...patch }
-	if (writingQuery) return
-	writingQuery = true
-	try {
-		while (pendingQuery) {
-			const next = pendingQuery
-			pendingQuery = null
-			await router.replace({ query: { ...route.query, ...next } })
-		}
-	}
-	finally {
-		writingQuery = false
-	}
-}
-
-const selection = useFileSelection(() => files.value.map(f => f.id))
-const automation = useFileAutomation(() => files.value, reconcile)
-const liveList = useLiveFileList({
-	files,
-	total,
-	sort,
+const selected = useFileSelectionState({
+	files: () => files.value,
 	hasMore: () => !!nextCursor.value,
-	params: () => params(),
-	generation: () => requestSeq,
-	reload: load,
-	atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
+	lookup: ids => list.lookup(ids),
+	generation: list.generation,
 })
+const { selection, selectedId, selectedFiles, multi, checkMode, inspectorOpen, previewId, previewItems, openPreview, closePreview, previewDetails } = selected
+const automation = useFileAutomation(() => files.value, list.reconcile)
 useFallbackPoll(() => refreshFolders().catch(() => {}), 60_000)
 
 async function showNewFiles() {
-	await liveList.showIncoming()
+	await list.showIncoming()
 	workspace.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
-const extras = ref(new Map<string, FileItem>())
-const checkMode = ref(false)
-const inspectorOpen = ref(true)
-const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
-const selectedId = computed({
-	get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
-	set: (v) => { if (v) selection.only(v); else selection.clear() },
-})
-const multi = computed(() => selection.size.value > 1)
-const selectedFiles = computed(() => {
-	const loaded = new Map(files.value.map(f => [f.id, f]))
-	return [...selection.ids.value].map(id => loaded.get(id) ?? extras.value.get(id)).filter((f): f is FileItem => !!f)
-})
-
-watch(routeFile, (id) => {
-	if (writingQuery) return
-	checkMode.value = false
-	inspectorOpen.value = true
-	if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
-	else if (!id && selection.size.value === 1) selection.clear()
-}, { immediate: true })
-watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
-watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
-
-async function pruneSelection() {
-	const seq = requestSeq
-	const loaded = new Set(files.value.map(f => f.id))
-	const missing = [...selection.ids.value].filter(id => !loaded.has(id))
-	const kept: FileItem[] = []
-	if (missing.length && nextCursor.value) {
-		try {
-			for (let i = 0; i < missing.length; i += 200) {
-				const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id: missing.slice(i, i + 200), limit: 200 } })
-				kept.push(...page.items)
-			}
-		}
-		catch {
-			return
-		}
-	}
-	if (seq !== requestSeq) return
-	extras.value = new Map(kept.map(f => [f.id, f]))
-	const keep = new Set(kept.map(f => f.id))
-	selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
-}
-
-const filterKey = computed(() => JSON.stringify([q.value, recursive.value]))
-watch([folderId, filterKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
-	if (folder !== previousFolder) {
-		extras.value = new Map()
-		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
-	}
+watch([folderId, filters.matchKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
+	if (folder !== previousFolder) selected.reset()
 	await load()
-	if (folder === previousFolder && filters !== previousFilters) pruneSelection()
+	if (folder === previousFolder && filters !== previousFilters) selected.prune()
 })
 await Promise.all([refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
 await load()
@@ -966,99 +693,13 @@ function onPaste(e: ClipboardEvent) {
 onMounted(() => window.addEventListener('paste', onPaste))
 onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
 
-const wide = ref(false)
-let wideQuery: MediaQueryList | undefined
-const onWide = () => { wide.value = !!wideQuery?.matches }
-onMounted(() => {
-	wideQuery = window.matchMedia('(min-width: 1280px)')
-	onWide()
-	wideQuery.addEventListener('change', onWide)
-})
-onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
-
-const treeWide = ref(false)
-let treeQuery: MediaQueryList | undefined
-const onTreeWide = () => { treeWide.value = !!treeQuery?.matches }
-onMounted(() => {
-	treeQuery = window.matchMedia('(min-width: 1024px)')
-	onTreeWide()
-	treeQuery.addEventListener('change', onTreeWide)
-})
-onBeforeUnmount(() => treeQuery?.removeEventListener('change', onTreeWide))
-const treeOpen = ref(false)
-
-const explorerOpen = ref(true)
-const explorerWidth = ref(240)
-const explorerMin = 180
-const explorerMax = 420
-onMounted(() => {
-	try {
-		explorerOpen.value = localStorage.getItem('avenvail.files.explorer') !== 'closed'
-		const width = Number(localStorage.getItem('avenvail.files.explorerWidth'))
-		if (width) explorerWidth.value = Math.min(explorerMax, Math.max(explorerMin, width))
-	}
-	catch { /* storage unavailable */ }
-})
-watch(explorerOpen, v => remember('avenvail.files.explorer', v ? 'open' : 'closed'))
-
-function toggleExplorer() {
-	if (treeWide.value) explorerOpen.value = !explorerOpen.value
-	else treeOpen.value = true
-}
-
-function resizeExplorer(width: number) {
-	explorerWidth.value = Math.round(Math.min(explorerMax, Math.max(explorerMin, width)))
-	remember('avenvail.files.explorerWidth', String(explorerWidth.value))
-}
-
-function startResize(e: PointerEvent) {
-	const startX = e.clientX
-	const start = explorerWidth.value
-	const move = (ev: PointerEvent) => resizeExplorer(start + ev.clientX - startX)
-	window.addEventListener('pointermove', move)
-	window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true })
-}
-
-function onResizeKey(e: KeyboardEvent) {
-	if (e.key === 'ArrowLeft') resizeExplorer(explorerWidth.value - 16)
-	else if (e.key === 'ArrowRight') resizeExplorer(explorerWidth.value + 16)
-	else return
-	e.preventDefault()
-}
-
-const workspace = ref<HTMLElement>()
-const gutter = ref(0)
-let gutterObserver: ResizeObserver | undefined
-onMounted(() => {
-	gutterObserver = new ResizeObserver(() => {
-		const el = workspace.value
-		gutter.value = el ? el.offsetWidth - el.clientWidth : 0
-	})
-	watch(workspace, (el, old) => {
-		if (old) gutterObserver?.unobserve(old)
-		if (el) gutterObserver?.observe(el)
-	}, { immediate: true })
-})
-onBeforeUnmount(() => gutterObserver?.disconnect())
-
 const detailOpen = computed({
 	get: () => !wide.value && !!selectedId.value && !checkMode.value && inspectorOpen.value,
 	set: (v) => { inspectorOpen.value = v },
 })
 
 function onChanged(detail: FileDetail) {
-	const item = files.value.find(f => f.id === detail.id)
-	if (!item) return
-	item.name = detail.name
-	item.revision = detail.revision
-	item.folderId = detail.folderId
-	item.tags = detail.tags
-	item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
-	item.thumbnailUrl = detail.thumbnailUrl
-	item.width = detail.width
-	item.height = detail.height
-	item.takenAt = detail.takenAt
-	reconcile(detail.id)
+	list.patch(detail)
 }
 
 function onMoved(detail: FileDetail) {
@@ -1067,8 +708,7 @@ function onMoved(detail: FileDetail) {
 }
 
 function onDeleted(file: FileDetail, trashed: boolean) {
-	if (files.value.some(f => f.id === file.id) && total.value) total.value--
-	files.value = files.value.filter(f => f.id !== file.id)
+	list.remove(file.id)
 	selection.clear()
 	refreshFolders().catch(() => {})
 	toast.add({
@@ -1082,7 +722,7 @@ function onDeleted(file: FileDetail, trashed: boolean) {
 
 async function restore(id: string) {
 	try {
-		await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+		await Api.restoreTrashItem({ path: { id } })
 		toast.add({ title: t('trash.restored'), description: t('trash.restoredHelp'), color: 'success', icon: 'i-lucide-check' })
 		await load()
 	}
@@ -1091,128 +731,16 @@ async function restore(id: string) {
 	}
 }
 
-const previewId = computed(() => typeof route.query.preview === 'string' ? route.query.preview : null)
-const previewItems = computed(() => {
-	const id = previewId.value
-	return id && multi.value && selection.has(id) ? files.value.filter(f => selection.has(f.id)) : files.value
-})
-function openPreview(id: string) {
-	patchQuery({ preview: id })
-}
-function closePreview() {
-	const id = previewId.value
-	if (id && !multi.value) selection.only(id)
-	patchQuery({ preview: undefined })
-}
-function previewDetails(id: string) {
-	selection.only(id)
-	inspectorOpen.value = true
-	patchQuery({ preview: undefined })
-}
-
-let spaceDown = false
-let lastClick: { id: string, at: number } | null = null
-function onItemClick(e: MouseEvent, f: FileItem) {
-	if (spaceDown || e.detail > 1) return
-	checkMode.value = false
-	if (!e.shiftKey && !e.ctrlKey && !e.metaKey) inspectorOpen.value = true
-	lastClick = { id: f.id, at: e.timeStamp }
-	selection.click(e, f.id)
-}
-function onDoubleClick(e: MouseEvent) {
-	if (lastClick && e.timeStamp - lastClick.at < 800 && !e.shiftKey && !e.ctrlKey && !e.metaKey) openPreview(lastClick.id)
-	lastClick = null
-}
-
-const checkShift = ref(false)
-function onCheck(id: string) {
-	checkMode.value = true
-	if (checkShift.value) selection.range(id, true)
-	else selection.toggle(id)
-	checkShift.value = false
-}
-
-function neighbour(from: HTMLElement, key: string) {
-	const items = [...(workspace.value?.querySelectorAll<HTMLElement>('[data-file-id]') ?? [])]
-	const i = items.indexOf(from)
-	if (i < 0) return null
-	if (view.value === 'list' || key === 'ArrowLeft' || key === 'ArrowRight') {
-		return items[i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1)] ?? null
-	}
-	const box = from.getBoundingClientRect()
-	const down = key === 'ArrowDown'
-	const rows = items.filter((el) => {
-		const top = el.getBoundingClientRect().top
-		return down ? top > box.top + 4 : top < box.top - 4
-	})
-	if (!rows.length) return null
-	const rowTop = rows.map(el => el.getBoundingClientRect().top).reduce((a, b) => down ? Math.min(a, b) : Math.max(a, b))
-	const centre = box.left + box.width / 2
-	return rows
-		.filter(el => Math.abs(el.getBoundingClientRect().top - rowTop) < 4)
-		.reduce((best, el) => {
-			const d = (r: DOMRect) => Math.abs(r.left + r.width / 2 - centre)
-			return d(el.getBoundingClientRect()) < d(best.getBoundingClientRect()) ? el : best
-		})
-}
-
 const bulkTrashOpen = ref(false)
-
-function onKeydown(e: KeyboardEvent) {
-	const target = e.target as HTMLElement | null
-	if (!target || e.defaultPrevented || previewId.value) return
-	if (target !== document.body && !workspace.value?.contains(target)) return
-	if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
-	const mod = e.ctrlKey || e.metaKey
-	if (mod && e.key.toLowerCase() === 'a') {
-		selection.selectAll()
-	}
-	else if (e.key === 'Escape' && selection.size.value) {
-		selection.clear()
-	}
-	else if (e.key === 'Delete' && selection.size.value) {
-		bulkTrashOpen.value = true
-	}
-	else {
-		const item = target.closest<HTMLElement>('[data-file-id]')
-		const id = item?.dataset.fileId
-		if (!item || !id) return
-		if (e.key === 'Enter') {
-			openPreview(id)
-		}
-		else if (e.key === ' ') {
-			spaceDown = true
-			if (e.shiftKey) selection.range(id, true)
-			else selection.toggle(id)
-		}
-		else if (e.key.startsWith('Arrow')) {
-			const next = neighbour(item, e.key)
-			const nextId = next?.dataset.fileId
-			if (!next || !nextId) return
-			next.focus()
-			next.scrollIntoView({ block: 'nearest' })
-			if (e.shiftKey) selection.range(nextId, mod)
-			else if (!mod) {
-				selection.only(nextId)
-				inspectorOpen.value = true
-			}
-		}
-		else {
-			return
-		}
-	}
-	e.preventDefault()
-}
-function onKeyup(e: KeyboardEvent) {
-	if (e.key === ' ') setTimeout(() => { spaceDown = false })
-}
-onMounted(() => {
-	window.addEventListener('keydown', onKeydown)
-	window.addEventListener('keyup', onKeyup)
-})
-onBeforeUnmount(() => {
-	window.removeEventListener('keydown', onKeydown)
-	window.removeEventListener('keyup', onKeyup)
+const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
+	workspace,
+	view,
+	selection,
+	checkMode,
+	inspectorOpen,
+	previewOpen: () => !!previewId.value,
+	openPreview,
+	confirmTrash: () => { bulkTrashOpen.value = true },
 })
 
 function dragFiles(e: DragEvent, f: FileItem) {
@@ -1252,7 +780,7 @@ async function submitName(name: string) {
 			toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			await api(`/api/v1/folders/${dialog.folder.id}`, { method: 'PATCH', body: { name, revision: dialog.folder.revision } })
+			await Api.renameFolder({ path: { id: dialog.folder.id }, body: { name, revision: dialog.folder.revision } })
 			toast.add({ title: t('folders.renamed'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		nameDialog.value = null
@@ -1295,12 +823,12 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 }
 
 async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destination: string | null) {
-	const detail = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
-	onMoved(detail)
+	const { data: detail } = await Api.moveFile({ path: { id: file.id }, body: { folderId: destination, revision: file.revision } })
+	onMoved(detail as FileDetail)
 }
 
 async function moveFilesTo(ids: string[], destination: string | null) {
-	const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids, folderId: destination } })
+	const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } })
 	bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
 	await afterBulk()
 }
@@ -1331,7 +859,7 @@ async function moveTo(destination: string | null) {
 			return
 		}
 		if (target.kind === 'folder') {
-			await api(`/api/v1/folders/${target.folder.id}/move`, { method: 'POST', body: { folderId: destination, revision: target.folder.revision } })
+			await Api.moveFolder({ path: { id: target.folder.id }, body: { folderId: destination, revision: target.folder.revision } })
 			await refreshFolders()
 		}
 		else {
@@ -1349,7 +877,7 @@ async function moveTo(destination: string | null) {
 	}
 }
 
-const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: info } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 const trashingFolder = ref<Folder | null>(null)
 const trashFolderOpen = computed({
 	get: () => !!trashingFolder.value,
@@ -1362,7 +890,7 @@ async function trashFolder() {
 	const trashed = (info.value?.trashRetentionDays ?? 0) > 0
 	try {
 		const inside = !!folderId.value && subtree(folder.id).has(folderId.value)
-		await api(`/api/v1/folders/${folder.id}`, { method: 'DELETE' })
+		await Api.trashFolder({ path: { id: folder.id } })
 		trashingFolder.value = null
 		await refreshFolders()
 		if (inside) await router.push({ path: '/', query: folder.parentId ? { folder: folder.parentId } : {} })
@@ -1382,7 +910,7 @@ async function trashFolder() {
 
 async function restoreFolder(id: string) {
 	try {
-		await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+		await Api.restoreTrashItem({ path: { id } })
 		await Promise.all([load(), refreshFolders()])
 	}
 	catch (e) {
@@ -1417,14 +945,14 @@ function onFolderDrop(e: DragEvent, id: string | null) {
 
 async function afterBulk() {
 	await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
-	await pruneSelection()
+	await selected.prune()
 }
 
 const bulkBusy = ref(false)
 async function runBulk(body: Record<string, unknown>) {
 	bulkBusy.value = true
 	try {
-		return await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { ids: [...selection.ids.value], ...body } })
+		return (await Api.bulkFiles({ body: { ids: [...selection.ids.value], ...body } })).data
 	}
 	catch (e) {
 		toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -1526,7 +1054,7 @@ async function bulkTrash() {
 
 async function undoTrash(ids: string[]) {
 	try {
-		const result = await api<BulkResult>('/api/v1/trash/bulk', { method: 'POST', body: { action: 'restore', ids } })
+		const { data: result } = await Api.bulkTrash({ body: { action: 'restore', ids } })
 		bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
 		await afterBulk()
 	}
@@ -1538,13 +1066,13 @@ async function undoTrash(ids: string[]) {
 const manualWorkflows = ref<WorkflowItem[] | null>(null)
 watch(() => selection.size.value > 0, async (any) => {
 	if (!any || manualWorkflows.value) return
-	manualWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows').catch(() => ({ items: [] }))).items
+	manualWorkflows.value = (await Api.listWorkflows().then(r => r.data, () => ({ items: [] }))).items
 		.filter(w => w.enabled && w.triggerType?.startsWith('avenvail.core.manual@'))
 })
 
 async function runWorkflow(workflow: WorkflowItem) {
 	try {
-		const result = await api<{ runs: { fileId: string, runId: string }[], skipped: string[] }>(`/api/v1/workflows/${workflow.id}/runs`, { method: 'POST', body: { fileIds: [...selection.ids.value] } })
+		const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: [...selection.ids.value] } })
 		automation.markRunning(result.runs.map(r => r.fileId))
 		toast.add({
 			title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
