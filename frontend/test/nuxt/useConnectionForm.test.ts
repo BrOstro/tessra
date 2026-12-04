@@ -131,7 +131,7 @@ describe('useConnectionForm', () => {
 				required: ['host', 'from'],
 			},
 			presets: [{ ...preset, id: 'key' }, { ...preset, id: 'login', required: ['user', 'password'] }],
-		} as Partial<ConnectionType>)]
+		} as unknown as Partial<ConnectionType>)]
 		const pick = (id: string) => form.pick(store.services.value.find(s => s.key === `smtp:${id}`)!)
 
 		pick('key')
