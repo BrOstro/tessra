@@ -21,6 +21,8 @@ public sealed partial class AiWorkflowTests
 
     private int? _ocrStatus;
 
+    private bool _ocrWords = true;
+
     private async Task<Receiver> OcrWorkerAsync()
     {
         if (_ocr is not null)
@@ -59,7 +61,7 @@ public sealed partial class AiWorkflowTests
                     return;
                 case "/v1/ocr":
                     var words = _ocrText.Split('\n').SelectMany((line, i) => line.Split(' ').Select(w => new { text = w, confidence = 0.95, left = 10, top = 10 + i * 20, width = 40, height = 12, block = 0, line = i }));
-                    await ctx.Response.WriteAsJsonAsync(new { text = _ocrText, confidence = _ocrText.Length == 0 ? (double?)null : 0.93, words = _ocrText.Length == 0 ? [] : words.ToArray(), width = 1, height = 1, scale = 2, durationMs = 42 });
+                    await ctx.Response.WriteAsJsonAsync(new { text = _ocrText, confidence = _ocrText.Length == 0 ? (double?)null : 0.93, words = _ocrText.Length == 0 || !_ocrWords ? [] : words.ToArray(), width = 1, height = 1, scale = 2, durationMs = 42 });
                     return;
                 default:
                     ctx.Response.StatusCode = 404;
@@ -235,6 +237,15 @@ public sealed partial class AiWorkflowTests
         Assert.NotEmpty(request.Body);
         Assert.EndsWith(":ai", request.Headers["Idempotency-Key"]);
         Assert.Equal(run.GetProperty("run").GetProperty("id").GetString(), request.Headers["Avenvail-Run"]);
+    }
+
+    [Fact]
+    public async Task Engines_that_return_only_text_count_the_words_in_it()
+    {
+        _ocrWords = false;
+        var run = await OcrRunAsync(await OcrConnectionAsync());
+        Assert.Equal(6, Outputs(run).GetProperty("ocr").GetProperty("wordCount").GetInt32());
+        Assert.Empty(Outputs(run).GetProperty("words").EnumerateArray());
     }
 
     [Fact]
