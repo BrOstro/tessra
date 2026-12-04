@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f workers/ocr/Dockerfile .
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
@@ -13,7 +13,7 @@ ARG VERSION=0.0.0-dev
 RUN dotnet publish workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj -c Release -o /app --no-restore \
     -r "$(cat /rid)" --self-contained false -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 # Tesseract language codes, separated by spaces, such as "eng deu chi_sim".
 ARG OCR_LANGUAGES="eng"
 RUN apt-get update \

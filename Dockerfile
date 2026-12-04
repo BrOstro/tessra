@@ -12,7 +12,7 @@ COPY frontend/ ./
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
@@ -37,7 +37,7 @@ RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app -
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
