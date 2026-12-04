@@ -153,6 +153,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             Height = info.Height,
         }, ct);
         var text = result.Text.Trim();
+        var wordCount = result.Words.Count > 0 ? result.Words.Count : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         var details = new JsonObject
         {
             ["languages"] = new JsonArray([.. result.Languages.Select(l => JsonValue.Create(l))]),
@@ -160,7 +161,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             ["width"] = result.Width,
             ["height"] = result.Height,
             ["durationMs"] = (long)result.Duration.TotalMilliseconds,
-            ["wordCount"] = result.Words.Count,
+            ["wordCount"] = wordCount,
             ["wordsTruncated"] = result.Words.Count > ExtractTextNode.MaxWords,
         };
         var words = new JsonArray([.. result.Words.Take(ExtractTextNode.MaxWords).Select(w => (JsonNode)new JsonObject
@@ -187,7 +188,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             });
         }
         var attachment = await step.Content.CreateAttachmentAsync(ExtractTextNode.AttachmentName, AttachmentKind.Text, text, ct);
-        step.Log($"Read {result.Words.Count} words in {result.Duration.TotalSeconds:0.#} s.");
+        step.Log($"Read {wordCount} words in {result.Duration.TotalSeconds:0.#} s.");
         return NodeResult.Next(new JsonObject
         {
             ["text"] = System.Text.Json.JsonSerializer.SerializeToNode(attachment, WorkflowJson.Options),
