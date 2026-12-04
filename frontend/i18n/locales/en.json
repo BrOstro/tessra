@@ -1481,7 +1481,7 @@
     "send": {
       "action": "Send to workflow",
       "loading": "Loading workflows",
-      "none": "No workflows run manually",
+      "none": "No active workflows",
       "create": "New workflow"
     },
     "started": "Started {name} on {n} file | Started {name} on {n} files",

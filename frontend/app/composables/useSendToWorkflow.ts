@@ -1,9 +1,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
-const MANUAL_TRIGGER = 'avenvail.core.manual@'
-
-/** Enabled workflows with a Run manually trigger, and starting them on files. */
+/** Active workflows that chosen files can be sent to, and starting them. */
 export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	const toast = useToast()
 	const { t } = useI18n()
@@ -13,9 +11,9 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	let loading: Promise<void> | null = null
 
 	function load() {
-		loading ??= Api.listWorkflows()
+		loading ??= Api.listWorkflows({ query: { runsOnFiles: true } })
 			.then(
-				(r) => { workflows.value = r.data.items.filter(w => w.enabled && w.triggerType?.startsWith(MANUAL_TRIGGER)) },
+				(r) => { workflows.value = r.data.items },
 				() => { workflows.value ??= [] },
 			)
 			.finally(() => { loading = null })
