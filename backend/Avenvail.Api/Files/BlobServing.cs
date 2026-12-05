@@ -19,9 +19,9 @@ public static class BlobServing
     public static Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct) =>
         ServeAsync(ctx, storage, file.Blob!, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct);
 
-    /// <summary>Serves a file's thumbnail, or the original when it has none and is an image. Returns false when there is nothing to show.</summary>
+    /// <summary>Serves a file's thumbnail, or the original when it has none, is an image and <paramref name="allowOriginal"/> is set. Returns false when there is nothing to show.</summary>
     /// <param name="file">Loaded with its blob and derivatives (with their blobs).</param>
-    public static async Task<bool> ServeThumbnailAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
+    public static async Task<bool> ServeThumbnailAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct, bool allowOriginal = true)
     {
         if (file.Derivatives.FirstOrDefault(d => d.Kind == DerivativeKinds.Thumbnail) is { } thumbnail)
         {
@@ -29,7 +29,7 @@ public static class BlobServing
             await ServeAsync(ctx, storage, thumbnail.Blob, thumbnail.ContentType, name, file.Id, isPublic, publicUntil, logger, ct);
             return true;
         }
-        if (ContentTypes.IsImage(file.MimeType))
+        if (allowOriginal && ContentTypes.IsImage(file.MimeType))
         {
             await ServeAsync(ctx, storage, file, isPublic, publicUntil, logger, ct);
             return true;

@@ -9,13 +9,17 @@
 			</UButton>
 		</div>
 		<SharingShareDialog v-model:open="shareOpen" :file="file" @created="emit('created', $event)" />
+		<SharingShareDialog v-model:open="editOpen" :file="file" :share="editing" @saved="saved" />
 		<p v-if="visibleShares.length === 0" class="text-sm text-muted">
 			{{ t('fileDetail.noLinks') }}
 		</p>
 		<ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
 			<li v-for="s in visibleShares" :key="s.id" class="p-2 flex items-center gap-2">
 				<div class="min-w-0 flex-1">
-					<code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
+					<div class="flex items-center gap-1.5 min-w-0">
+						<UIcon v-if="s.hasPassword" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" :aria-label="t('sharing.passwordProtected')" />
+						<code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
+					</div>
 					<p class="text-meta text-muted mt-0.5 tabular-nums">
 						<template v-if="s.revokedAt">
 							{{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
@@ -26,8 +30,10 @@
 						<template v-else>
 							{{ t('fileDetail.expiry.never') }}
 						</template>
+						· {{ shareActivity(s) }}
 					</p>
 				</div>
+				<UButton v-if="!s.revokedAt" icon="i-lucide-settings-2" size="xs" color="neutral" variant="ghost" :aria-label="t('sharing.settingsTitle')" @click="editing = s" />
 				<template v-if="s.active">
 					<UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
 					<UButton icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
@@ -68,6 +74,19 @@ const visibleShares = computed(() => showRevoked.value ? shares.value : shares.v
 watch(() => props.file.id, () => { showRevoked.value = false })
 
 const shareOpen = ref(false)
+const shareActivity = useShareActivity()
+
+const editing = ref<Share | null>(null)
+const editOpen = computed({
+	get: () => !!editing.value,
+	set: (v) => { if (!v) editing.value = null },
+})
+
+function saved(updated: Share) {
+	const share = props.file.shares?.find(s => s.id === updated.id)
+	if (share) Object.assign(share, updated)
+	emit('changed')
+}
 
 const revoking = ref<Share | null>(null)
 const revokeOpen = computed({

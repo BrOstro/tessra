@@ -6,7 +6,7 @@ import * as Api from '~/api/generated'
 const revokeShare = vi.mocked(Api.revokeShare) as unknown as ReturnType<typeof vi.fn<() => Promise<unknown>>>
 
 function share(id: string, patch: Partial<Share> = {}): Share {
-	return { id, url: `https://example.test/s/${id}`, active: true, revokedAt: null, expiresAt: null, ...patch } as Share
+	return { id, url: `https://example.test/s/${id}`, active: true, revokedAt: null, expiresAt: null, hasPassword: false, maxDownloads: null, views: 0, downloads: 0, ...patch } as Share
 }
 
 function fileWith(shares: Share[]): FileDetail {
@@ -73,5 +73,14 @@ describe('FilesFileShares', () => {
 
 		expect(link.active).toBe(true)
 		expect(wrapper.emitted('changed')).toBeUndefined()
+	})
+})
+
+describe('FilesFileShares protection', () => {
+	it('marks password links and shows their activity', async () => {
+		await mount(fileWith([share('p1', { hasPassword: true, views: 12, downloads: 3, maxDownloads: 5 })]))
+		const row = document.body.querySelector('[data-testid="share-list"] li')!
+		expect(row.querySelector('[aria-label="Password protected"]')).not.toBeNull()
+		expect(row.textContent).toContain('12 views · 3 of 5 downloads')
 	})
 })
