@@ -26,6 +26,12 @@ const exact = [
 	'above\n\n---\n\nbelow',
 	'- [Open it](https://files.example.com/{{ subject.id }})',
 	'Open https://files.example.com/{{ subject.id }} now',
+	'  {{ subject.name }}\t{{ subject.size }}  \n\n {{ subject.id }}',
+	' and  and {{ subject.name }}',
+	'one \nthree',
+	'x {{ subject.name }} y\n\nline {{ subject.size }}\n\n',
+	'\n\nline\n\n',
+	'a\n\n\n\nb',
 ]
 
 test('everyday Markdown templates come back unchanged', () => {

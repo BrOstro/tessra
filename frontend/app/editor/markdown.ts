@@ -34,7 +34,8 @@ const relaxed: Unsafe[] = [
 ]
 
 const inPhrasing = (p: Unsafe) => p.inConstruct === 'phrasing' || (Array.isArray(p.inConstruct) && p.inConstruct.includes('phrasing'))
-const loose = (p: Unsafe) => (p.character === '*' || p.character === '[') && (p.atBreak ? p.character === '[' && !p.after : inPhrasing(p))
+const loose = (p: Unsafe) => ((p.character === '*' || p.character === '[') && (p.atBreak ? p.character === '[' && !p.after : inPhrasing(p)))
+	|| ((p.character === ' ' || p.character === '\t') && p.inConstruct === 'phrasing')
 
 const tunedOptions: Options = {
 	...baseOptions,
@@ -63,18 +64,40 @@ function parse(text: string): Root {
 	return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
 }
 
+/** A tree for comparing two writings: positions dropped, line breaks as text, and spaces at line edges ignored. */
 function shape(node: unknown): unknown {
-	if (Array.isArray(node)) return node.map(shape)
+	if (Array.isArray(node)) {
+		const merged: unknown[] = []
+		for (const child of node) {
+			const c = child as { type?: string, value?: string }
+			const text = c?.type === 'break' ? '\n' : c?.type === 'text' ? c.value ?? '' : null
+			const last = merged.at(-1) as { type?: string, value: string } | undefined
+			if (text !== null && last?.type === 'text') last.value += text
+			else merged.push(text !== null ? { type: 'text', value: text } : shape(child))
+		}
+		return merged
+			.map(c => (c as { type?: string }).type === 'text' ? { type: 'text', value: (c as { value: string }).value.replace(/^[ \t]+|[ \t]+$/gm, '') } : c)
+			.filter(c => (c as { type?: string, value?: string }).type !== 'text' || (c as { value: string }).value)
+	}
 	if (!node || typeof node !== 'object') return node
 	return Object.fromEntries(Object.entries(node).filter(([k]) => k !== 'position').map(([k, v]) => [k, shape(v)]))
 }
 
-/** Writes with fewer escapes than the library's defaults, and falls back to its output if the parser reads them differently. */
-function write(tree: Root) {
-	const strict = toMarkdown(tree, baseOptions).replace(/\n$/, '')
-	const tuned = toMarkdown(tree, tunedOptions).replace(/\n$/, '')
-	if (tuned === strict) return tuned
-	return JSON.stringify(shape(parse(tuned))) === JSON.stringify(shape(parse(strict))) ? tuned : strict
+/**
+ * Writes each block with fewer escapes than the library's defaults and with spaces at line edges kept as typed, and
+ * falls back to the library's own output where the parser would read the two differently.
+ */
+function write(blocks: RootContent[]) {
+	return blocks.map((node) => {
+		const tree: Root = { type: 'root', children: [node] }
+		let breaks = 0
+		if (node.type === 'paragraph') while (node.children.at(-1 - breaks)?.type === 'break') breaks++
+		const end = (out: string) => out.replace(/\n+$/, '') + '\n'.repeat(breaks)
+		const strict = end(toMarkdown(tree, baseOptions))
+		const tuned = end(toMarkdown(tree, tunedOptions))
+		if (tuned === strict) return tuned
+		return JSON.stringify(shape(parse(tuned))) === JSON.stringify(shape(parse(strict))) ? tuned : strict
+	}).join('\n\n')
 }
 
 function placeholderKey(text: string) {
@@ -96,6 +119,7 @@ interface Source {
 	restore: (value: string) => string
 	pattern: RegExp
 	expressions: string[]
+	source: string
 }
 
 function read(text: string, tokens: boolean): Source {
@@ -108,12 +132,12 @@ function read(text: string, tokens: boolean): Source {
 	}).join('')
 	const pattern = new RegExp(`${key}(\\d+)Q`, 'g')
 	const restore = (value: string) => value.replace(pattern, (_, i: string) => expressions[Number(i)] ?? '')
-	return { tree: parse(source), restore, pattern, expressions }
+	return { tree: parse(source), restore, pattern, expressions, source }
 }
 
 /** Markdown template text as an editor document, with placeholders as merge fields wherever they appear. */
 export function markdownToDoc(text: string, tokens = true): DocNode {
-	const { tree, restore, pattern, expressions } = read(text, tokens)
+	const { tree, restore, pattern, expressions, source } = read(text, tokens)
 
 	function leaf(value: string, marks: Mark[]): DocNode[] {
 		const out: DocNode[] = []
@@ -167,7 +191,41 @@ export function markdownToDoc(text: string, tokens = true): DocNode {
 		}
 	}
 
-	const content = tree.children.map(block)
+	/** Puts back the spaces Markdown drops at the edges of a top-level paragraph's lines, so opening and saving keeps them. */
+	function keepEdges(node: RootContent, doc: DocNode): DocNode {
+		if (node.type !== 'paragraph' || !node.position || !doc.content) return doc
+		const { start, end } = node.position
+		const lines = source.split('\n').slice(start.line - 1, end.line)
+		if (doc.content.filter(n => n.type === 'hardBreak').length !== lines.length - 1) return doc
+		const lead = lines.map(line => /^[ \t]*/.exec(line)![0])
+		const trail = lines.map(line => /[ \t]*$/.exec(line)![0])
+		const out: DocNode[] = []
+		const space = (text: string) => text && out.push({ type: 'text', text })
+		let line = 0
+		space(lead[0]!)
+		for (const n of doc.content) {
+			if (n.type === 'hardBreak') {
+				space(trail[line]!)
+				out.push(n)
+				space(lead[++line]!)
+			}
+			else out.push(n)
+		}
+		space(trail[line]!)
+		const next = tree.children[tree.children.indexOf(node) + 1]
+		if (!next) for (const _ of source.slice(node.position.end.offset ?? source.length).matchAll(/\n/g)) out.push({ type: 'hardBreak' })
+		return { ...doc, content: out }
+	}
+
+	/** Blank paragraphs the visual editor writes as extra blank lines between blocks. */
+	function gap(node: RootContent, index: number): DocNode[] {
+		const prev = tree.children[index - 1]
+		if (!node.position || (prev && !prev.position)) return []
+		const blank = prev ? node.position.start.line - prev.position!.end.line - 2 : node.position.start.line - 1
+		return Array.from({ length: Math.max(0, Math.floor(blank / 2)) }, () => ({ type: 'paragraph' }))
+	}
+
+	const content = tree.children.flatMap((node, i) => [...gap(node, i), keepEdges(node, block(node))])
 	return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -288,7 +346,7 @@ export function docToMarkdown(doc: DocNode) {
 		}
 	}
 
-	const out = write({ type: 'root', children: content.map(block) })
+	const out = write(content.map(block))
 	return out.replace(new RegExp(`${key}(\\d+)Q`, 'g'), (_, i: string) => expressions[Number(i)] ?? '')
 }
 
