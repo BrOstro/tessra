@@ -224,6 +224,7 @@
     "workflows": "Workflows",
     "connections": "Connections",
     "quarantine": "Quarantine",
+    "quarantineWaiting": "Quarantine, {count} waiting",
     "trash": "Trash",
     "settings": "Settings",
     "sharex": "ShareX",

@@ -61,7 +61,7 @@ function close() {
 }
 
 function link(destination: NavDestination, label: string, icon: string, to: string): NavigationMenuItem {
-	return { label, icon, to, active: current.value === destination, onSelect: close }
+	return { label, 'aria-label': label, icon, to, active: current.value === destination, onSelect: close }
 }
 
 const mainItems = computed<NavigationMenuItem[][]>(() => [
@@ -82,6 +82,7 @@ const mainItems = computed<NavigationMenuItem[][]>(() => [
 		link('connections', t('nav.connections'), 'i-lucide-plug', '/automations/connections'),
 		{
 			...link('quarantine', t('nav.quarantine'), 'i-lucide-shield-alert', '/automations/quarantine'),
+			'aria-label': quarantine.count.value ? t('nav.quarantineWaiting', { count: quarantine.count.value }) : t('nav.quarantine'),
 			badge: quarantine.count.value ? { label: String(quarantine.count.value), color: 'warning' as const, variant: 'subtle' as const } : undefined,
 		},
 	],
@@ -90,6 +91,6 @@ const mainItems = computed<NavigationMenuItem[][]>(() => [
 const bottomItems = computed<NavigationMenuItem[]>(() => [
 	link('settings', t('nav.settings'), 'i-lucide-settings', '/settings'),
 	...(designSystem ? [link('designSystem', t('nav.designSystem'), 'i-lucide-palette', '/design-system')] : []),
-	{ label: t('nav.docs'), icon: 'i-lucide-book-open', to: docs(), target: '_blank' },
+	{ label: t('nav.docs'), 'aria-label': t('nav.docs'), icon: 'i-lucide-book-open', to: docs(), target: '_blank' },
 ])
 </script>
