@@ -34,10 +34,8 @@
 					</p>
 				</div>
 				<UButton v-if="!s.revokedAt" icon="i-lucide-settings-2" size="xs" color="neutral" variant="ghost" :aria-label="t('sharing.settingsTitle')" @click="editing = s" />
-				<template v-if="s.active">
-					<UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
-					<UButton icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
-				</template>
+				<UButton v-if="s.active" icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
+				<UButton v-if="!s.revokedAt" icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
 			</li>
 		</ul>
 		<UButton
