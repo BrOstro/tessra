@@ -23,8 +23,6 @@ export interface UploadLinkForm {
 	fileTypes: string[]
 }
 
-export const customExpiry = -1
-
 export function uploadLinkForm(): UploadLinkForm {
 	return {
 		title: '', message: '', folderId: null, expiryHours: 24 * 7, expiresAt: '',
@@ -36,19 +34,11 @@ export type UploadLinkFormError = 'titleRequired' | 'expiryInvalid' | 'filesInva
 
 export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): UploadLinkFormError | null {
 	if (!form.title.trim()) return 'titleRequired'
-	if (form.expiryHours === customExpiry) {
-		const at = instantFromLocalInput(form.expiresAt, timeZone)
-		if (!at || Date.parse(at) <= now) return 'expiryInvalid'
-	}
+	if (expiryInvalid(form.expiryHours, form.expiresAt, now, timeZone)) return 'expiryInvalid'
 	if (form.limitFiles && (!form.maxFiles || form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
 	if (form.limitSize && (!form.maxSizeMiB || form.maxSizeMiB <= 0)) return 'sizeInvalid'
 	if (form.limitTypes && !form.fileTypes.length) return 'typesRequired'
 	return null
-}
-
-function expiresAt(form: UploadLinkForm, now: number, timeZone: string): string | null {
-	if (form.expiryHours === customExpiry) return instantFromLocalInput(form.expiresAt, timeZone) ?? null
-	return form.expiryHours ? new Date(now + form.expiryHours * 3600_000).toISOString() : null
 }
 
 export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): Api.CreateUploadLinkRequest {
@@ -56,7 +46,7 @@ export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone 
 		title: form.title.trim(),
 		message: form.message.trim() || null,
 		folderId: form.folderId,
-		expiresAt: expiresAt(form, now, timeZone),
+		expiresAt: expiryInstant(form.expiryHours, form.expiresAt, now, timeZone),
 		maxFiles: form.limitFiles ? form.maxFiles : null,
 		maxFileBytes: form.limitSize && form.maxSizeMiB ? Math.round(form.maxSizeMiB * 1024 * 1024) : null,
 		fileTypes: form.limitTypes ? form.fileTypes : null,

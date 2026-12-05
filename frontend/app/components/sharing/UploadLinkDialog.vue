@@ -29,13 +29,10 @@
 						</template>
 					</USelectMenu>
 				</UFormField>
-				<UFormField :label="t('uploadRequests.expiryLabel')" name="expiry" :error="formError === 'expiryInvalid' ? t('uploadRequests.expiryInvalid') : undefined">
-					<URadioGroup v-model="expiry" :items="expiryItems" />
-					<UInput
-						v-if="form.expiryHours === customExpiry" v-model="form.expiresAt" type="datetime-local" :min="minExpiry" class="mt-2 w-64"
-						:aria-label="t('uploadRequests.expiresAtLabel')" data-testid="upload-link-expires-at"
-					/>
-				</UFormField>
+				<AppExpiryField
+					v-model:hours="form.expiryHours" v-model:at="form.expiresAt" :label="t('uploadRequests.expiryLabel')" :presets="[24, 24 * 7, 24 * 30, 0]"
+					:error="formError === 'expiryInvalid' ? t('expiry.invalid') : undefined"
+				/>
 				<UFormField name="maxFiles" :error="formError === 'filesInvalid' ? t('sharing.limitInvalid') : undefined">
 					<UCheckbox v-model="form.limitFiles" :label="t('uploadRequests.limitFiles')" />
 					<UInputNumber v-if="form.limitFiles" v-model="form.maxFiles" :min="1" :max="10000" class="mt-2 w-40" :aria-label="t('uploadRequests.maxFilesLabel')" />
@@ -91,25 +88,6 @@ const creating = ref(false)
 const error = ref<string | null>(null)
 const created = ref<UploadLink | null>(null)
 
-const expiry = computed({
-	get: () => String(form.value.expiryHours),
-	set: (v: string) => {
-		form.value.expiryHours = Number(v)
-		if (form.value.expiryHours === customExpiry && !form.value.expiresAt) {
-			form.value.expiresAt = localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString())
-		}
-	},
-})
-const expiryItems = computed(() => [
-	{ label: t('fileDetail.expiry.day'), value: '24' },
-	{ label: t('fileDetail.expiry.week'), value: String(24 * 7) },
-	{ label: t('fileDetail.expiry.month'), value: String(24 * 30) },
-	{ label: t('fileDetail.expiry.never'), value: '0' },
-	{ label: t('uploadRequests.expiryCustom'), value: String(customExpiry) },
-])
-
-const minExpiry = ref('')
-
 async function createFolder(text: string) {
 	const name = text.trim()
 	if (!name || creatingFolder.value) return
@@ -139,7 +117,6 @@ watch(open, (v) => {
 	submitted.value = false
 	error.value = null
 	created.value = null
-	minExpiry.value = localDateTimeInput(new Date().toISOString())
 	ensure()
 }, { immediate: true })
 

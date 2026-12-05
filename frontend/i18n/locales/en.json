@@ -774,6 +774,12 @@
     "copyFor": "Copy link to {name}",
     "revokeFor": "Revoke link to {name}"
   },
+  "expiry": {
+    "custom": "Until a date and time",
+    "atLabel": "Expires at",
+    "timeZone": "Time zone: {zone}",
+    "invalid": "Pick a date and time in the future."
+  },
   "uploadRequests": {
     "intro": "Links that let people without an account send you files. What they upload goes into your library, privately, and runs through your intake workflows like any other upload.",
     "new": "New request",
@@ -793,9 +799,6 @@
     "createFolder": "Create folder “{name}”",
     "createFolderError": "Could not create folder",
     "expiryLabel": "Accept uploads for",
-    "expiryCustom": "Until a date and time",
-    "expiresAtLabel": "Close the link at",
-    "expiryInvalid": "Pick a date and time in the future.",
     "limitFiles": "Limit the number of files",
     "maxFilesLabel": "Maximum files",
     "limitSize": "Limit file size",
