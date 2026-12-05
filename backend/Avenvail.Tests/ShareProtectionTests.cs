@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
+using Avenvail.Api.Storage;
 
 namespace Avenvail.Tests;
 
@@ -229,10 +230,13 @@ public sealed class ShareProtectionTests
 
         var grant = CookieFrom(await anon.GetAsync(raw), ShareAccess.DownloadCookie, out _);
         Assert.NotNull(grant);
-        foreach (var range in new string?[] { null, "bytes=0-", null })
+        foreach (var range in new string?[] { null, "bytes=0-", "bytes=-500", "bytes=4-5,8-9" })
         {
             Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, grant, range))).StatusCode);
         }
+        var staleIfRange = Get(raw, grant, "bytes=4-");
+        staleIfRange.Headers.TryAddWithoutValidation("If-Range", "\"stale\"");
+        Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(staleIfRange)).StatusCode);
         Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=4-"))).StatusCode);
         Assert.Equal(1, (await ListedAsync(owner, share.GetProperty("id").GetString()!)).GetProperty("downloads").GetInt32());
     }
@@ -329,10 +333,11 @@ public sealed class ShareProtectionTests
         await anon.SendAsync(Get(raw, method: HttpMethod.Head));
         await anon.GetAsync(raw + "?download=1");
         await anon.SendAsync(Get(raw, range: "bytes=0-3"));
+        await anon.SendAsync(Get(raw, range: "bytes=-500"));
 
         var listed = await ListedAsync(owner, shareId);
         Assert.Equal(1, listed.GetProperty("views").GetInt32());
-        Assert.Equal(2, listed.GetProperty("downloads").GetInt32());
+        Assert.Equal(3, listed.GetProperty("downloads").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, listed.GetProperty("lastAccessedAt").ValueKind);
         Assert.Null(listed.GetProperty("maxDownloads").GetInt32OrNull());
     }
@@ -355,20 +360,11 @@ public sealed class ShareProtectionTests
     }
 
     [Theory]
-    [InlineData(null, true)]
-    [InlineData("bytes=0-", true)]
-    [InlineData("bytes = 0-99", true)]
-    [InlineData("bytes=1-", false)]
-    [InlineData("bytes=-500", false)]
-    public void Downloads_count_from_the_first_byte(string? range, bool counts)
-    {
-        var ctx = new DefaultHttpContext();
-        if (range is not null)
-        {
-            ctx.Request.Headers.Range = range;
-        }
-        Assert.Equal(counts, ShareAccess.StartsAtFirstByte(ctx.Request));
-    }
+    [InlineData(null, false)]
+    [InlineData(0L, false)]
+    [InlineData(1L, true)]
+    public void Only_partial_responses_past_the_first_byte_continue_a_download(long? offset, bool continues) =>
+        Assert.Equal(continues, ShareAccess.IsContinuation(offset is { } o ? new ReadRange(o, 4) : null));
 }
 
 internal static class JsonElementExtensions

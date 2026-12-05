@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Storage;
 
 namespace Avenvail.Api.Sharing;
 
@@ -113,12 +114,8 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
     public static bool IsPagePreview(HttpRequest request) =>
         request.Headers["Sec-Fetch-Site"] == "same-origin" && request.Headers["Sec-Fetch-Dest"].ToString() is "image" or "video" or "audio";
 
-    /// <summary>A fetch that starts at the first byte: a new download rather than the rest of one.</summary>
-    public static bool StartsAtFirstByte(HttpRequest request)
-    {
-        var range = request.Headers.Range.ToString();
-        return range.Length == 0 || range.Replace(" ", "", StringComparison.Ordinal).StartsWith("bytes=0-", StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>The rest of a download: a partial response, as served, that starts past the first byte.</summary>
+    public static bool IsContinuation(ReadRange? served) => served is { Offset: > 0 };
 
     private static string Stamp(string passwordHash) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)).AsSpan(0, 8));
 

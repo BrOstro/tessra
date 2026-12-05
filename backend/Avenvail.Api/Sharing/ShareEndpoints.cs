@@ -110,18 +110,22 @@ public static class ShareEndpoints
             return ToSharePage(token);
         }
         var isGet = HttpMethods.IsGet(ctx.Request.Method);
-        Func<CancellationToken, Task<bool>>? admit = null;
+        Func<ReadRange?, CancellationToken, Task<bool>>? admit = null;
         if (share.MaxDownloads is not null)
         {
-            var resuming = !ShareAccess.StartsAtFirstByte(ctx.Request) && access.HasDownloadGrant(ctx, share);
-            if (ShareAccess.IsExhausted(share) && !resuming)
+            var hasGrant = access.HasDownloadGrant(ctx, share);
+            if (ShareAccess.IsExhausted(share) && !hasGrant)
             {
                 return LimitReachedPage(l);
             }
-            if (isGet && !resuming)
+            if (isGet)
             {
-                admit = async c =>
+                admit = async (served, c) =>
                 {
+                    if (hasGrant && ShareAccess.IsContinuation(served))
+                    {
+                        return true;
+                    }
                     if (!await ShareAccess.TryCountDownloadAsync(db, share, c))
                     {
                         return false;
@@ -130,12 +134,19 @@ public static class ShareEndpoints
                     return true;
                 };
             }
-        }
-        else if (isGet && ShareAccess.StartsAtFirstByte(ctx.Request) && !ShareAccess.IsPagePreview(ctx.Request))
-        {
-            admit = async c =>
+            else if (ShareAccess.IsExhausted(share))
             {
-                await ShareAccess.TryCountDownloadAsync(db, share, c);
+                return LimitReachedPage(l);
+            }
+        }
+        else if (isGet && !ShareAccess.IsPagePreview(ctx.Request))
+        {
+            admit = async (served, c) =>
+            {
+                if (!ShareAccess.IsContinuation(served))
+                {
+                    await ShareAccess.TryCountDownloadAsync(db, share, c);
+                }
                 return true;
             };
         }

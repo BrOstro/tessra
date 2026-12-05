@@ -18,7 +18,7 @@ public static class BlobServing
     /// <param name="publicUntil">For a public share: serve with a cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
     /// <param name="admit">Runs once the response is known to carry the content (not 304, 416 or a missing object), before anything is written. Returning false sends nothing, leaving the response for the caller.</param>
     /// <returns>False when <paramref name="admit"/> refused.</returns>
-    public static Task<bool> ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct, Func<CancellationToken, Task<bool>>? admit = null) =>
+    public static Task<bool> ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct, Func<ReadRange?, CancellationToken, Task<bool>>? admit = null) =>
         ServeAsync(ctx, storage, file.Blob!, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct, admit);
 
     /// <summary>Serves a file's thumbnail, or the original when it has none, is an image and <paramref name="allowOriginal"/> is set. Returns false when there is nothing to show.</summary>
@@ -41,7 +41,7 @@ public static class BlobServing
 
     private static async Task<bool> ServeAsync(
         HttpContext ctx, IStorageProvider storage, Blob blob, string mimeType, string fileName, Guid fileId, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct,
-        Func<CancellationToken, Task<bool>>? admit = null)
+        Func<ReadRange?, CancellationToken, Task<bool>>? admit = null)
     {
         var response = ctx.Response;
         var (contentType, inline) = ContentTypes.ServingPolicy(mimeType);
@@ -107,7 +107,7 @@ public static class BlobServing
 
         await using (stream)
         {
-            if (admit is not null && !await admit(ct))
+            if (admit is not null && !await admit(range, ct))
             {
                 headers.Clear();
                 return false;
