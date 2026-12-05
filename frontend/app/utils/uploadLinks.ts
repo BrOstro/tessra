@@ -1,3 +1,4 @@
+import { getLocalTimeZone } from '@internationalized/date'
 import type * as Api from '~/api/generated'
 import type { ShareState } from './shares'
 
@@ -11,31 +12,40 @@ export interface UploadLinkForm {
 	title: string
 	message: string
 	folderId: string | null
+	/** Hours from now; 0 never expires; {@link customExpiry} reads {@link expiresAt} instead. */
 	expiryHours: number
-	limitFiles: boolean
+	expiresAt: string
+	/** Empty means no limit, for all three restrictions. */
 	maxFiles: number | null
-	limitSize: boolean
 	maxSizeMiB: number | null
+	fileTypes: string[]
 }
 
 export function uploadLinkForm(): UploadLinkForm {
-	return { title: '', message: '', folderId: null, expiryHours: 24 * 7, limitFiles: false, maxFiles: 10, limitSize: false, maxSizeMiB: 100 }
+	return {
+		title: '', message: '', folderId: null, expiryHours: 24 * 7, expiresAt: '',
+		maxFiles: null, maxSizeMiB: null, fileTypes: [],
+	}
 }
 
-export function uploadLinkFormError(form: UploadLinkForm): 'titleRequired' | 'filesInvalid' | 'sizeInvalid' | null {
+export type UploadLinkFormError = 'titleRequired' | 'expiryInvalid' | 'filesInvalid' | 'sizeInvalid'
+
+export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): UploadLinkFormError | null {
 	if (!form.title.trim()) return 'titleRequired'
-	if (form.limitFiles && (!form.maxFiles || form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
-	if (form.limitSize && (!form.maxSizeMiB || form.maxSizeMiB <= 0)) return 'sizeInvalid'
+	if (expiryInvalid(form.expiryHours, form.expiresAt, now, timeZone)) return 'expiryInvalid'
+	if (form.maxFiles != null && (form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
+	if (form.maxSizeMiB != null && form.maxSizeMiB <= 0) return 'sizeInvalid'
 	return null
 }
 
-export function uploadLinkBody(form: UploadLinkForm, now = Date.now()): Api.CreateUploadLinkRequest {
+export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): Api.CreateUploadLinkRequest {
 	return {
 		title: form.title.trim(),
 		message: form.message.trim() || null,
 		folderId: form.folderId,
-		expiresAt: form.expiryHours ? new Date(now + form.expiryHours * 3600_000).toISOString() : null,
-		maxFiles: form.limitFiles ? form.maxFiles : null,
-		maxFileBytes: form.limitSize && form.maxSizeMiB ? Math.round(form.maxSizeMiB * 1024 * 1024) : null,
+		expiresAt: expiryInstant(form.expiryHours, form.expiresAt, now, timeZone),
+		maxFiles: form.maxFiles,
+		maxFileBytes: form.maxSizeMiB ? Math.round(form.maxSizeMiB * 1024 * 1024) : null,
+		fileTypes: form.fileTypes.length ? form.fileTypes : null,
 	}
 }
