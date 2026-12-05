@@ -17618,6 +17618,7 @@
           "maxFiles",
           "maxFileBytes",
           "files",
+          "arriving",
           "bytes",
           "lastUsedAt",
           "active"
@@ -17681,6 +17682,12 @@
           },
           "files": {
             "type": "integer",
+            "description": "Files received.",
+            "format": "int32"
+          },
+          "arriving": {
+            "type": "integer",
+            "description": "Files still being uploaded. They count against MaxFiles.",
             "format": "int32"
           },
           "bytes": {

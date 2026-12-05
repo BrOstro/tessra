@@ -17,6 +17,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<Share> Shares => Set<Share>();
     public DbSet<UploadLink> UploadLinks => Set<UploadLink>();
+    public DbSet<UploadLinkReceipt> UploadLinkReceipts => Set<UploadLinkReceipt>();
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<FileTag> FileTags => Set<FileTag>();
@@ -153,6 +154,13 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             u.HasIndex(x => x.OwnerId);
             u.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             u.HasOne<Folder>().WithMany().HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<UploadLinkReceipt>(r =>
+        {
+            r.HasIndex(x => new { x.UploadLinkId, x.CompletedAt });
+            r.HasIndex(x => new { x.CompletedAt, x.CreatedAt });
+            r.HasOne<UploadLink>().WithMany().HasForeignKey(x => x.UploadLinkId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<Folder>(f =>

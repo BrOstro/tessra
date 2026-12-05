@@ -249,7 +249,7 @@ app.UseMiddleware<LegacyLinkMiddleware>(true);
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
-app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/s") || ctx.Request.Path.StartsWithSegments("/d"),
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/s") || ctx.Request.Path.StartsWithSegments("/d") || ctx.Request.Path.StartsWithSegments("/u"),
     share => share.UseRequestLocalization(SharePageStrings.Options()));
 
 app.MapAvenvailApiReference();
@@ -291,6 +291,7 @@ app.MapLiveEndpoints();
 app.MapFallback("/api/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
 app.MapFallback("/s/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
 app.MapFallback("/d/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
+app.MapFallback("/u/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
 app.MapFallback("/health/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
 app.MapFallbackToFile("index.html").WithMetadata(new SpaFallback());
 

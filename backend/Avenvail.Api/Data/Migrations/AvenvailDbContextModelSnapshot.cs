@@ -725,9 +725,6 @@ namespace Avenvail.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<long>("ByteCount")
-                        .HasColumnType("INTEGER");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -738,9 +735,6 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid?>("FolderId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("MaxFileBytes")
@@ -780,6 +774,39 @@ namespace Avenvail.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("UploadLinks");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.UploadLinkReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UploadLinkId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompletedAt", "CreatedAt");
+
+                    b.HasIndex("UploadLinkId", "CompletedAt");
+
+                    b.ToTable("UploadLinkReceipts");
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.UploadSession", b =>
@@ -2232,6 +2259,15 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Data.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.UploadLinkReceipt", b =>
+                {
+                    b.HasOne("Avenvail.Api.Data.UploadLink", null)
+                        .WithMany()
+                        .HasForeignKey("UploadLinkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

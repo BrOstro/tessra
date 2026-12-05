@@ -38,9 +38,13 @@ public static class UploadLinkEndpoints
 
     private const long MultipartOverhead = 64 * 1024;
 
+    /// <param name="Files">Files received.</param>
+    /// <param name="Arriving">Files still being uploaded. They count against <paramref name="MaxFiles"/>.</param>
     public sealed record UploadLinkItem(
         Guid Id, string Url, string Title, string? Message, Guid? FolderId, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt,
-        int? MaxFiles, long? MaxFileBytes, int Files, long Bytes, DateTime? LastUsedAt, bool Active);
+        int? MaxFiles, long? MaxFileBytes, int Files, int Arriving, long Bytes, DateTime? LastUsedAt, bool Active);
+
+    private sealed record Received(int Files, long Bytes, DateTime? LastUsedAt);
 
     public sealed record UploadLinkPage(IReadOnlyList<UploadLinkItem> Items, string? NextCursor);
 
@@ -68,9 +72,13 @@ public static class UploadLinkEndpoints
 
     private static IDataProtector Protector(IDataProtectionProvider provider) => provider.CreateProtector(TokenPurpose);
 
-    private static UploadLinkItem Item(UploadLink link, IDataProtector protector, AvenvailOptions options) => new(
-        link.Id, options.Url($"/u/{protector.Unprotect(link.ProtectedToken)}"), link.Title, link.Message, link.FolderId, link.CreatedAt, link.ExpiresAt, link.RevokedAt,
-        link.MaxFiles, link.MaxFileBytes, link.FileCount, link.ByteCount, link.LastUsedAt, IsOpen(link, DateTime.UtcNow));
+    private static UploadLinkItem Item(UploadLink link, Received? received, IDataProtector protector, AvenvailOptions options)
+    {
+        received ??= new Received(0, 0, null);
+        return new(
+            link.Id, options.Url($"/u/{protector.Unprotect(link.ProtectedToken)}"), link.Title, link.Message, link.FolderId, link.CreatedAt, link.ExpiresAt, link.RevokedAt,
+            link.MaxFiles, link.MaxFileBytes, received.Files, Math.Max(0, link.FileCount - received.Files), received.Bytes, received.LastUsedAt, IsOpen(link, DateTime.UtcNow));
+    }
 
     private static bool IsOpen(UploadLink link, DateTime now) =>
         link.RevokedAt is null && (link.ExpiresAt is null || link.ExpiresAt > now) && (link.MaxFiles is null || link.FileCount < link.MaxFiles);
@@ -95,9 +103,15 @@ public static class UploadLinkEndpoints
         }
         var rows = await query.OrderByDescending(u => u.Id).Take(take + 1).ToListAsync(ct);
         var page = rows.Take(take).ToList();
+        var ids = page.Select(u => u.Id).ToList();
+        var received = await db.UploadLinkReceipts.AsNoTracking()
+            .Where(r => ids.Contains(r.UploadLinkId) && r.CompletedAt != null)
+            .GroupBy(r => r.UploadLinkId)
+            .Select(g => new { Id = g.Key, Files = g.Count(), Bytes = g.Sum(r => r.Bytes), Last = g.Max(r => r.CompletedAt) })
+            .ToDictionaryAsync(g => g.Id, g => new Received(g.Files, g.Bytes, g.Last), ct);
         var protector = Protector(dataProtection);
         return Results.Ok(new UploadLinkPage(
-            [.. page.Select(u => Item(u, protector, options.Value))],
+            [.. page.Select(u => Item(u, received.GetValueOrDefault(u.Id), protector, options.Value))],
             rows.Count > take ? page[^1].Id.ToString() : null));
     }
 
@@ -156,7 +170,7 @@ public static class UploadLinkEndpoints
         };
         db.UploadLinks.Add(link);
         await db.SaveChangesAsync(ct);
-        return Results.Json(Item(link, protector, o), statusCode: StatusCodes.Status201Created);
+        return Results.Json(Item(link, null, protector, o), statusCode: StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> RevokeAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
@@ -231,11 +245,13 @@ public static class UploadLinkEndpoints
         }
 
         var received = new List<string>();
+        var skipped = 0;
+        var full = false;
         string? error = null;
         var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
         try
         {
-            while (received.Count < MaxFilesPerRequest && await reader.ReadNextSectionAsync(ct) is { } section)
+            while (await reader.ReadNextSectionAsync(ct) is { } section)
             {
                 if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
                     !string.Equals(HeaderUtilities.RemoveQuotes(disposition.Name).Value, "file", StringComparison.Ordinal) ||
@@ -243,45 +259,63 @@ public static class UploadLinkEndpoints
                 {
                     continue;
                 }
+                if (full || error is not null || received.Count >= MaxFilesPerRequest)
+                {
+                    skipped++;
+                    continue;
+                }
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                if (!await ReserveAsync(db, link.Id, ct))
+                if (await UploadLinkReceipts.ReserveAsync(db, link, ct) is not { } receipt)
                 {
-                    error = l["UploadFullText"];
-                    break;
+                    full = true;
+                    skipped++;
+                    continue;
                 }
                 try
                 {
                     await using var limited = new MeteredReadStream(section.Body, fileLimit, 0);
-                    var result = await intake.UploadAsync(new UploadRequest(link.OwnerId, name, limited, UploadVisibility.Private, FolderId: link.FolderId), null, ct);
-                    await db.UploadLinks.Where(u => u.Id == link.Id).ExecuteUpdateAsync(s => s
-                        .SetProperty(u => u.ByteCount, u => u.ByteCount + result.Upload.File.Size)
-                        .SetProperty(u => u.LastUsedAt, DateTime.UtcNow), CancellationToken.None);
+                    await intake.UploadAsync(new UploadRequest(link.OwnerId, name, limited, UploadVisibility.Private, FolderId: link.FolderId,
+                        OnCommit: UploadLinkReceipts.Complete(db, receipt)), null, ct);
                     received.Add(name);
                 }
-                catch
+                catch (Exception e)
                 {
-                    await db.UploadLinks.Where(u => u.Id == link.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.FileCount, u => u.FileCount - 1), CancellationToken.None);
-                    throw;
+                    db.ChangeTracker.Clear();
+                    await UploadLinkReceipts.ReleaseAsync(db, receipt.Id, CancellationToken.None);
+                    error = e switch
+                    {
+                        UploadTooLargeException => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
+                        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
+                        InsufficientStorageException or IntakeException or UploadAbandonedException => Refused(logger, link, e, l),
+                        _ => null,
+                    };
+                    if (error is null)
+                    {
+                        throw;
+                    }
+                    break;
                 }
             }
         }
-        catch (UploadTooLargeException)
-        {
-            error = l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)];
-        }
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
-            error = l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)];
-        }
-        catch (Exception e) when (e is InsufficientStorageException or IntakeException or UploadAbandonedException)
-        {
-            logger.LogWarning("Upload request {LinkId} refused a file: {Reason}", link.Id, e.Message);
-            error = l["UploadFailed"];
+            error ??= l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)];
         }
         catch (InvalidDataException)
         {
-            error = l["UploadFailed"];
+            error ??= l["UploadFailed"];
+        }
+
+        if (full)
+        {
+            error ??= l["UploadFullText"];
+        }
+        else if (skipped > 0 && error is null)
+        {
+            error = skipped == 1
+                ? l["UploadSkippedOne", MaxFilesPerRequest]
+                : l["UploadSkipped", skipped, MaxFilesPerRequest];
         }
 
         if (received.Count == 0)
@@ -302,18 +336,15 @@ public static class UploadLinkEndpoints
             $"<p><a class=\"btn\" href=\"/u/{Enc(token)}\">{Enc(l["UploadMore"])}</a></p></main>");
     }
 
-    /// <summary>Counts a file against the link before it's stored, so concurrent uploads can't pass the limit.</summary>
-    private static async Task<bool> ReserveAsync(AvenvailDbContext db, Guid id, CancellationToken ct)
+    private static string Refused(ILogger logger, UploadLink link, Exception e, IStringLocalizer l)
     {
-        var now = DateTime.UtcNow;
-        return await db.UploadLinks
-            .Where(u => u.Id == id && u.RevokedAt == null && (u.ExpiresAt == null || u.ExpiresAt > now) && (u.MaxFiles == null || u.FileCount < u.MaxFiles))
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.FileCount, u => u.FileCount + 1), ct) == 1;
+        logger.LogWarning("Upload request {LinkId} refused a file: {Reason}", link.Id, e.Message);
+        return l["UploadFailed"];
     }
 
     private static IResult FormPage(IStringLocalizer l, UploadLink link, AvenvailOptions options, string? error, int status)
     {
-        var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, FileLimit(link, options))] };
+        var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, FileLimit(link, options))], l["UploadPerRequest", MaxFilesPerRequest] };
         if (link.MaxFiles is { } max)
         {
             var left = Math.Max(0, max - link.FileCount);

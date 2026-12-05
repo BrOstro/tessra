@@ -1459,7 +1459,14 @@ export type UploadLinkItem = {
     revokedAt: null | string;
     maxFiles: null | number;
     maxFileBytes: null | number;
+    /**
+     * Files received.
+     */
     files: number;
+    /**
+     * Files still being uploaded. They count against MaxFiles.
+     */
+    arriving: number;
     bytes: number;
     lastUsedAt: null | string;
     active: boolean;

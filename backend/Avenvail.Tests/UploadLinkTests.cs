@@ -5,7 +5,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
+using Avenvail.Api.Imports;
 using Avenvail.Api.Security;
+using Avenvail.Api.Sharing;
 
 namespace Avenvail.Tests;
 
@@ -74,6 +77,7 @@ public sealed class UploadLinkTests
         var listed = await ListedAsync(owner, link.GetProperty("id").GetString()!);
         Assert.Equal(2, listed.GetProperty("files").GetInt32());
         Assert.Equal(8, listed.GetProperty("bytes").GetInt64());
+        Assert.Equal(0, listed.GetProperty("arriving").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, listed.GetProperty("lastUsedAt").ValueKind);
     }
 
@@ -151,7 +155,7 @@ public sealed class UploadLinkTests
         using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
         using var anon = factory.AnonymousClient();
         var path = PathOf(await CreateAsync(owner, new { title = "Busy" }));
-        for (var i = 0; i < Avenvail.Api.Sharing.UploadLinkEndpoints.RequestsPerMinute; i++)
+        for (var i = 0; i < UploadLinkEndpoints.RequestsPerMinute; i++)
         {
             Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(path, Files(($"{i}.txt", "x")))).StatusCode);
         }
@@ -183,5 +187,198 @@ public sealed class UploadLinkTests
         using var other = factory.TokenClient(factory.IssueToken(otherId, [.. AvenvailClaims.AllScopes]));
         Assert.Empty((await other.GetFromJsonAsync<JsonElement>("/api/v1/upload-links")).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/v1/upload-links/{link.GetProperty("id").GetString()}")).StatusCode);
+    }
+
+    private static async Task<T> WithDbAsync<T>(AvenvailFactory factory, Func<AvenvailDbContext, Task<T>> action)
+    {
+        using var scope = factory.Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
+    }
+
+    [Fact]
+    public async Task Concurrent_uploads_cannot_pass_the_last_slot()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "One", maxFiles = 1 });
+        var path = PathOf(link);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => anon.PostAsync(path, Files(($"{i}.txt", "x")))));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(await FilesAsync(factory));
+        var listed = await ListedAsync(owner, link.GetProperty("id").GetString()!);
+        Assert.Equal(1, listed.GetProperty("files").GetInt32());
+        Assert.Equal(0, listed.GetProperty("arriving").GetInt32());
+        Assert.Equal(1, await WithDbAsync(factory, db => db.UploadLinks.Select(u => u.FileCount).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Abandoned_reservations_are_released_by_the_reconciler()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Crash", maxFiles = 1 });
+        var id = link.GetProperty("id").GetGuid();
+
+        await WithDbAsync(factory, async db =>
+        {
+            Assert.NotNull(await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), default));
+            return 0;
+        });
+        var waiting = await ListedAsync(owner, id.ToString());
+        Assert.False(waiting.GetProperty("active").GetBoolean());
+        Assert.Equal(1, waiting.GetProperty("arriving").GetInt32());
+        Assert.Equal(HttpStatusCode.Gone, (await anon.GetAsync(PathOf(link))).StatusCode);
+
+        Assert.Equal(0, (await factory.ReconcileAsync()).AbandonedUploadRequestFiles);
+        await WithDbAsync(factory, db => db.UploadLinkReceipts.ExecuteUpdateAsync(s => s.SetProperty(r => r.CreatedAt, DateTime.UtcNow.AddDays(-2))));
+        Assert.Equal(1, (await factory.ReconcileAsync()).AbandonedUploadRequestFiles);
+
+        var reopened = await ListedAsync(owner, id.ToString());
+        Assert.True(reopened.GetProperty("active").GetBoolean());
+        Assert.Equal(0, reopened.GetProperty("arriving").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("late.txt", "x")))).StatusCode);
+        Assert.Equal(1, (await ListedAsync(owner, id.ToString())).GetProperty("files").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_upload_whose_reservation_was_released_rolls_back()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        var id = (await CreateAsync(owner, new { title = "Slow" })).GetProperty("id").GetGuid();
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var link = await db.UploadLinks.AsNoTracking().SingleAsync(u => u.Id == id);
+        var receipt = (await UploadLinkReceipts.ReserveAsync(db, link, default))!;
+        using (var other = factory.Services.CreateScope())
+        {
+            Assert.True(await UploadLinkReceipts.ReleaseAsync(other.ServiceProvider.GetRequiredService<AvenvailDbContext>(), receipt.Id, default));
+        }
+
+        var uploads = scope.ServiceProvider.GetRequiredService<UploadService>();
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => uploads.UploadAsync(
+            new UploadRequest(link.OwnerId, "late.txt", new MemoryStream("x"u8.ToArray()), UploadVisibility.Private, OnCommit: UploadLinkReceipts.Complete(db, receipt)), default));
+        Assert.Empty(await FilesAsync(factory));
+        Assert.Equal(0, await WithDbAsync(factory, d => d.UploadLinks.Select(u => u.FileCount).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Uploads_go_through_intake_workflows()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var definition = """
+            { "schemaVersion": 1, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1", "settings": { "mimeTypes": ["text/*"] } },
+              "steps": [{ "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }],
+              "edges": [{ "from": "trigger", "to": "save" }], "options": {} }
+            """;
+        var cookie = await factory.ConfirmedLoginAsync();
+        async Task<JsonElement> Send(string path, object? body = null)
+        {
+            var response = await anon.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, path, body is null ? null : JsonContent.Create(body), cookie));
+            var text = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, $"{path}: {(int)response.StatusCode} {text}");
+            return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+        }
+        var workflowId = (await Send("/api/v1/workflows", new { name = "Intake", kind = "intake", definition = System.Text.Json.Nodes.JsonNode.Parse(definition) })).GetProperty("id").GetString();
+        await Send($"/api/v1/workflows/{workflowId}/publish");
+        await Send($"/api/v1/workflows/{workflowId}/enable");
+        var link = await CreateAsync(owner, new { title = "Through intake", maxFiles = 5 });
+
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("note.txt", "hello")))).StatusCode);
+
+        var file = Assert.Single(await FilesAsync(factory));
+        Assert.NotNull(await WithDbAsync(factory, db => db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == file.Id)));
+        var receipt = await WithDbAsync(factory, db => db.UploadLinkReceipts.AsNoTracking().SingleAsync());
+        Assert.Equal(file.Id, receipt.FileId);
+        Assert.NotNull(receipt.CompletedAt);
+        var listed = await ListedAsync(owner, link.GetProperty("id").GetString()!);
+        Assert.Equal(1, listed.GetProperty("files").GetInt32());
+        Assert.Equal(0, listed.GetProperty("arriving").GetInt32());
+    }
+
+    [Fact]
+    public async Task Files_past_the_per_request_limit_are_reported()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var path = PathOf(await CreateAsync(owner, new { title = "Photos" }));
+        Assert.Contains($"Up to {UploadLinkEndpoints.MaxFilesPerRequest} files at a time", await anon.GetStringAsync(path), StringComparison.Ordinal);
+
+        var sent = await anon.PostAsync(path, Files([.. Enumerable.Range(0, UploadLinkEndpoints.MaxFilesPerRequest + 2).Select(i => ($"{i}.jpg", "x"))]));
+
+        var html = await sent.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        Assert.Contains($"{UploadLinkEndpoints.MaxFilesPerRequest} files sent", html, StringComparison.Ordinal);
+        Assert.Contains("2 files weren&#x27;t sent", html, StringComparison.Ordinal);
+        Assert.Equal(UploadLinkEndpoints.MaxFilesPerRequest, (await FilesAsync(factory)).Count);
+    }
+
+    [Fact]
+    public async Task Requests_with_uploads_in_progress_can_be_revoked()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Busy", maxFiles = 1 });
+        var id = link.GetProperty("id").GetGuid();
+        var receipt = await WithDbAsync(factory, async db => (await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), default))!);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/v1/upload-links/{id}")).StatusCode);
+        Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, receipt.Id, default)));
+
+        var listed = await ListedAsync(owner, id.ToString());
+        Assert.NotEqual(JsonValueKind.Null, listed.GetProperty("revokedAt").ValueKind);
+        Assert.False(listed.GetProperty("active").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsync(PathOf(link), Files(("a.txt", "a")))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_request_routes_win_over_imported_links()
+    {
+        await using var factory = new AvenvailFactory();
+        using var anon = factory.AnonymousClient();
+        await WithDbAsync(factory, async db =>
+        {
+            await db.Database.OpenConnectionAsync();
+            await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF");
+            foreach (var path in new[] { "/upload-requests", "/u/old-link" })
+            {
+                db.LegacyLinks.Add(new LegacyLink { Host = "avenvail.test", Path = path, Target = LegacyLinkTarget.External, Destination = "https://elsewhere.example/", SourceKey = path, SourceId = Guid.NewGuid(), RunId = Guid.NewGuid() });
+            }
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON");
+            return 0;
+        });
+        factory.Services.GetRequiredService<LegacyHosts>().Invalidate();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync("/u/old-link")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.Found, (await anon.GetAsync("/upload-requests")).StatusCode);
+        var reserved = factory.Services.GetRequiredService<ReservedPaths>();
+        Assert.True(reserved.IsReserved("/u/anything"));
+        Assert.True(reserved.IsReserved("/upload-requests"));
+    }
+
+    [Fact]
+    public async Task Every_dashboard_page_is_reserved_from_imported_links()
+    {
+        await using var factory = new AvenvailFactory();
+        var pages = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "app", "pages");
+        var reserved = factory.Services.GetRequiredService<ReservedPaths>();
+        foreach (var entry in Directory.EnumerateFileSystemEntries(pages))
+        {
+            var name = Path.GetFileNameWithoutExtension(entry);
+            if (name != "index")
+            {
+                Assert.True(reserved.IsReserved("/" + name), $"/{name} is a dashboard page but imported links could take it. Add it to ReservedPaths.");
+            }
+        }
     }
 }

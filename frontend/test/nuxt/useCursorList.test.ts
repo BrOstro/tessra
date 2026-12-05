@@ -151,4 +151,32 @@ describe('useCursorList', () => {
 		unmount()
 		expect(fetch.mock.calls[0]![1].aborted).toBe(true)
 	})
+
+	it('refreshes the first page in place, keeping later pages', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['b', 'c'], 'next'))
+		await list.load()
+		fetch.mockResolvedValueOnce(page(['d'], null))
+		await list.loadMore()
+		fetch.mockResolvedValueOnce({ items: [{ id: 'a' }, { id: 'b', fresh: true } as Item], nextCursor: 'next' })
+
+		await list.refresh()
+
+		expect(ids(list.items.value)).toEqual(['a', 'b', 'c', 'd'])
+		expect(list.items.value[1]).toMatchObject({ fresh: true })
+		expect(list.nextCursor.value).toBeNull()
+	})
+
+	it('keeps the list when a refresh fails', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['a']))
+		await list.load()
+		fetch.mockRejectedValueOnce(new Error('offline'))
+
+		await list.refresh()
+
+		expect(ids(list.items.value)).toEqual(['a'])
+		expect(list.error.value).toBeNull()
+		expect(toast.notify).not.toHaveBeenCalled()
+	})
 })

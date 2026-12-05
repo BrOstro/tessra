@@ -1,9 +1,9 @@
 import type * as Api from '~/api/generated'
 import type { ShareState } from './shares'
 
-export function uploadLinkState(l: Pick<Api.UploadLinkItem, 'active' | 'revokedAt' | 'maxFiles' | 'files'>): ShareState {
+export function uploadLinkState(l: Pick<Api.UploadLinkItem, 'active' | 'revokedAt' | 'maxFiles' | 'files' | 'arriving'>): ShareState {
 	if (l.revokedAt) return 'revoked'
-	if (l.maxFiles != null && l.files >= l.maxFiles) return 'used'
+	if (l.maxFiles != null && l.files + l.arriving >= l.maxFiles) return 'used'
 	return l.active ? 'active' : 'expired'
 }
 

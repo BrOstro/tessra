@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 describe('uploadLinkState', () => {
-	const base = { active: true, revokedAt: null, maxFiles: null, files: 0 }
+	const base = { active: true, revokedAt: null, maxFiles: null, files: 0, arriving: 0 }
 	it('names why a request stopped accepting files', () => {
 		expect(uploadLinkState(base)).toBe('active')
 		expect(uploadLinkState({ ...base, active: false })).toBe('expired')
 		expect(uploadLinkState({ ...base, active: false, revokedAt: '2026-01-01T00:00:00Z' })).toBe('revoked')
 		expect(uploadLinkState({ ...base, active: false, maxFiles: 3, files: 3 })).toBe('used')
+		expect(uploadLinkState({ ...base, active: false, maxFiles: 3, files: 2, arriving: 1 })).toBe('used')
 	})
 })
 

@@ -79,10 +79,8 @@
 										icon="i-lucide-folder-open" size="sm" color="neutral" variant="ghost"
 										:to="{ path: '/', query: l.folderId ? { folder: l.folderId } : {} }" :aria-label="t('uploadRequests.openFolderFor', { name: l.title })"
 									/>
-									<template v-if="l.active">
-										<UButton icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('uploadRequests.copyFor', { name: l.title })" @click="copy(l.url)" />
-										<UButton icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('uploadRequests.revokeFor', { name: l.title })" @click="revoking = l" />
-									</template>
+									<UButton v-if="l.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('uploadRequests.copyFor', { name: l.title })" @click="copy(l.url)" />
+									<UButton v-if="!l.revokedAt" icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('uploadRequests.revokeFor', { name: l.title })" @click="revoking = l" />
 								</div>
 							</td>
 						</tr>
@@ -120,7 +118,7 @@ const notifyError = useErrorToast()
 const { t } = useI18n()
 const copy = useCopyLink()
 
-const { items: links, nextCursor, loading, loadingMore, error, load, loadMore } = useCursorList<UploadLink, Api.UploadLinkPage>({
+const { items: links, nextCursor, loading, loadingMore, error, load, loadMore, refresh } = useCursorList<UploadLink, Api.UploadLinkPage>({
 	fetch: async (cursor, signal) => (await Api.listUploadLinks({ query: { cursor }, signal })).data,
 	key: l => l.id,
 	loadMoreError: () => t('uploadRequests.loadError'),
@@ -128,13 +126,18 @@ const { items: links, nextCursor, loading, loadingMore, error, load, loadMore } 
 
 await load()
 
+const live = useLiveEvents()
+live.on('upload-links.changed', () => refresh())
+live.onResync(() => refresh())
+useFallbackPoll(refresh, 30_000)
+
 const createOpen = ref(false)
 
 function receivedText(l: UploadLink) {
 	const files = l.maxFiles != null
 		? t('uploadRequests.filesOf', { n: l.files, max: l.maxFiles }, l.maxFiles)
 		: t('uploadRequests.files', { n: l.files }, l.files)
-	return l.files ? `${files} · ${formatBytes(l.bytes)}` : files
+	return [files, l.files ? formatBytes(l.bytes) : null, l.arriving ? t('uploadRequests.arriving', { n: l.arriving }) : null].filter(Boolean).join(' · ')
 }
 
 function expiryText(l: UploadLink) {

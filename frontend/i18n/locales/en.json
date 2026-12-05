@@ -812,6 +812,7 @@
     },
     "files": "No files | {n} file | {n} files",
     "filesOf": "{n} of {max} file | {n} of {max} files",
+    "arriving": "{n} arriving",
     "openFolderFor": "Open the folder for {name}",
     "copyFor": "Copy upload link for {name}",
     "revokeFor": "Revoke upload link for {name}",

@@ -69,6 +69,24 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		}
 	}
 
+	/** Reloads the first page without dropping the pages loaded after it: known items are updated, new ones added on top. */
+	async function refresh() {
+		if (loading.value) return
+		const seq = generation
+		try {
+			const page = await o.fetch(undefined, new AbortController().signal)
+			if (seq !== generation) return
+			const fresh = new Map(page.items.map(i => [o.key(i), i]))
+			const kept = items.value.map(i => fresh.get(o.key(i)) ?? i)
+			const known = new Set(items.value.map(o.key))
+			items.value = [...page.items.filter(i => !known.has(o.key(i))), ...kept]
+			error.value = null
+		}
+		catch {
+			// Background refresh: the list stays as it was until the next change or poll.
+		}
+	}
+
 	onScopeDispose(() => {
 		controller?.abort()
 		moreController?.abort()
@@ -82,5 +100,6 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		error: computed(() => error.value),
 		load,
 		loadMore,
+		refresh,
 	}
 }

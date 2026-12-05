@@ -219,9 +219,24 @@ public sealed class UploadLink
     public DateTime? RevokedAt { get; set; }
     public int? MaxFiles { get; set; }
     public long? MaxFileBytes { get; set; }
+    /// <summary>Files received or still arriving; the gate for <see cref="MaxFiles"/>. Totals come from the receipts.</summary>
     public int FileCount { get; set; }
-    public long ByteCount { get; set; }
-    public DateTime? LastUsedAt { get; set; }
+}
+
+/// <summary>
+/// One file sent through an upload request. Reserved, and counted in <see cref="UploadLink.FileCount"/>, before the
+/// file is stored; completed in the upload's own commit. A receipt left incomplete past the upload grace period is
+/// released by the reconciler.
+/// </summary>
+public sealed class UploadLinkReceipt
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid UploadLinkId { get; init; }
+    public Guid OwnerId { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public Guid? FileId { get; set; }
+    public long Bytes { get; set; }
+    public DateTime? CompletedAt { get; set; }
 }
 
 public sealed class OutboxEvent

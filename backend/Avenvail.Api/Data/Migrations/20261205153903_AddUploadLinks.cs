@@ -27,9 +27,7 @@ namespace Avenvail.Api.Data.Migrations
                     RevokedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
                     MaxFiles = table.Column<int>(type: "INTEGER", nullable: true),
                     MaxFileBytes = table.Column<long>(type: "INTEGER", nullable: true),
-                    FileCount = table.Column<int>(type: "INTEGER", nullable: false),
-                    ByteCount = table.Column<long>(type: "INTEGER", nullable: false),
-                    LastUsedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+                    FileCount = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -47,6 +45,39 @@ namespace Avenvail.Api.Data.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateTable(
+                name: "UploadLinkReceipts",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                    UploadLinkId = table.Column<Guid>(type: "TEXT", nullable: false),
+                    OwnerId = table.Column<Guid>(type: "TEXT", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    FileId = table.Column<Guid>(type: "TEXT", nullable: true),
+                    Bytes = table.Column<long>(type: "INTEGER", nullable: false),
+                    CompletedAt = table.Column<DateTime>(type: "TEXT", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_UploadLinkReceipts", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_UploadLinkReceipts_UploadLinks_UploadLinkId",
+                        column: x => x.UploadLinkId,
+                        principalTable: "UploadLinks",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UploadLinkReceipts_CompletedAt_CreatedAt",
+                table: "UploadLinkReceipts",
+                columns: new[] { "CompletedAt", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UploadLinkReceipts_UploadLinkId_CompletedAt",
+                table: "UploadLinkReceipts",
+                columns: new[] { "UploadLinkId", "CompletedAt" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_UploadLinks_FolderId",
@@ -68,6 +99,9 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "UploadLinkReceipts");
+
             migrationBuilder.DropTable(
                 name: "UploadLinks");
         }
