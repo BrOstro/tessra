@@ -215,6 +215,24 @@ export type ConnectionItem = {
     timeoutSeconds: null | number;
 };
 
+export type Copies = {
+    /**
+     * How many other files have the same bytes.
+     */
+    count: number;
+    /**
+     * The oldest of them, at most five.
+     */
+    files: Array<CopyItem>;
+};
+
+export type CopyItem = {
+    id: string;
+    name: string;
+    folderId: null | string;
+    createdAt: string;
+};
+
 export type CreateAttachmentRequest = {
     name?: null | string;
     kind?: null | string;
@@ -298,6 +316,21 @@ export type DisableRequest = {
     cancelRuns: boolean;
 };
 
+export type DuplicateGroup = {
+    sha256: string;
+    size: number;
+    count: number;
+    wasted: number;
+    files: Array<CopyItem>;
+};
+
+export type DuplicatePage = {
+    items: Array<DuplicateGroup>;
+    nextCursor: null | string;
+    total: null | number;
+    totalWasted: null | number;
+};
+
 export type EmptyResult = {
     deleted: number;
 };
@@ -374,6 +407,7 @@ export type FileDetail = {
     fields: Array<FileFieldItem>;
     attachments: Array<AttachmentItem>;
     runs: Array<FileRunItem>;
+    copies: null | Copies;
 };
 
 export type FileFieldItem = {
@@ -1334,6 +1368,7 @@ export type UploadResponse = {
     deletionUrl: string;
     processingStatus: string;
     state: 'active' | 'pending';
+    copies: null | Copies;
 };
 
 export type UploadSessionList = {
@@ -3654,6 +3689,41 @@ export type GetFilesAutomationResponses = {
 };
 
 export type GetFilesAutomationResponse = GetFilesAutomationResponses[keyof GetFilesAutomationResponses];
+
+export type ListDuplicatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        cursor?: string;
+    };
+    url: '/api/v1/files/duplicates';
+};
+
+export type ListDuplicatesErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListDuplicatesError = ListDuplicatesErrors[keyof ListDuplicatesErrors];
+
+export type ListDuplicatesResponses = {
+    /**
+     * OK
+     */
+    200: DuplicatePage;
+};
+
+export type ListDuplicatesResponse = ListDuplicatesResponses[keyof ListDuplicatesResponses];
 
 export type TrashFileData = {
     body?: never;
