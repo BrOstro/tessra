@@ -361,6 +361,17 @@ public sealed class FileApiTests : IDisposable
         Assert.Equal([id(soon), id(locked), id(later), id(revoked), uploadShares[0], uploadShares[1]], await AllPagesAsync(client, "sort=expires"));
         Assert.Equal([id(later), id(locked), id(revoked), id(soon), uploadShares[0], uploadShares[1]], await AllPagesAsync(client, "sort=activity"));
 
+
+        var revokedSoon = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddHours(5) });
+        await client.DeleteAsync($"/api/v1/shares/{revokedSoon.GetProperty("id")}");
+        var usedSoon = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddHours(5), maxDownloads = 1 });
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var usedId = Guid.Parse(id(usedSoon)!);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Shares.Where(s => s.Id == usedId).ExecuteUpdateAsync(u => u.SetProperty(s => s.DownloadCount, 1));
+        }
+        Assert.Equal([id(soon), id(locked)], Ids(await Json(await client.GetAsync("/api/v1/shares?state=all&expiry=soon"))));
+
         Assert.Equal("invalid_sort", await Code(await client.GetAsync("/api/v1/shares?sort=name")));
         Assert.Equal("invalid_filter", await Code(await client.GetAsync("/api/v1/shares?access=open")));
         Assert.Equal("invalid_filter", await Code(await client.GetAsync("/api/v1/shares?expiry=later")));

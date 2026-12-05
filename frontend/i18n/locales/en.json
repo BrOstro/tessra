@@ -831,7 +831,8 @@
     "clearFile": "Show links to every file, not just {name}",
     "oneFile": "One file",
     "createdToday": "Created today at {time}",
-    "createdYesterday": "Created yesterday at {time}"
+    "createdYesterday": "Created yesterday at {time}",
+    "bulkRevokePartial": "Revoked {n} of {total} links. The rest weren't revoked."
   },
   "expiry": {
     "custom": "Custom date and time",

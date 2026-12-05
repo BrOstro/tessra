@@ -121,7 +121,7 @@ public sealed partial class ShareListQuery
         return Expiry switch
         {
             "never" => query.Where(s => s.ExpiresAt == null),
-            "soon" => query.Where(s => s.ExpiresAt != null && s.ExpiresAt > now && s.ExpiresAt <= soon),
+            "soon" => InState(query, "active", now).Where(s => s.ExpiresAt != null && s.ExpiresAt <= soon),
             _ => query,
         };
     }

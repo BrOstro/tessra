@@ -103,6 +103,22 @@ describe('useCursorList', () => {
 		expect(ids(list.items.value)).toEqual(['a', 'b'])
 	})
 
+	it('ignores a next page while a new load is pending, since the cursor belongs to the old query', async () => {
+		const { list, fetch } = await setup()
+		const reload = deferred<Page>()
+		fetch.mockResolvedValueOnce(page(['a'], 'old-cursor')).mockReturnValueOnce(reload.promise)
+		await list.load()
+
+		const pending = list.load()
+		await list.loadMore()
+		reload.resolve(page(['x']))
+		await pending
+
+		expect(fetch).toHaveBeenCalledTimes(2)
+		expect(fetch.mock.calls.map(c => c[0])).toEqual([undefined, undefined])
+		expect(ids(list.items.value)).toEqual(['x'])
+	})
+
 	it('cancels a next page when the list reloads, without an error or a stuck spinner', async () => {
 		const { list, fetch, onPage } = await setup()
 		const stale = deferred<Page>()

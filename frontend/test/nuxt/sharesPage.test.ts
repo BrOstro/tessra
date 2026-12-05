@@ -1,7 +1,10 @@
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SharesPage from '~/pages/shares.vue'
 import * as Api from '~/api/generated'
+
+const notifyError = vi.hoisted(() => vi.fn())
+mockNuxtImport('useErrorToast', () => () => notifyError)
 
 type Mock = ReturnType<typeof vi.fn<(options?: unknown) => Promise<unknown>>>
 const listShares = vi.mocked(Api.listShares) as unknown as Mock
@@ -82,7 +85,7 @@ describe('shared links page', () => {
 	})
 
 	it('revokes the selected links after confirmation and updates the counts', async () => {
-		listShares.mockResolvedValue(page([link('a'), link('b'), link('c')]))
+		listShares.mockResolvedValueOnce(page([link('a'), link('b'), link('c')])).mockReturnValue(new Promise(() => {}))
 		revokeShares.mockResolvedValue({ data: { revoked: 2 } })
 		await mount()
 
@@ -115,5 +118,57 @@ describe('shared links page', () => {
 		chip()!.click()
 		await vi.waitFor(() => expect(useRoute().query.file).toBeUndefined())
 		await vi.waitFor(() => expect(chip()).toBeNull())
+	})
+
+	it('reloads after revoking every loaded link, so the links beyond them show up', async () => {
+		listShares
+			.mockResolvedValueOnce({ data: { items: [link('a'), link('b')], nextCursor: 'b', counts: { active: 3, inactive: 0 } } })
+			.mockResolvedValue({ data: { items: [link('c')], nextCursor: null, counts: { active: 1, inactive: 2 } } })
+		revokeShares.mockResolvedValue({ data: { revoked: 2 } })
+		await mount()
+
+		;(document.body.querySelector('thead [role="checkbox"]') as HTMLElement).click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="shares-selection"]')?.textContent).toContain('2 selected'))
+		;[...document.body.querySelectorAll('[data-testid="shares-selection"] button')].find(b => b.textContent?.trim() === 'Revoke')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="bulk-revoke-confirm"]')).not.toBeNull())
+		;(document.body.querySelector('[data-testid="bulk-revoke-confirm"]') as HTMLElement).click()
+
+		await vi.waitFor(() => expect(rows().map(r => r.textContent)).toEqual([expect.stringContaining('c.png')]))
+		expect(listShares).toHaveBeenCalledTimes(2)
+		expect(document.body.querySelector('[data-testid="shares-showing"]')!.textContent).toContain('1 of 1')
+	})
+
+	it('revokes a large selection in batches and keeps what failed', async () => {
+		const many = Array.from({ length: 501 }, (_, i) => link(`l${String(i).padStart(3, '0')}`))
+		listShares.mockResolvedValueOnce(page(many)).mockReturnValue(new Promise(() => {}))
+		revokeShares.mockResolvedValueOnce({ data: { revoked: 500 } }).mockRejectedValueOnce(new Error('offline'))
+		await mount()
+
+		;(document.body.querySelector('thead [role="checkbox"]') as HTMLElement).click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="shares-selection"]')?.textContent).toContain('501 selected'))
+		;[...document.body.querySelectorAll('[data-testid="shares-selection"] button')].find(b => b.textContent?.trim() === 'Revoke')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="bulk-revoke-confirm"]')).not.toBeNull())
+		;(document.body.querySelector('[data-testid="bulk-revoke-confirm"]') as HTMLElement).click()
+
+		await vi.waitFor(() => expect(revokeShares).toHaveBeenCalledTimes(2))
+		expect((revokeShares.mock.calls[0]![0] as { body: { ids: string[] } }).body.ids).toHaveLength(500)
+		expect((revokeShares.mock.calls[1]![0] as { body: { ids: string[] } }).body.ids).toEqual(['l500'])
+		await vi.waitFor(() => expect(rows()).toHaveLength(1))
+		expect(notifyError).toHaveBeenCalledWith('Revoked 500 of 501 links. The rest weren\'t revoked.', expect.any(Error))
+		expect(document.body.querySelector('[data-testid="shares-selection"]')?.textContent).toContain('1 selected')
+	}, 30_000)
+
+	it('reloads after a link\'s settings are saved, so filters and counts stay right', async () => {
+		await useRouter().replace({ query: { access: 'password' } })
+		listShares
+			.mockResolvedValueOnce(page([link('locked', { hasPassword: true })]))
+			.mockResolvedValue(page([]))
+		const wrapper = await mount()
+
+		const dialogHost = wrapper.vm as unknown as { $: { setupState: { saved: (s: Share) => void } } }
+		dialogHost.$.setupState.saved({ ...link('locked'), hasPassword: false })
+
+		await vi.waitFor(() => expect(listShares).toHaveBeenCalledTimes(2))
+		await vi.waitFor(() => expect(rows()).toHaveLength(0))
 	})
 })

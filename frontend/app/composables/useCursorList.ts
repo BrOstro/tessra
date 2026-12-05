@@ -53,8 +53,9 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		}
 	}
 
+	/** Does nothing while a load is pending, since the cursor still belongs to the previous query. */
 	async function loadMore() {
-		if (!nextCursor.value || loadingMore.value) return
+		if (!nextCursor.value || loadingMore.value || loading.value) return
 		const seq = generation
 		refreshes++
 		refreshController?.abort()

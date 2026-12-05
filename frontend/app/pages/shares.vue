@@ -181,7 +181,7 @@
 
 				<div v-if="links.length && !error" class="flex shrink-0 items-center justify-between gap-2 text-meta text-muted tabular-nums">
 					<span data-testid="shares-showing">{{ t('shares.showing', { shown: links.length, total: Math.max(total, links.length) }) }}</span>
-					<UButton v-if="nextCursor" color="neutral" variant="outline" size="sm" :loading="loadingMore" @click="loadMore">
+					<UButton v-if="nextCursor" color="neutral" variant="outline" size="sm" :loading="loadingMore" :disabled="loading" @click="loadMore">
 						{{ t('files.loadMore') }}
 					</UButton>
 				</div>
@@ -252,7 +252,7 @@ const expiryModel = computed({
 	set: v => expiry.value = v === anyValue ? undefined : v as typeof shareExpiries[number],
 })
 
-const { items: links, nextCursor, loading, loadingMore, error, load, loadMore } = useCursorList<SharedLink, Api.ShareListPage>({
+const { items: links, nextCursor, loading, loadingMore, error, load, loadMore, refresh } = useCursorList<SharedLink, Api.ShareListPage>({
 	fetch: async (cursor, signal) => (await Api.listShares({ query: { ...query.value, cursor }, signal })).data,
 	key: l => l.id,
 	onPage: (page) => { counts.value = page.counts },
@@ -343,6 +343,7 @@ const editOpen = computed({
 function saved(updated: Share) {
 	const link = links.value.find(l => l.id === updated.id)
 	if (link) Object.assign(link, updated)
+	refresh()
 }
 
 function markRevoked(ids: Set<string>) {
@@ -357,6 +358,7 @@ function markRevoked(ids: Set<string>) {
 	if (counts.value) counts.value = { active: counts.value.active - wasActive, inactive: counts.value.inactive + wasActive }
 	if (state.value === 'active') links.value = links.value.filter(l => !ids.has(l.id))
 	selection.replace([...selection.ids.value].filter(id => !ids.has(id)))
+	refresh()
 }
 
 const revoking = ref<SharedLink | null>(null)
@@ -381,23 +383,30 @@ async function revoke() {
 	}
 }
 
+/** The most ids the server takes in one request. */
+const revokeBatchSize = 500
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
 
 async function revokeSelected() {
-	const ids = new Set(selection.ids.value)
-	if (!ids.size) return
+	const ids = [...selection.ids.value]
+	if (!ids.length) return
 	bulkBusy.value = true
+	const done = new Set<string>()
 	try {
-		await Api.revokeShares({ body: { ids: [...ids] } })
-		markRevoked(ids)
-		toast.add({ title: t('shares.bulkRevoked', { n: ids.size }, ids.size), color: 'success', icon: 'i-lucide-check' })
+		for (let i = 0; i < ids.length; i += revokeBatchSize) {
+			const batch = ids.slice(i, i + revokeBatchSize)
+			await Api.revokeShares({ body: { ids: batch } })
+			batch.forEach(id => done.add(id))
+		}
+		toast.add({ title: t('shares.bulkRevoked', { n: ids.length }, ids.length), color: 'success', icon: 'i-lucide-check' })
 		bulkOpen.value = false
 	}
 	catch (e) {
-		notifyError(t('shares.bulkRevokeError'), e)
+		notifyError(done.size ? t('shares.bulkRevokePartial', { n: done.size, total: ids.length }) : t('shares.bulkRevokeError'), e)
 	}
 	finally {
+		if (done.size) markRevoked(done)
 		bulkBusy.value = false
 	}
 }
