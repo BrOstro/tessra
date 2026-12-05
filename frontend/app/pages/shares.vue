@@ -252,7 +252,7 @@ const expiryModel = computed({
 	set: v => expiry.value = v === anyValue ? undefined : v as typeof shareExpiries[number],
 })
 
-const { items: links, nextCursor, loading, loadingMore, error, load, loadMore, refresh } = useCursorList<SharedLink, Api.ShareListPage>({
+const { items: links, nextCursor, loading, loadingMore, error, load, loadMore, reload } = useCursorList<SharedLink, Api.ShareListPage>({
 	fetch: async (cursor, signal) => (await Api.listShares({ query: { ...query.value, cursor }, signal })).data,
 	key: l => l.id,
 	onPage: (page) => { counts.value = page.counts },
@@ -343,7 +343,7 @@ const editOpen = computed({
 function saved(updated: Share) {
 	const link = links.value.find(l => l.id === updated.id)
 	if (link) Object.assign(link, updated)
-	refresh()
+	reload()
 }
 
 function markRevoked(ids: Set<string>) {
@@ -358,7 +358,7 @@ function markRevoked(ids: Set<string>) {
 	if (counts.value) counts.value = { active: counts.value.active - wasActive, inactive: counts.value.inactive + wasActive }
 	if (state.value === 'active') links.value = links.value.filter(l => !ids.has(l.id))
 	selection.replace([...selection.ids.value].filter(id => !ids.has(id)))
-	refresh()
+	reload()
 }
 
 const revoking = ref<SharedLink | null>(null)
