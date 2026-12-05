@@ -189,6 +189,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddLiveRateLimit(avenvail.Live);
     o.AddWebhookRateLimit(avenvail.Workflows);
     o.AddShareUnlockRateLimit();
+    o.AddUploadLinkRateLimit();
 });
 
 builder.Services.AddProblemDetails();
@@ -272,6 +273,7 @@ app.MapFieldEndpoints();
 app.MapAttachmentEndpoints();
 app.MapBulkEndpoints();
 app.MapShareEndpoints();
+app.MapUploadLinkEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();

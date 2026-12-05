@@ -203,6 +203,27 @@ public sealed class Share
     public DateTime? LastAccessedAt { get; set; }
 }
 
+/// <summary>A link that lets people without an account upload files into the owner's library.</summary>
+public sealed class UploadLink
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public required byte[] TokenHash { get; init; }
+    public required string ProtectedToken { get; init; }
+    /// <summary>Shown to uploaders as the page heading.</summary>
+    public required string Title { get; set; }
+    public string? Message { get; set; }
+    public Guid? FolderId { get; set; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public int? MaxFiles { get; set; }
+    public long? MaxFileBytes { get; set; }
+    public int FileCount { get; set; }
+    public long ByteCount { get; set; }
+    public DateTime? LastUsedAt { get; set; }
+}
+
 public sealed class OutboxEvent
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
