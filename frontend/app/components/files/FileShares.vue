@@ -19,19 +19,34 @@
 				{{ t('fileDetail.createLink') }}
 			</UButton>
 		</div>
-		<ul v-if="visibleShares.length" class="flex flex-col gap-2" data-testid="share-list">
+		<ul v-if="visibleShares.length" id="file-share-list" class="flex flex-col gap-2" data-testid="share-list">
 			<FilesShareLinkCard
 				v-for="s in visibleShares" :key="s.id" :share="s"
 				@copy="copy(s.url)" @edit="editing = s" @revoke="revoking = s"
 			/>
 		</ul>
-		<UButton
-			v-if="revokedCount" color="neutral" variant="link" size="xs" class="self-start px-0"
-			:trailing-icon="showRevoked ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-			:aria-expanded="showRevoked" @click="showRevoked = !showRevoked"
-		>
-			{{ showRevoked ? t('fileDetail.hideRevoked') : t('fileDetail.showRevoked', { n: revokedCount }) }}
-		</UButton>
+		<div v-if="liveCount > collapsedLimit || revokedCount" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+			<UButton
+				v-if="liveCount > collapsedLimit" color="neutral" variant="link" size="xs" class="px-0"
+				:trailing-icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+				:aria-expanded="expanded" aria-controls="file-share-list" @click="expanded = !expanded"
+			>
+				{{ expanded ? t('fileDetail.showFewerLinks') : t('fileDetail.showAllLinks', { n: liveCount }) }}
+			</UButton>
+			<UButton
+				v-if="revokedCount" color="neutral" variant="link" size="xs" class="px-0"
+				:trailing-icon="showRevoked ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+				:aria-expanded="showRevoked" aria-controls="file-share-list" @click="showRevoked = !showRevoked"
+			>
+				{{ showRevoked ? t('fileDetail.hideRevoked') : t('fileDetail.showRevoked', { n: revokedCount }) }}
+			</UButton>
+			<UButton
+				v-if="liveCount > collapsedLimit" :to="{ path: '/shares', query: { file: file.id, state: 'all' } }" color="neutral" variant="link" size="xs"
+				trailing-icon="i-lucide-arrow-right" class="px-0 ms-auto"
+			>
+				{{ t('fileDetail.manageLinks') }}
+			</UButton>
+		</div>
 
 		<AppConfirmDialog v-model:open="revokeOpen" :title="t('fileDetail.revokeTitle')" :confirm-label="t('common.revoke')" @confirm="revoke">
 			<p class="text-sm">
@@ -52,13 +67,23 @@ const toast = useToast()
 const notifyError = useErrorToast()
 const copy = useCopyLink()
 
-const shares = computed(() => [...(props.file.shares ?? [])].reverse())
+const collapsedLimit = 3
 const showRevoked = ref(false)
-const revokedCount = computed(() => shares.value.filter(s => s.revokedAt).length)
-const visibleShares = computed(() => showRevoked.value ? shares.value : shares.value.filter(s => !s.revokedAt))
-watch(() => props.file.id, () => { showRevoked.value = false })
+const expanded = ref(false)
+const shares = computed(() => [...(props.file.shares ?? [])].reverse())
+const liveShares = computed(() => shares.value.filter(s => !s.revokedAt))
+const revokedShares = computed(() => shares.value.filter(s => s.revokedAt))
+const revokedCount = computed(() => revokedShares.value.length)
+const visibleShares = computed(() => [
+	...(expanded.value ? liveShares.value : liveShares.value.slice(0, collapsedLimit)),
+	...(showRevoked.value ? revokedShares.value : []),
+])
+watch(() => props.file.id, () => {
+	showRevoked.value = false
+	expanded.value = false
+})
 
-const liveCount = computed(() => shares.value.length - revokedCount.value)
+const liveCount = computed(() => liveShares.value.length)
 const shareOpen = ref(false)
 
 const editing = ref<Share | null>(null)

@@ -50,7 +50,30 @@ describe('FilesFileShares', () => {
 
 		const toggle = wrapper.findAll('button').find(b => b.text().startsWith('Show revoked links'))!
 		await toggle.trigger('click')
-		expect(urls()).toEqual(['https://example.test/s/new', 'https://example.test/s/gone', 'https://example.test/s/old'])
+		expect(urls()).toEqual(['https://example.test/s/new', 'https://example.test/s/old', 'https://example.test/s/gone'])
+	})
+
+	it('shows the three newest links until asked for all of them', async () => {
+		const ids = ['a', 'b', 'c', 'd', 'e']
+		const wrapper = await mount(fileWith([...ids.map(id => share(id)), share('gone', { active: false, revokedAt: '2026-01-01T00:00:00Z' })]))
+		expect(urls()).toEqual(['e', 'd', 'c'].map(id => `https://example.test/s/${id}`))
+		expect(wrapper.find('h3').text()).toBe('Share links(5)')
+		expect(wrapper.find('a[href="/shares?file=f1&state=all"]').text()).toBe('Manage all links')
+
+		const toggle = () => wrapper.findAll('button').find(b => b.text().startsWith('Show all') || b.text() === 'Show less')!
+		expect(toggle().text()).toBe('Show all 5 links')
+		await toggle().trigger('click')
+		expect(urls()).toEqual(['e', 'd', 'c', 'b', 'a'].map(id => `https://example.test/s/${id}`))
+		expect(toggle().text()).toBe('Show less')
+		await toggle().trigger('click')
+		expect(urls()).toHaveLength(3)
+	})
+
+	it('keeps the list compact without extra actions for three links or fewer', async () => {
+		const wrapper = await mount(fileWith([share('a'), share('b'), share('c')]))
+		expect(urls()).toHaveLength(3)
+		expect(wrapper.findAll('button').some(b => b.text().startsWith('Show all'))).toBe(false)
+		expect(wrapper.find('a[href^="/shares"]').exists()).toBe(false)
 	})
 
 	it('shows an empty state with a create action when there are no links', async () => {
@@ -78,15 +101,14 @@ describe('FilesFileShares', () => {
 
 	it('labels each card by type and marks links that stopped working', async () => {
 		await mount(fileWith([
-			share('pub'),
 			share('pw', { hasPassword: true }),
 			share('old', { active: false, expiresAt: '2026-01-01T00:00:00Z' }),
 			share('used', { active: false, maxDownloads: 1, downloads: 1 }),
 		]))
 		const cards = [...document.body.querySelectorAll<HTMLElement>('[data-testid="share-card"]')]
 		const header = (c: HTMLElement) => [...c.firstElementChild!.querySelectorAll('span')].map(e => e.textContent!.trim()).filter(Boolean).join(' / ')
-		expect(cards.map(header)).toEqual(['Public link / Limit reached', 'Public link / Expired', 'Password-protected link', 'Public link'])
-		expect(cards.map(c => c.dataset.state)).toEqual(['used', 'expired', 'active', 'active'])
+		expect(cards.map(header)).toEqual(['Public link / Limit reached', 'Public link / Expired', 'Password-protected link'])
+		expect(cards.map(c => c.dataset.state)).toEqual(['used', 'expired', 'active'])
 		expect(cards[1]!.textContent).toContain('Expired ')
 	})
 
@@ -125,6 +147,11 @@ describe('FilesFileShares protection', () => {
 		const meta = [...card.querySelectorAll('[aria-label="Link details"] li')].map(li => li.textContent?.trim())
 		expect(meta).toEqual(['Never expires', '12 views', '3 of 5 downloads'])
 	})
+	it('counts downloads against a limit that has not been reached', async () => {
+		await mount(fileWith([share('l1', { maxDownloads: 5, downloads: 0 })]))
+		expect(document.body.querySelector('[aria-label="Link details"]')!.textContent).toContain('0 of 5 downloads')
+	})
+
 	it('still revokes links that have used up their downloads', async () => {
 		revokeShare.mockResolvedValue({})
 		const link = share('used', { active: false, maxDownloads: 1, downloads: 1 })

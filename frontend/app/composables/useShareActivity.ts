@@ -8,7 +8,7 @@ export function useShareCounts() {
 	return (s: ShareCounts) => ({
 		views: t('sharing.views', { n: s.views }, s.views),
 		downloads: s.maxDownloads != null
-			? t('sharing.downloadsOf', { n: s.downloads, max: s.maxDownloads }, s.maxDownloads)
+			? t('sharing.downloadsOf', { used: s.downloads, max: s.maxDownloads }, s.maxDownloads)
 			: t('sharing.downloads', { n: s.downloads }, s.downloads),
 	})
 }
