@@ -11,7 +11,7 @@ const getFile = vi.mocked(Api.getFile) as unknown as Mock
 function link(id: string, patch: Partial<SharedLink> = {}): SharedLink {
 	return {
 		id, url: `https://example.test/s/${id}`, rawUrl: `https://example.test/s/${id}/raw`, createdAt: '2026-12-01T00:00:00Z', expiresAt: null,
-		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null,
+		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null,
 		file: { id: `f-${id}`, name: `${id}.png`, mimeType: 'image/png', size: 1, contentUrl: `/api/v1/files/f-${id}/content`, thumbnailUrl: null },
 		...patch,
 	}
@@ -44,7 +44,7 @@ describe('shared links page', () => {
 	it('shows counts in the tabs and leaves out the status badge for active links', async () => {
 		listShares.mockResolvedValue(page([
 			link('report', { hasPassword: true, maxDownloads: 5, downloads: 2, views: 8 }),
-			link('shot'),
+			link('shot', { name: 'Client review' }),
 		], { active: 16, inactive: 3 }))
 		await mount()
 
@@ -55,6 +55,9 @@ describe('shared links page', () => {
 		expect(report!.textContent).toContain('2 / 5')
 		expect(report!.textContent).not.toContain('Active')
 		expect(report!.textContent).not.toContain('example.test')
+		expect(report!.querySelector('[data-testid="share-identity"]')!.textContent).toContain('/s/report')
+		expect(report!.textContent).toMatch(/Created (Dec 1, 2026|today|yesterday)/)
+		expect(rows()[1]!.querySelector('[data-testid="share-identity"]')!.textContent).toContain('Client review')
 		expect(document.body.querySelector('[data-testid="shares-showing"]')!.textContent).toContain('2 of 16')
 	})
 

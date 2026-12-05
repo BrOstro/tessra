@@ -395,4 +395,30 @@ public sealed class FileApiTests : IDisposable
         using var readOnly = _factory.TokenClient(_factory.IssueToken(AvenvailClaims.FilesRead));
         Assert.Equal(HttpStatusCode.Forbidden, (await readOnly.PostAsJsonAsync("/api/v1/shares/revoke", new { ids = new[] { keep } })).StatusCode);
     }
+
+    [Fact]
+    public async Task Share_names_are_optional_editable_and_searchable()
+    {
+        using var client = Owner();
+        var file = (await UploadAsync("deck.png")).GetProperty("id").GetString();
+        var named = await ShareAsync(client, file, new { name = "  Client review  " });
+        var plain = await ShareAsync(client, file, new { name = " " });
+        Assert.Equal("Client review", named.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("name").ValueKind);
+
+        Assert.Equal([named.GetProperty("id").GetString()], Ids(await Json(await client.GetAsync("/api/v1/shares?q=client"))));
+
+        var renamed = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { name = "Discord" }));
+        Assert.Equal("Discord", renamed.GetProperty("name").GetString());
+        var kept = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { maxDownloads = 3 }));
+        Assert.Equal("Discord", kept.GetProperty("name").GetString());
+        var cleared = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { name = "" }));
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("name").ValueKind);
+
+        Assert.Equal("share_invalid", await Code(await client.PostAsJsonAsync($"/api/v1/files/{file}/shares", new { name = new string('x', 101) })));
+
+        using var anonymous = _factory.AnonymousClient();
+        var page = await anonymous.GetStringAsync(PathOf(named.GetProperty("url").GetString()!));
+        Assert.DoesNotContain("Client review", page);
+    }
 }

@@ -12,7 +12,7 @@
 		</template>
 
 		<template #body>
-			<div class="flex flex-col gap-3 w-full max-w-6xl sm:flex-1 sm:min-h-0">
+			<div class="flex flex-col gap-3 w-full sm:flex-1 sm:min-h-0">
 				<div class="flex flex-col sm:flex-row sm:items-start gap-2 shrink-0" data-testid="shares-toolbar">
 					<div class="flex flex-1 min-w-0 flex-wrap items-center gap-2">
 						<UInput
@@ -100,16 +100,16 @@
 								<th class="text-start font-medium px-3 py-2">
 									{{ t('shares.column.file') }}
 								</th>
-								<th class="text-start font-medium px-3 py-2 w-48 hidden sm:table-cell">
+								<th class="text-start font-medium px-4 py-2 w-52 hidden sm:table-cell">
 									{{ t('shares.column.access') }}
 								</th>
-								<th class="text-start font-medium px-3 py-2 w-36 hidden sm:table-cell">
+								<th class="text-start font-medium px-4 py-2 w-44 hidden sm:table-cell">
 									{{ t('shares.column.expires') }}
 								</th>
-								<th class="text-end font-medium px-3 py-2 w-20 hidden md:table-cell">
+								<th class="text-end font-medium px-4 py-2 w-24 hidden md:table-cell">
 									{{ t('shares.column.views') }}
 								</th>
-								<th class="text-end font-medium px-3 py-2 w-28 hidden md:table-cell">
+								<th class="text-end font-medium px-4 py-2 w-32 hidden md:table-cell">
 									{{ t('shares.column.downloads') }}
 								</th>
 								<th class="w-24 px-3 py-2">
@@ -140,26 +140,30 @@
 										</span>
 										<span class="min-w-0 flex flex-col">
 											<span class="truncate group-hover:underline" :class="s.active ? 'text-highlighted font-medium' : 'text-muted'" :title="s.file.name">{{ s.file.name }}</span>
+											<span class="truncate text-meta text-muted" data-testid="share-identity">
+												<span v-if="s.name" class="text-default font-medium">{{ s.name }} · </span>
+												<code class="text-code">{{ shortLink(s.url) }}</code> · {{ createdLabel(s.createdAt) }}
+											</span>
 											<span class="sm:hidden truncate text-meta text-muted">{{ accessLabel(s) }} · {{ expiresLabel(s) }}</span>
 										</span>
 									</NuxtLink>
 								</td>
-								<td class="px-3 py-2 whitespace-nowrap text-muted hidden sm:table-cell">
+								<td class="px-4 py-2 whitespace-nowrap text-muted hidden sm:table-cell">
 									<span class="flex items-center gap-1.5">
 										<UIcon :name="s.hasPassword ? 'i-lucide-lock' : 'i-lucide-globe'" class="size-4 shrink-0" />
 										{{ accessLabel(s) }}
 									</span>
 								</td>
-								<td class="px-3 py-2 whitespace-nowrap tabular-nums hidden sm:table-cell" :title="expiresTitle(s)">
+								<td class="px-4 py-2 whitespace-nowrap tabular-nums hidden sm:table-cell" :title="expiresTitle(s)">
 									<UBadge v-if="shareState(s) !== 'active'" size="sm" variant="subtle" :color="shareStatus[shareState(s)].color" :icon="shareStatus[shareState(s)].icon">
 										{{ t(`common.status.${shareState(s)}`) }}
 									</UBadge>
 									<span v-else class="inline-block text-muted first-letter:uppercase">{{ expiresLabel(s) }}</span>
 								</td>
-								<td class="px-3 py-2 text-end text-muted tabular-nums hidden md:table-cell" :title="s.lastAccessedAt ? t('shares.lastOpened', { date: formatDate(s.lastAccessedAt) }) : undefined">
+								<td class="px-4 py-2 text-end text-muted tabular-nums hidden md:table-cell" :title="s.lastAccessedAt ? t('shares.lastOpened', { date: formatDate(s.lastAccessedAt) }) : undefined">
 									{{ s.views }}
 								</td>
-								<td class="px-3 py-2 text-end text-muted tabular-nums whitespace-nowrap hidden md:table-cell">
+								<td class="px-4 py-2 text-end text-muted tabular-nums whitespace-nowrap hidden md:table-cell">
 									{{ s.maxDownloads != null ? `${s.downloads} / ${s.maxDownloads}` : s.downloads }}
 								</td>
 								<td class="px-3 py-2">
@@ -294,6 +298,14 @@ function toggleAll() {
 	else selection.selectAll()
 }
 
+function createdLabel(iso: string) {
+	const days = daysAgo(iso)
+	const time = new Date(iso).toLocaleTimeString(formatLocale(), { timeStyle: 'short' })
+	if (days === 0) return t('shares.createdToday', { time })
+	if (days === 1) return t('shares.createdYesterday', { time })
+	return t('shares.createdOn', { date: formatCompactDate(iso) })
+}
+
 function accessLabel(s: SharedLink) {
 	return t(s.hasPassword ? 'shares.passwordProtected' : 'shares.anyone')
 }
@@ -312,7 +324,6 @@ function expiresTitle(s: SharedLink) {
 
 function rowActions(s: SharedLink): DropdownMenuItem[][] {
 	const groups: DropdownMenuItem[][] = [
-		[{ type: 'label', label: t('shares.createdOn', { date: formatDate(s.createdAt) }) }],
 		[
 			...(s.active ? [{ label: t('fileDetail.openLink'), icon: 'i-lucide-external-link', to: s.url, target: '_blank', external: true }] : []),
 			{ label: t('shares.openFile'), icon: 'i-lucide-folder-open', to: { path: '/', query: { file: s.file.id } } },

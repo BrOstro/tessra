@@ -103,12 +103,12 @@ public sealed partial class ShareListQuery
             {
                 var hash = SecretTokens.Hash(token);
                 var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
-                query = query.Where(s => s.TokenHash == hash || EF.Functions.Like(s.File.DisplayName, pattern, "\\"));
+                query = query.Where(s => s.TokenHash == hash || EF.Functions.Like(s.File.DisplayName, pattern, "\\") || EF.Functions.Like(s.Name!, pattern, "\\"));
             }
             else
             {
                 var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
-                query = query.Where(s => EF.Functions.Like(s.File.DisplayName, pattern, "\\"));
+                query = query.Where(s => EF.Functions.Like(s.File.DisplayName, pattern, "\\") || EF.Functions.Like(s.Name!, pattern, "\\"));
             }
         }
         query = Access switch

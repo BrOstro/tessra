@@ -307,6 +307,10 @@ export type CreateShareRequest = {
      * The link stops working after this many downloads.
      */
     maxDownloads?: null | number;
+    /**
+     * An optional label for telling links apart, such as "Client review". Visitors never see it.
+     */
+    name?: null | string;
 };
 
 export type CreateTokenRequest = {
@@ -1163,6 +1167,10 @@ export type ShareItem = {
      */
     views: number;
     lastAccessedAt: null | string;
+    /**
+     * The owner's label for the link; visitors never see it.
+     */
+    name: null | string;
 };
 
 export type ShareListItem = {
@@ -1178,6 +1186,7 @@ export type ShareListItem = {
     downloads: number;
     views: number;
     lastAccessedAt: null | string;
+    name: null | string;
     file: SharedFile;
 };
 
@@ -1445,7 +1454,7 @@ export type UpdateRequest = {
 };
 
 /**
- * Changes a link's protection; leave a field out to keep it as it is.
+ * Changes a link's name or protection; leave a field out to keep it as it is.
  */
 export type UpdateShareRequest = {
     /**
@@ -1464,6 +1473,10 @@ export type UpdateShareRequest = {
      * Lifts the download limit.
      */
     removeDownloadLimit?: null | boolean;
+    /**
+     * A new label; an empty string removes it.
+     */
+    name?: null | string;
 };
 
 export type UpdateUserRequest = {

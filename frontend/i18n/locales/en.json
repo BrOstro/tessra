@@ -759,7 +759,11 @@
     "downloadLimit": "{n} download | {n} downloads",
     "views": "{n} views | {n} view | {n} views",
     "downloads": "{n} downloads | {n} download | {n} downloads",
-    "downloadsOf": "{used} of {max} downloads | {used} of {max} download | {used} of {max} downloads"
+    "downloadsOf": "{used} of {max} downloads | {used} of {max} download | {used} of {max} downloads",
+    "nameLabel": "Name",
+    "optional": "Optional",
+    "namePlaceholder": "For example, Client review",
+    "nameHelp": "Helps you tell this file's links apart. Only you see it."
   },
   "shares": {
     "filterLabel": "Show links",
@@ -769,7 +773,7 @@
       "all": "All"
     },
     "tab": "{label} ({n})",
-    "search": "Search by file name or link",
+    "search": "Search by name or link",
     "searchLabel": "Search shared links",
     "access": {
       "label": "Access",
@@ -825,7 +829,9 @@
     "copyFor": "Copy link to {name}",
     "clearSearch": "Clear search",
     "clearFile": "Show links to every file, not just {name}",
-    "oneFile": "One file"
+    "oneFile": "One file",
+    "createdToday": "Created today at {time}",
+    "createdYesterday": "Created yesterday at {time}"
   },
   "expiry": {
     "custom": "Custom date and time",

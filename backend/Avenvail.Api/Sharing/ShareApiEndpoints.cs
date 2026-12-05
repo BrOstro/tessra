@@ -15,26 +15,29 @@ public static class ShareApiEndpoints
 {
     /// <param name="Downloads">Fetches of the file through the link that reached this server (a CDN may serve repeats from its cache).</param>
     /// <param name="Views">Share page visits, not counting link-preview crawlers.</param>
+    /// <param name="Name">The owner's label for the link; visitors never see it.</param>
     public sealed record ShareItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
-        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt);
+        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name);
 
     /// <param name="Password">Visitors must enter it before they see the file.</param>
     /// <param name="MaxDownloads">The link stops working after this many downloads.</param>
-    public sealed record CreateShareRequest(DateTime? ExpiresAt, string? Password = null, int? MaxDownloads = null);
+    /// <param name="Name">An optional label for telling links apart, such as "Client review". Visitors never see it.</param>
+    public sealed record CreateShareRequest(DateTime? ExpiresAt, string? Password = null, int? MaxDownloads = null, string? Name = null);
 
-    /// <summary>Changes a link's protection; leave a field out to keep it as it is.</summary>
+    /// <summary>Changes a link's name or protection; leave a field out to keep it as it is.</summary>
     /// <param name="Password">A new password, replacing any old one; visitors who unlocked the link must enter it again.</param>
     /// <param name="RemovePassword">Lets anyone with the link see the file again.</param>
     /// <param name="MaxDownloads">A new download limit; downloads already counted still count.</param>
     /// <param name="RemoveDownloadLimit">Lifts the download limit.</param>
-    public sealed record UpdateShareRequest(string? Password = null, bool? RemovePassword = null, int? MaxDownloads = null, bool? RemoveDownloadLimit = null);
+    /// <param name="Name">A new label; an empty string removes it.</param>
+    public sealed record UpdateShareRequest(string? Password = null, bool? RemovePassword = null, int? MaxDownloads = null, bool? RemoveDownloadLimit = null, string? Name = null);
 
     public sealed record SharedFile(Guid Id, string Name, string MimeType, long Size, string ContentUrl, string? ThumbnailUrl);
 
     public sealed record ShareListItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
-        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, SharedFile File);
+        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, SharedFile File);
 
     /// <summary>How many links match the search and filters in each state, for tab labels.</summary>
     public sealed record ShareCounts(int Active, int Inactive);
@@ -72,12 +75,13 @@ public static class ShareApiEndpoints
             share.MaxDownloads,
             share.DownloadCount,
             share.ViewCount,
-            share.LastAccessedAt);
+            share.LastAccessedAt,
+            share.Name);
     }
 
     /// <summary>Shares of the owner's active files, newest first unless sorted otherwise, with keyset paging.</summary>
     /// <param name="state">all, active or inactive (expired, used up or revoked).</param>
-    /// <param name="q">Part of a file name, or a share link (or its token) to find that one link.</param>
+    /// <param name="q">Part of a file or link name, or a share link (or its token) to find that one link.</param>
     /// <param name="access">public or password.</param>
     /// <param name="expiry">never, or soon for active links that expire within 7 days.</param>
     /// <param name="file">Only the links to this file.</param>
@@ -125,7 +129,7 @@ public static class ShareApiEndpoints
             {
                 var item = Item(r.Share, shares, o);
                 return new ShareListItem(item.Id, item.Url, item.RawUrl, item.CreatedAt, item.ExpiresAt, item.RevokedAt, item.Active,
-                    item.HasPassword, item.MaxDownloads, item.Downloads, item.Views, item.LastAccessedAt,
+                    item.HasPassword, item.MaxDownloads, item.Downloads, item.Views, item.LastAccessedAt, item.Name,
                     new SharedFile(r.Share.FileId, r.DisplayName, r.MimeType, r.Size, FileEndpoints.ContentPath(r.Share.FileId), FileEndpoints.ThumbnailPath(r.Share.FileId, r.Thumbnail)));
             })],
             rows.Count > take ? list.CursorAfter(page[^1].Share) : null,
@@ -174,6 +178,11 @@ public static class ShareApiEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", invalid);
         }
+        var name = ShareAccess.NormalizeName(body?.Name, out var nameError);
+        if (nameError is not null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", nameError);
+        }
         var file = await FileEndpoints.FindAsync(db, id, FileEndpoints.OwnerId(user), ct);
         if (file is null)
         {
@@ -182,6 +191,7 @@ public static class ShareApiEndpoints
         var (share, _) = shares.Add(db, file, expiresAt);
         share.PasswordHash = body?.Password is { } password ? ShareAccess.HashPassword(password) : null;
         share.MaxDownloads = body?.MaxDownloads;
+        share.Name = name;
         await db.SaveChangesAsync(ct);
         return Results.Json(Item(share, shares, options.Value), statusCode: StatusCodes.Status201Created);
     }
@@ -195,6 +205,11 @@ public static class ShareApiEndpoints
         if ((body.Password is not null && body.RemovePassword == true) || (body.MaxDownloads is not null && body.RemoveDownloadLimit == true))
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", "Set a value or remove it, not both.");
+        }
+        var name = ShareAccess.NormalizeName(body.Name, out var nameError);
+        if (nameError is not null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", nameError);
         }
         var ownerId = FileEndpoints.OwnerId(user);
         var share = await db.Shares.SingleOrDefaultAsync(s => s.Id == id && s.File.OwnerId == ownerId && s.File.State == FileState.Active, ct);
@@ -217,6 +232,10 @@ public static class ShareApiEndpoints
         else if (body.RemoveDownloadLimit == true)
         {
             share.MaxDownloads = null;
+        }
+        if (body.Name is not null)
+        {
+            share.Name = name;
         }
         await db.SaveChangesAsync(ct);
         return Results.Ok(Item(share, shares, options.Value));

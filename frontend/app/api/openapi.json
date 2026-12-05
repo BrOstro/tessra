@@ -12934,6 +12934,13 @@
             ],
             "description": "The link stops working after this many downloads.",
             "format": "int32"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "An optional label for telling links apart, such as \"Client review\". Visitors never see it."
           }
         }
       },
@@ -16510,7 +16517,8 @@
           "maxDownloads",
           "downloads",
           "views",
-          "lastAccessedAt"
+          "lastAccessedAt",
+          "name"
         ],
         "type": "object",
         "properties": {
@@ -16571,6 +16579,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The owner's label for the link; visitors never see it."
           }
         }
       },
@@ -16588,6 +16603,7 @@
           "downloads",
           "views",
           "lastAccessedAt",
+          "name",
           "file"
         ],
         "type": "object",
@@ -16647,6 +16663,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "file": {
             "$ref": "#/components/schemas/SharedFile"
@@ -17762,9 +17784,16 @@
               "boolean"
             ],
             "description": "Lifts the download limit."
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A new label; an empty string removes it."
           }
         },
-        "description": "Changes a link's protection; leave a field out to keep it as it is."
+        "description": "Changes a link's name or protection; leave a field out to keep it as it is."
       },
       "UpdateUserRequest": {
         "type": "object",
