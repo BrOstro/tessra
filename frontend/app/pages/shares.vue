@@ -86,10 +86,8 @@
 							<td class="px-3 py-2">
 								<div class="flex justify-end gap-1">
 									<UButton v-if="!s.revokedAt" icon="i-lucide-settings-2" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.settingsFor', { name: s.file.name })" @click="editing = s" />
-									<template v-if="s.active">
-										<UButton icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: s.file.name })" @click="copy(s.url)" />
-										<UButton icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('shares.revokeFor', { name: s.file.name })" @click="revoking = s" />
-									</template>
+									<UButton v-if="s.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: s.file.name })" @click="copy(s.url)" />
+									<UButton v-if="!s.revokedAt" icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('shares.revokeFor', { name: s.file.name })" @click="revoking = s" />
 								</div>
 							</td>
 						</tr>

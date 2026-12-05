@@ -110,27 +110,39 @@ public static class ShareEndpoints
             return ToSharePage(token);
         }
         var isGet = HttpMethods.IsGet(ctx.Request.Method);
+        Func<CancellationToken, Task<bool>>? admit = null;
         if (share.MaxDownloads is not null)
         {
-            var resuming = access.HasDownloadGrant(ctx, share);
+            var resuming = !ShareAccess.StartsAtFirstByte(ctx.Request) && access.HasDownloadGrant(ctx, share);
             if (ShareAccess.IsExhausted(share) && !resuming)
             {
                 return LimitReachedPage(l);
             }
             if (isGet && !resuming)
             {
-                if (!await ShareAccess.TryCountDownloadAsync(db, share, ct))
+                admit = async c =>
                 {
-                    return LimitReachedPage(l);
-                }
-                access.GrantDownload(ctx, share, token);
+                    if (!await ShareAccess.TryCountDownloadAsync(db, share, c))
+                    {
+                        return false;
+                    }
+                    access.GrantDownload(ctx, share, token);
+                    return true;
+                };
             }
         }
         else if (isGet && ShareAccess.StartsAtFirstByte(ctx.Request) && !ShareAccess.IsPagePreview(ctx.Request))
         {
-            await ShareAccess.TryCountDownloadAsync(db, share, ct);
+            admit = async c =>
+            {
+                await ShareAccess.TryCountDownloadAsync(db, share, c);
+                return true;
+            };
         }
-        await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct);
+        if (!await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct, admit))
+        {
+            return LimitReachedPage(l);
+        }
         return Results.Empty;
     }
 

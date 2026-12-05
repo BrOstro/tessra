@@ -83,4 +83,17 @@ describe('FilesFileShares protection', () => {
 		expect(row.querySelector('[aria-label="Password protected"]')).not.toBeNull()
 		expect(row.textContent).toContain('12 views · 3 of 5 downloads')
 	})
+	it('still revokes links that have used up their downloads', async () => {
+		revokeShare.mockResolvedValue({})
+		const link = share('used', { active: false, maxDownloads: 1, downloads: 1 })
+		const wrapper = await mount(fileWith([link]))
+
+		expect(wrapper.find('button[aria-label="Copy link"]').exists()).toBe(false)
+		await wrapper.find('button[aria-label="Revoke link"]').trigger('click')
+		await nextTick()
+		;[...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Revoke')!.click()
+		await vi.waitFor(() => expect(revokeShare).toHaveBeenCalledWith({ path: { id: 'used' } }))
+		await vi.waitFor(() => expect(link.revokedAt).toBeTruthy())
+		expect(wrapper.find('button[aria-label="Revoke link"]').exists()).toBe(false)
+	})
 })

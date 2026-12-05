@@ -219,6 +219,94 @@ public sealed class ShareProtectionTests
     }
 
     [Fact]
+    public async Task Download_grants_only_cover_continuations()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { maxDownloads = 1 });
+        var raw = PathOf(share, "rawUrl");
+
+        var grant = CookieFrom(await anon.GetAsync(raw), ShareAccess.DownloadCookie, out _);
+        Assert.NotNull(grant);
+        foreach (var range in new string?[] { null, "bytes=0-", null })
+        {
+            Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, grant, range))).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=4-"))).StatusCode);
+        Assert.Equal(1, (await ListedAsync(owner, share.GetProperty("id").GetString()!)).GetProperty("downloads").GetInt32());
+    }
+
+    [Fact]
+    public async Task Refused_requests_do_not_use_up_downloads()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { maxDownloads = 1 });
+        var shareId = share.GetProperty("id").GetString()!;
+        var raw = PathOf(share, "rawUrl");
+
+        Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, (await anon.SendAsync(Get(raw, range: "bytes=500-"))).StatusCode);
+        var etag = (await anon.SendAsync(Get(raw, method: HttpMethod.Head))).Headers.ETag!.Tag;
+        var conditional = Get(raw);
+        conditional.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        Assert.Equal(HttpStatusCode.NotModified, (await anon.SendAsync(conditional)).StatusCode);
+        Assert.Equal(0, (await ListedAsync(owner, shareId)).GetProperty("downloads").GetInt32());
+
+        var stored = factory.StoredObjects().ToList();
+        var backups = stored.Select(f => (f, File.ReadAllBytes(f))).ToList();
+        stored.ForEach(File.Delete);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(raw)).StatusCode);
+        Assert.Equal(0, (await ListedAsync(owner, shareId)).GetProperty("downloads").GetInt32());
+
+        backups.ForEach(b => File.WriteAllBytes(b.f, b.Item2));
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync(raw)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.GetAsync(raw)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Revoking_a_used_up_link_ends_its_grants()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { maxDownloads = 1 });
+        var raw = PathOf(share, "rawUrl");
+        var grant = CookieFrom(await anon.GetAsync(raw), ShareAccess.DownloadCookie, out _);
+        Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=4-"))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/v1/shares/{share.GetProperty("id").GetString()}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.SendAsync(Get(raw, grant, "bytes=4-"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Shared_caches_revalidate_links_that_gain_protection()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { });
+        var raw = PathOf(share, "rawUrl");
+
+        foreach (var path in new[] { raw, PathOf(share, "url") + "/thumbnail" })
+        {
+            var open = await anon.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+            Assert.True(open.Headers.CacheControl is { Public: true, ProxyRevalidate: true });
+            Assert.Equal(TimeSpan.Zero, open.Headers.CacheControl.SharedMaxAge);
+        }
+
+        var patched = await owner.PatchAsJsonAsync($"/api/v1/shares/{share.GetProperty("id").GetString()}", new { password = "correct horse" });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+
+        var locked = await anon.GetAsync(raw);
+        Assert.Equal(HttpStatusCode.SeeOther, locked.StatusCode);
+        Assert.True(locked.Headers.CacheControl is { NoStore: true });
+    }
+
+    [Fact]
     public async Task Counters_skip_crawlers_page_previews_and_resumed_downloads()
     {
         await using var factory = new AvenvailFactory();
