@@ -21,16 +21,16 @@
 						<code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
 					</div>
 					<p class="text-meta text-muted mt-0.5 tabular-nums">
-						<template v-if="s.revokedAt">
+						<span v-if="s.revokedAt">
 							{{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
-						</template>
-						<template v-else-if="s.expiresAt">
+						</span>
+						<span v-else-if="s.expiresAt">
 							{{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
-						</template>
-						<template v-else>
+						</span>
+						<span v-else>
 							{{ t('fileDetail.expiry.never') }}
-						</template>
-						· {{ shareActivity(s) }}
+						</span>
+						<span> · {{ shareActivity(s) }}</span>
 					</p>
 				</div>
 				<UButton v-if="!s.revokedAt" icon="i-lucide-settings-2" size="xs" color="neutral" variant="ghost" :aria-label="t('sharing.settingsTitle')" @click="editing = s" />
