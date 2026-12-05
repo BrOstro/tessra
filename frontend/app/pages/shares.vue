@@ -1,5 +1,5 @@
 <template>
-	<UDashboardPanel id="shares">
+	<UDashboardPanel id="shares" :ui="{ body: 'sm:overflow-y-hidden' }">
 		<template #header>
 			<UDashboardNavbar :title="t('nav.shares')">
 				<template #leading>
@@ -12,8 +12,8 @@
 		</template>
 
 		<template #body>
-			<div class="flex flex-col gap-3 w-full max-w-6xl">
-				<div class="flex flex-col sm:flex-row sm:items-start gap-2" data-testid="shares-toolbar">
+			<div class="flex flex-col gap-3 w-full max-w-6xl sm:flex-1 sm:min-h-0">
+				<div class="flex flex-col sm:flex-row sm:items-start gap-2 shrink-0" data-testid="shares-toolbar">
 					<div class="flex flex-1 min-w-0 flex-wrap items-center gap-2">
 						<UInput
 							v-model="search"
@@ -49,7 +49,7 @@
 					<USelect v-model="sort" :items="sortItems" icon="i-lucide-arrow-up-down" :aria-label="t('shares.sort.label')" class="sm:shrink-0 sm:min-w-40" />
 				</div>
 
-				<div v-if="selection.size.value" class="flex items-center gap-2 h-10 px-3 rounded-md bg-elevated text-sm" data-testid="shares-selection">
+				<div v-if="selection.size.value" class="flex shrink-0 items-center gap-2 h-10 px-3 rounded-md bg-elevated text-sm" data-testid="shares-selection">
 					<span class="font-medium tabular-nums">{{ t('shares.selected', { n: selection.size.value }, selection.size.value) }}</span>
 					<UButton icon="i-lucide-ban" size="sm" color="error" variant="soft" @click="bulkOpen = true">
 						{{ t('shares.revokeSelected') }}
@@ -85,10 +85,10 @@
 					class="py-16"
 				/>
 
-				<div v-else-if="links.length" class="border border-default rounded-lg overflow-x-auto">
+				<div v-else-if="links.length" class="border border-default rounded-lg overflow-auto sm:min-h-0" data-testid="shared-links-scroll">
 					<table class="w-full" data-testid="shared-links">
-						<thead class="text-muted text-meta bg-muted">
-							<tr class="border-b border-default">
+						<thead class="sticky top-0 z-10 text-muted text-meta bg-muted shadow-[inset_0_-1px_0_var(--ui-border)]">
+							<tr>
 								<th class="w-10 ps-3 py-2">
 									<UCheckbox
 										:model-value="allState"
@@ -175,7 +175,7 @@
 					</table>
 				</div>
 
-				<div v-if="links.length && !error" class="flex items-center justify-between gap-2 text-meta text-muted tabular-nums">
+				<div v-if="links.length && !error" class="flex shrink-0 items-center justify-between gap-2 text-meta text-muted tabular-nums">
 					<span data-testid="shares-showing">{{ t('shares.showing', { shown: links.length, total: Math.max(total, links.length) }) }}</span>
 					<UButton v-if="nextCursor" color="neutral" variant="outline" size="sm" :loading="loadingMore" @click="loadMore">
 						{{ t('files.loadMore') }}
