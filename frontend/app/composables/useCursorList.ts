@@ -24,10 +24,14 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 	let generation = 0
 	let controller: AbortController | undefined
 	let moreController: AbortController | undefined
+	let refreshController: AbortController | undefined
+	let refreshes = 0
+	let pages = 0
 
 	async function load() {
 		const seq = ++generation
 		controller?.abort()
+		refreshController?.abort()
 		moreController?.abort()
 		loadingMore.value = false
 		controller = new AbortController()
@@ -36,6 +40,7 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 			const page = await o.fetch(undefined, controller.signal)
 			if (seq !== generation) return
 			items.value = page.items
+			pages = 1
 			nextCursor.value = page.nextCursor ?? null
 			error.value = null
 			o.onPage?.(page)
@@ -51,6 +56,8 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 	async function loadMore() {
 		if (!nextCursor.value || loadingMore.value) return
 		const seq = generation
+		refreshes++
+		refreshController?.abort()
 		const signal = (moreController = new AbortController()).signal
 		loadingMore.value = true
 		try {
@@ -58,6 +65,7 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 			if (seq !== generation) return
 			const seen = new Set(items.value.map(o.key))
 			items.value.push(...page.items.filter(i => !seen.has(o.key(i))))
+			pages++
 			nextCursor.value = page.nextCursor ?? null
 			o.onPage?.(page)
 		}
@@ -69,18 +77,30 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		}
 	}
 
-	/** Reloads the first page without dropping the pages loaded after it: known items are updated, new ones added on top. */
+	/** Reloads every page loaded so far. A newer refresh, load or next page wins over an older refresh. */
 	async function refresh() {
-		if (loading.value) return
+		if (loading.value || loadingMore.value) return
 		const seq = generation
+		const mine = ++refreshes
+		refreshController?.abort()
+		const controller = (refreshController = new AbortController())
 		try {
-			const page = await o.fetch(undefined, new AbortController().signal)
-			if (seq !== generation) return
-			const fresh = new Map(page.items.map(i => [o.key(i), i]))
-			const kept = items.value.map(i => fresh.get(o.key(i)) ?? i)
-			const known = new Set(items.value.map(o.key))
-			items.value = [...page.items.filter(i => !known.has(o.key(i))), ...kept]
+			const fresh: P[] = []
+			let cursor: string | undefined
+			do {
+				const page = await o.fetch(cursor, controller.signal)
+				if (seq !== generation || mine !== refreshes) return
+				fresh.push(page)
+				cursor = page.nextCursor ?? undefined
+			} while (cursor && fresh.length < pages)
+			const byKey = new Map<string, T>()
+			for (const item of fresh.flatMap(p => p.items)) {
+				if (!byKey.has(o.key(item))) byKey.set(o.key(item), item)
+			}
+			items.value = [...byKey.values()]
+			nextCursor.value = fresh.at(-1)!.nextCursor ?? null
 			error.value = null
+			fresh.forEach(p => o.onPage?.(p))
 		}
 		catch {
 			// Background refresh: the list stays as it was until the next change or poll.
@@ -89,6 +109,7 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 
 	onScopeDispose(() => {
 		controller?.abort()
+		refreshController?.abort()
 		moreController?.abort()
 	})
 

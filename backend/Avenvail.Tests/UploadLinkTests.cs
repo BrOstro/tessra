@@ -322,6 +322,28 @@ public sealed class UploadLinkTests
     }
 
     [Fact]
+    public async Task Batches_over_the_request_limit_say_so()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var path = PathOf(await CreateAsync(owner, new { title = "Small", maxFileBytes = 10 }));
+        var form = new MultipartFormDataContent();
+        for (var i = 0; i < 30; i++)
+        {
+            form.Add(new ByteArrayContent(new byte[64 * 1024]), "file", $"{i}.bin");
+        }
+
+        var refused = await anon.PostAsync(path, form);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, refused.StatusCode);
+        var html = await refused.Content.ReadAsStringAsync();
+        Assert.Contains("Send them in smaller batches", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Choose at least one file", html, StringComparison.Ordinal);
+        Assert.Empty(await FilesAsync(factory));
+    }
+
+    [Fact]
     public async Task Requests_with_uploads_in_progress_can_be_revoked()
     {
         await using var factory = new AvenvailFactory();

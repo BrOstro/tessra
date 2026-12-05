@@ -236,8 +236,11 @@ public static class UploadLinkEndpoints
         {
             bodyLimit.MaxRequestBodySize = maxBody;
         }
-        if (ctx.Request.ContentLength > maxBody ||
-            !MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var contentType) ||
+        if (ctx.Request.ContentLength > maxBody)
+        {
+            return FormPage(l, link, o, l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)], StatusCodes.Status413PayloadTooLarge);
+        }
+        if (!MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var contentType) ||
             !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase) ||
             HeaderUtilities.RemoveQuotes(contentType.Boundary).Value is not { Length: > 0 and <= 200 } boundary)
         {
@@ -286,7 +289,7 @@ public static class UploadLinkEndpoints
                     error = e switch
                     {
                         UploadTooLargeException => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
-                        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
+                        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)],
                         InsufficientStorageException or IntakeException or UploadAbandonedException => Refused(logger, link, e, l),
                         _ => null,
                     };
@@ -300,7 +303,7 @@ public static class UploadLinkEndpoints
         }
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
-            error ??= l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)];
+            error ??= l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)];
         }
         catch (InvalidDataException)
         {
